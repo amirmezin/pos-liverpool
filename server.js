@@ -1,6 +1,7 @@
 const express = require('express');
 const path = require('path');
 const app = express();
+app.use(express.json({ limit: '3mb' }));
 const PORT = process.env.PORT || 3000;
 const PAQUETE = require('./package.json');
 const ARRANCADO_EN = new Date().toISOString();
@@ -133,12 +134,159 @@ app.get('/api/vendedores', async (req, res) => {
   } catch (e) { errorERP(res, e); }
 });
 
+// ── Autorización de gerente ──────────────────────────────────────────────
+// Los PIN viven en Railway, en la variable PINES_GERENTES:
+//   HR-EMP-00108=1234,HR-EMP-00153=5678
+// (id de empleado de ERPNext = PIN). Sin ERPNext, el PIN de prueba es 1234.
+function leerPines() {
+  const mapa = {};
+  String(process.env.PINES_GERENTES || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean).forEach(par => {
+    const [id, pin] = par.split('=').map(x => (x || '').trim());
+    if (id && /^\d{4,6}$/.test(pin)) mapa[pin] = id;
+  });
+  return mapa;
+}
+const intentosPIN = new Map(); // ip -> { n, desde }
+function pinBloqueado(ip) {
+  const r = intentosPIN.get(ip);
+  return r && r.n >= 5 && Date.now() - r.desde < 5 * 60 * 1000;
+}
+function anotarFalloPIN(ip) {
+  const r = intentosPIN.get(ip);
+  if (!r || Date.now() - r.desde > 5 * 60 * 1000) intentosPIN.set(ip, { n: 1, desde: Date.now() });
+  else r.n++;
+}
+async function validarPIN(pin, ip) {
+  if (pinBloqueado(ip)) { const e = new Error('Demasiados intentos. Espera 5 minutos.'); e.estado = 429; throw e; }
+  pin = String(pin || '').trim();
+  if (!ERP_CONFIGURADO) { if (pin === '1234') return { id: 'demo', nombre: 'Gerente de prueba' }; anotarFalloPIN(ip); return null; }
+  const id = leerPines()[pin];
+  if (!id) { anotarFalloPIN(ip); return null; }
+  intentosPIN.delete(ip);
+  try {
+    const e = (await erp(`/api/resource/Employee/${encodeURIComponent(id)}`)).data;
+    return { id, nombre: [e.first_name, e.last_name].filter(Boolean).join(' ') || e.employee_name };
+  } catch (err) { return { id, nombre: id }; }
+}
+app.post('/api/autorizar', async (req, res) => {
+  try {
+    const g = await validarPIN(req.body && req.body.pin, req.ip);
+    if (!g) return res.status(401).json({ ok: false, error: 'PIN incorrecto' });
+    res.json({ ok: true, gerente: g });
+  } catch (e) { res.status(e.estado || 500).json({ ok: false, error: e.message }); }
+});
+
+// ── Rostros (documento "Rostro Liverpool" en ERPNext) ────────────────────
+async function personalDeTienda(tienda) {
+  const campos = ['name', 'first_name', 'last_name', 'employee_name', 'designation'];
+  const [vend, ger] = await Promise.all([
+    listaERP('Employee', campos, [['status', '=', 'Active'], ['designation', '=', 'Vendedor Liverpool'], ['branch', '=', tienda]]),
+    listaERP('Employee', campos, [['status', '=', 'Active'], ['designation', '=', 'Gerente Liverpool']]),
+  ]);
+  return vend.concat(ger);
+}
+app.get('/api/rostros', async (req, res) => {
+  const tienda = String(req.query.tienda || '').trim();
+  if (!ERP_CONFIGURADO) return res.json({ modo: 'prueba', rostros: [] });
+  if (!tienda) return res.status(400).json({ error: 'Falta la tienda' });
+  try {
+    const filas = await conCache('rostros:' + tienda, 30 * 1000, async () => {
+      const ids = (await personalDeTienda(tienda)).map(p => p.name);
+      if (!ids.length) return [];
+      return listaERP('Rostro Liverpool', ['empleado', 'plantilla'], [['activo', '=', 1], ['empleado', 'in', ids]]);
+    });
+    res.json({ modo: 'erpnext', rostros: filas.map(f => { let p = []; try { p = JSON.parse(f.plantilla || '[]'); } catch (e) {} return { empleado: f.empleado, plantilla: p }; }).filter(x => x.plantilla.length) });
+  } catch (e) { errorERP(res, e); }
+});
+app.post('/api/rostros', async (req, res) => {
+  const b = req.body || {};
+  if (!ERP_CONFIGURADO) return res.status(400).json({ error: 'ERPNext no está configurado' });
+  try {
+    const g = await validarPIN(b.pin, req.ip);
+    if (!g) return res.status(401).json({ error: 'PIN incorrecto' });
+    if (!b.empleado || !Array.isArray(b.plantilla) || b.plantilla.length < 3) return res.status(400).json({ error: 'Faltan muestras del rostro' });
+    if (!b.firma) return res.status(400).json({ error: 'Falta la firma del consentimiento' });
+    const doc = {
+      empleado: b.empleado, activo: 1, autorizado_por: g.id === 'demo' ? null : g.id,
+      fecha_registro: fechaHoraMX(), tienda: b.tienda || null,
+      modelo: String(b.modelo || ''), muestras: b.plantilla.length, plantilla: JSON.stringify(b.plantilla),
+      aviso_version: String(b.avisoVersion || ''), firma_consentimiento: String(b.firma).slice(0, 400000),
+    };
+    let existe = true;
+    try { await erp(`/api/resource/Rostro%20Liverpool/${encodeURIComponent(b.empleado)}`); } catch (e) { if (e.estado === 404) existe = false; else throw e; }
+    if (existe) await erp(`/api/resource/Rostro%20Liverpool/${encodeURIComponent(b.empleado)}`, { method: 'PUT', body: JSON.stringify(doc) });
+    else await erp('/api/resource/Rostro%20Liverpool', { method: 'POST', body: JSON.stringify(doc) });
+    [...cache.keys()].filter(k => k.startsWith('rostros:')).forEach(k => cache.delete(k));
+    res.json({ ok: true, autorizadoPor: g });
+  } catch (e) { e.estado === 429 ? res.status(429).json({ error: e.message }) : errorERP(res, e); }
+});
+
+// ── Check in (Employee Checkin en ERPNext) ───────────────────────────────
+function fechaHoraMX(d) {
+  const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(d || new Date());
+  const v = Object.fromEntries(p.map(x => [x.type, x.value]));
+  return `${v.year}-${v.month}-${v.day} ${v.hour === '24' ? '00' : v.hour}:${v.minute}:${v.second}`;
+}
+async function subirFoto(dataUrl, doctype, docname, nombre) {
+  const m = /^data:(image\/\w+);base64,(.+)$/.exec(String(dataUrl || ''));
+  if (!m) return null;
+  const fd = new FormData();
+  fd.append('file', new Blob([Buffer.from(m[2], 'base64')], { type: m[1] }), nombre);
+  fd.append('is_private', '1'); fd.append('doctype', doctype); fd.append('docname', docname);
+  const r = await fetch(ERP.url + '/api/method/upload_file', { method: 'POST', headers: { Authorization: `token ${ERP.llave}:${ERP.secreto}` }, body: fd, signal: AbortSignal.timeout(20000) });
+  return r.ok;
+}
+app.get('/api/checkins', async (req, res) => {
+  const tienda = String(req.query.tienda || '').trim();
+  if (!ERP_CONFIGURADO) return res.json({ modo: 'prueba', checkins: [] });
+  try {
+    const ids = (await conCache('vendids:' + tienda, 60 * 1000, () => personalDeTienda(tienda))).map(p => p.name);
+    if (!ids.length) return res.json({ checkins: [] });
+    const hoy = fechaHoraMX().slice(0, 10);
+    const filas = await listaERP('Employee Checkin', ['employee', 'time', 'custom_metodo'], [['employee', 'in', ids], ['time', '>=', hoy + ' 00:00:00'], ['log_type', '=', 'IN']], { order_by: 'time asc' });
+    const vistos = new Set();
+    res.json({ modo: 'erpnext', checkins: filas.filter(f => !vistos.has(f.employee) && vistos.add(f.employee)).map(f => ({ vendedorId: f.employee, hora: String(f.time).slice(11, 16), metodo: f.custom_metodo || '' })) });
+  } catch (e) { errorERP(res, e); }
+});
+app.post('/api/checkin', async (req, res) => {
+  const b = req.body || {};
+  if (!ERP_CONFIGURADO) return res.status(400).json({ error: 'ERPNext no está configurado' });
+  try {
+    if (!b.empleado || !b.tienda) return res.status(400).json({ error: 'Faltan datos del check in' });
+    let gerente = null;
+    if (b.metodo !== 'facial') {
+      gerente = await validarPIN(b.pin, req.ip);
+      if (!gerente) return res.status(401).json({ error: 'PIN incorrecto' });
+    } else if (!(Number(b.similitud) > 0)) return res.status(400).json({ error: 'Falta la similitud facial' });
+    const hoy = fechaHoraMX().slice(0, 10);
+    const previo = await listaERP('Employee Checkin', ['name', 'time'], [['employee', '=', b.empleado], ['time', '>=', hoy + ' 00:00:00'], ['log_type', '=', 'IN']], { order_by: 'time asc', limit_page_length: '1' });
+    if (previo.length) return res.json({ ok: true, repetido: true, hora: String(previo[0].time).slice(11, 16) });
+    const doc = {
+      employee: b.empleado, time: fechaHoraMX(), log_type: 'IN', device_id: ('POS ' + b.tienda).slice(0, 140),
+      custom_metodo: b.metodo === 'facial' ? 'Reconocimiento facial' : 'Manual autorizado',
+      custom_similitud: b.metodo === 'facial' ? Number(b.similitud) : null,
+      custom_autorizado_por: gerente && gerente.id !== 'demo' ? gerente.id : null,
+      custom_tienda: b.tienda,
+    };
+    const creado = (await erp('/api/resource/Employee%20Checkin', { method: 'POST', body: JSON.stringify(doc) })).data;
+    let foto = false;
+    if (b.foto) { try { foto = await subirFoto(b.foto, 'Employee Checkin', creado.name, `checkin-${creado.name}.jpg`); } catch (e) { console.error('Foto de check in:', e.message); } }
+    res.json({ ok: true, hora: doc.time.slice(11, 16), id: creado.name, foto, autorizadoPor: gerente });
+  } catch (e) { e.estado === 429 ? res.status(429).json({ error: e.message }) : errorERP(res, e); }
+});
+
 app.get('/api/config', (req, res) => res.json({ erpnext: ERP_CONFIGURADO, entorno: ENTORNO }));
 
 app.get('/entorno.js', sinCache, (req, res) => {
   res.type('application/javascript');
   res.send(`window.ENTORNO=${JSON.stringify(ENTORNO)};window.VERSION_APP=${JSON.stringify(PAQUETE.version)};`);
 });
+
+// Librería de reconocimiento facial servida desde este mismo servidor (sin
+// depender de un CDN externo en la tienda).
+const DIR_HUMAN = path.join(__dirname, 'node_modules', '@vladmandic', 'human');
+app.use('/vendor/human/dist', express.static(path.join(DIR_HUMAN, 'dist'), { maxAge: '7d' }));
+app.use('/vendor/human/models', express.static(path.join(DIR_HUMAN, 'models'), { maxAge: '30d' }));
 
 app.use(express.static(path.join(__dirname, 'public'), {
   setHeaders: (res, ruta) => {

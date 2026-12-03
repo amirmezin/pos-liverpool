@@ -130,20 +130,57 @@
         }))
       });
     },
-    checkinsDe: (fecha) => espera(db.checkins.filter(c => c.fecha === (fecha || fechaISO()))),
+    async checkinsDe(fecha) {
+      if (this.fuentePersonal === 'erpnext' && (!fecha || fecha === fechaISO())) {
+        return (await obtenerJSON('/api/checkins?tienda=' + encodeURIComponent(this.tienda().nombre))).checkins || [];
+      }
+      return espera(db.checkins.filter(c => c.fecha === (fecha || fechaISO())));
+    },
     async vendedoresConCheckin() {
-      const hoy = db.checkins.filter(c => c.fecha === fechaISO()).map(c => c.vendedorId);
+      const hoy = (await this.checkinsDe()).map(c => c.vendedorId);
       const personal = await this.vendedores();
       return personal.filter(v => hoy.includes(v.id));
     },
-    async registrarCheckin(vendedorId) {
+    // datos: { empleado, metodo: 'facial'|'manual', similitud, pin, foto }
+    async registrarCheckin(datos) {
+      if (typeof datos === 'string') datos = { empleado: datos, metodo: 'manual' };
+      if (this.fuentePersonal === 'erpnext') {
+        const r = await fetch('/api/checkin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ tienda: this.tienda().nombre }, datos)) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || 'No se pudo registrar el check in');
+        return j;
+      }
+      const vendedorId = datos.empleado;
       const ya = db.checkins.find(c => c.fecha === fechaISO() && c.vendedorId === vendedorId);
       if (ya) return espera({ ok: true, repetido: true, hora: ya.hora });
       const reg = { id: nuevoId('chk'), fecha: fechaISO(), hora: horaTexto(), vendedorId };
       db.checkins.push(reg); guardar();
       return espera({ ok: true, hora: reg.hora });
     },
-    pinGerenteValido: (pin) => espera(pin === PIN_GERENTE_DEMO),
+    // Devuelve el gerente que autoriza, o null si el PIN no es válido.
+    async pinGerenteValido(pin) {
+      try {
+        const r = await fetch('/api/autorizar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }) });
+        const j = await r.json().catch(() => ({}));
+        if (r.status === 429) throw new Error(j.error);
+        return j.ok ? j.gerente : null;
+      } catch (e) { if (/intentos/.test(e.message)) throw e; return pin === PIN_GERENTE_DEMO ? { id: 'demo', nombre: 'Gerente de prueba' } : null; }
+    },
+    // ── Rostros ──
+    async rostros() {
+      if (this.fuentePersonal === 'erpnext') return (await obtenerJSON('/api/rostros?tienda=' + encodeURIComponent(this.tienda().nombre))).rostros || [];
+      return espera((db.rostros || []).slice());
+    },
+    async guardarRostro(datos) {
+      if (this.fuentePersonal === 'erpnext') {
+        const r = await fetch('/api/rostros', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ tienda: this.tienda().nombre }, datos)) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || 'No se pudo guardar el rostro');
+        return j;
+      }
+      db.rostros = (db.rostros || []).filter(x => x.empleado !== datos.empleado).concat([{ empleado: datos.empleado, plantilla: datos.plantilla }]);
+      guardar(); return espera({ ok: true });
+    },
 
     // ── Ventas ──
     async ventasDe(fecha) { return espera(db.ventas.filter(v => v.fecha === (fecha || fechaISO()))); },

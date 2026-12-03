@@ -2,6 +2,18 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.4.0] - 2026-12-03
+
+### Added
+- Check in con reconocimiento facial en la tablet (@vladmandic/human 3.3.6, servido desde el propio servidor): compara solo contra el personal de la tienda, con umbral, margen contra el segundo más parecido, 5 cuadros por decisión y prueba de vida/anti-foto.
+- Registro de rostro la primera vez: aviso de privacidad con firma, 5 muestras guiadas y autorización del gerente con PIN. Se guarda en el documento "Rostro Liverpool" de ERPNext.
+- Si no reconoce o hay duda, el check in se registra solo con PIN del gerente y queda como "Manual autorizado".
+- `POST /api/autorizar`, `GET/POST /api/rostros`, `GET /api/checkins`, `POST /api/checkin` (crea *Employee Checkin* con método, similitud, quién autorizó, tienda y foto privada adjunta).
+- PIN de gerentes en la variable `PINES_GERENTES` de Railway; bloqueo de 5 minutos tras 5 intentos fallidos.
+
+### Changed
+- El PIN de gerente se valida en el servidor (también para cambiar de tienda).
+
 ## [0.3.0] - 2026-12-03
 
 ### Added

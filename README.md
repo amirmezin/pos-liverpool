@@ -11,7 +11,13 @@ npm start          # http://localhost:3000
 ```
 
 En Railway se despliega igual que los otros sistemas (auto-deploy desde GitHub,
-Node 22). Variable opcional `ENTORNO=pruebas` para el servicio de pruebas.
+Node 22). Variables en Railway:
+
+| Variable | Para qué |
+|---|---|
+| `ERPNEXT_URL`, `ERPNEXT_API_KEY`, `ERPNEXT_API_SECRET` | Conexión con ERPNext (usuario con rol *POS Liverpool API*) |
+| `PINES_GERENTES` | PIN de cada gerente: `HR-EMP-00108=1234,HR-EMP-00153=5678` |
+| `ENTORNO` | Opcional: `pruebas` en el servicio de pruebas |
 
 ## Estructura
 

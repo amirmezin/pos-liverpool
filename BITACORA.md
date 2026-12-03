@@ -4,6 +4,15 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 3 de diciembre de 2026  ·  `v0.4.0`
+
+**Lo nuevo**
+
+- El check in ya reconoce la cara: la persona se para frente a la tablet y queda registrada en ERPNext con la hora y una foto de evidencia.
+- La primera vez, cada quien firma el aviso de privacidad, la tablet toma 5 muestras de su rostro y un gerente lo autoriza con su PIN.
+- Si la tablet no la reconoce, solo puede checar con el PIN de un gerente, y queda marcado como "manual autorizado".
+- Los PIN de los gerentes se ponen en Railway (variable PINES_GERENTES). Tras 5 intentos fallidos, se bloquea 5 minutos.
+
 ## 3 de diciembre de 2026  ·  `v0.3.0`
 
 **Lo nuevo**

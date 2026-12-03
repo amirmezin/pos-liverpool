@@ -128,14 +128,16 @@
     const v = abrirModal(encModal('candado', 'Autorización del gerente', motivo) +
       '<div class="pin">' + '<span></span>'.repeat(4) + '</div>' +
       '<div class="teclado">' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '←'].map(k => k ? '<button type="button" data-k="' + k + '">' + k + '</button>' : '<span></span>').join('') + '</div>' +
-      '<p style="margin:0;text-align:center;color:var(--gris);font-weight:600;font-size:14px">' + (Datos.modo === 'prueba' ? 'Modo prueba: el PIN es 1234' : '') + '</p>', 'chica');
+      '<p style="margin:0;text-align:center;color:var(--gris);font-weight:600;font-size:14px">' + (Datos.fuentePersonal !== 'erpnext' ? 'Modo prueba: el PIN es 1234' : 'PIN personal del gerente') + '</p>', 'chica');
     const pintar = () => $$('.pin span', v).forEach((s, i) => { s.textContent = pin[i] ? '•' : ''; });
     $$('[data-k]', v).forEach(b => b.addEventListener('click', async () => {
       const k = b.dataset.k;
       if (k === '←') pin = pin.slice(0, -1); else if (pin.length < 4) pin += k;
       pintar();
       if (pin.length === 4) {
-        if (await Datos.pinGerenteValido(pin)) { cerrarModal(); alAutorizar(); }
+        let g = null;
+        try { g = await Datos.pinGerenteValido(pin); } catch (e) { aviso(e.message); pin = ''; pintar(); return; }
+        if (g) { const p = pin; cerrarModal(); alAutorizar(p, g); }
         else { aviso('PIN incorrecto'); pin = ''; pintar(); }
       }
     }));
@@ -370,22 +372,122 @@
     $('#b-check').addEventListener('click', () => modalCheckin(h, idxHoy));
   }
 
+  // ── VENTANA: Check in con reconocimiento facial ────────────────────────
+  // Reconocido → registra solo. Primera vez → registra rostro (con firma de
+  // consentimiento) y autoriza un gerente. No reconoce → autoriza un gerente.
+  const AVISO_VERSION = 'borrador-2026-12';
+  const AVISO_TEXTO = 'Autorizo a Hogar y Spa a tomar y guardar una plantilla de mi rostro únicamente para registrar mi asistencia en el POS Liverpool. La plantilla se guarda cifrada en los sistemas de la empresa, no se comparte con terceros y se elimina cuando deje de trabajar aquí. Puedo pedir su eliminación en cualquier momento a Recursos Humanos.';
+
   async function modalCheckin(h, idxHoy) {
-    const hoy = idxHoy >= 0 ? h.filas.filter(f => f.turnos[idxHoy]).map(f => f.vendedor) : await Datos.vendedores();
+    const personal = idxHoy >= 0 ? h.filas.filter(f => f.turnos[idxHoy]).map(f => f.vendedor) : await Datos.vendedores();
+    let flujo = null, cancelado = false, base = [];
     const v = abrirModal(encModal('rostro', 'Check in', 'Mira a la cámara') +
-      '<div class="v-cols"><div class="col"><div class="camara" style="height:320px"><video id="vid" autoplay playsinline muted></video><span class="marco" style="inset:40px 90px;border-radius:50%"></span></div></div><div class="sep"></div><div class="col">' +
-      '<div class="grupo"><span class="etiqueta">¿Quién eres? <small>Reconocimiento facial en desarrollo</small></span><p style="margin:0;font-size:14px;font-weight:600;color:var(--gris)">Mientras se conecta el reconocimiento facial de Asistencia, toca tu nombre para registrar tu llegada.</p><div id="g-q">' + opcionesHTML(hoy.map(x => ({ valor: x.id, texto: x.nombre, avatar: x })), { cols: 1 }) + '</div></div>' +
-      '</div></div><div class="v-pie"><button class="btn sec" data-cerrar>Cancelar</button><button class="btn pri" id="b-ok" disabled>Registrar llegada</button></div>');
-    let flujo = null;
-    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false }).then(s => { flujo = s; const vid = $('#vid', v); if (vid) vid.srcObject = s; }).catch(() => { const c = $('.camara', v); if (c) c.insertAdjacentHTML('afterbegin', '<span style="position:absolute;padding:20px;text-align:center">No se pudo abrir la cámara. Revisa los permisos del navegador.</span>'); });
+      '<div class="v-cols"><div class="col"><div class="camara" style="height:340px"><video id="vid" autoplay playsinline muted style="transform:scaleX(-1)"></video><span class="marco" style="inset:34px 110px;border-radius:50%"></span></div>' +
+      '<div id="estado" style="text-align:center;font-size:20px;font-weight:800;min-height:28px">Preparando cámara…</div></div>' +
+      '<div class="sep"></div><div class="col" id="lado"></div></div>');
+    alCerrarModal = () => { cancelado = true; if (flujo) flujo.getTracks().forEach(t => t.stop()); };
+    const estado = (t) => { const e = $('#estado', v); if (e) e.textContent = t; };
+    const lado = (html) => { const e = $('#lado', v); if (e) e.innerHTML = html; return e; };
+    const opcionesSalida = (titulo) => {
+      const el = lado('<div class="grupo"><span class="etiqueta">' + esc(titulo) + '</span>' +
+        '<button type="button" class="accion" id="b-primera" style="box-shadow:none;border:2px solid var(--borde)"><span class="ico" style="background:var(--fondo);color:var(--acento)">' + ico('rostro', 24) + '</span><span><span class="tit">Es mi primera vez</span><span class="sub">Registrar mi rostro · autoriza el gerente</span></span></button>' +
+        '<button type="button" class="accion" id="b-manual" style="box-shadow:none;border:2px solid var(--borde)"><span class="ico" style="background:var(--ambar-bg);color:var(--ambar)">' + ico('candado', 24) + '</span><span><span class="tit">No me reconoce</span><span class="sub">Registrar con autorización del gerente</span></span></button>' +
+        '<button type="button" class="btn sec" id="b-reintentar" style="flex:none">Intentar otra vez</button></div>');
+      $('#b-primera', el).addEventListener('click', pasoRegistro);
+      $('#b-manual', el).addEventListener('click', () => pasoManual());
+      $('#b-reintentar', el).addEventListener('click', reconocer);
+    };
+
+    // Elegir nombre de una lista.
+    function elegirNombre(titulo, lista, preseleccion, alElegir) {
+      const el = lado('<div class="grupo"><span class="etiqueta">' + esc(titulo) + '</span><div id="g-q" class="lista-scroll" style="max-height:330px">' + (lista.length ? opcionesHTML(lista.map(x => ({ valor: x.id, texto: x.nombre, avatar: x })), { cols: 1 }) : '<div class="vacio">No hay nadie pendiente.</div>') + '</div>' +
+        '<div class="v-pie"><button type="button" class="btn sec" id="b-volver">Volver</button><button type="button" class="btn pri" id="bm-sig" disabled>Continuar</button></div></div>');
+      const get = activarOpciones($('#g-q', el), false, () => { $('#bm-sig', el).disabled = false; });
+      if (preseleccion) { const b = $('[data-valor="' + preseleccion + '"]', el); if (b) b.click(); }
+      $('#b-volver', el).addEventListener('click', reconocer);
+      $('#bm-sig', el).addEventListener('click', () => alElegir(get()));
     }
-    alCerrarModal = () => { if (flujo) flujo.getTracks().forEach(t => t.stop()); };
-    const getQ = activarOpciones($('#g-q', v), false, () => { $('#b-ok', v).disabled = false; });
-    $('#b-ok', v).addEventListener('click', async () => {
-      const r = await Datos.registrarCheckin(getQ());
-      cerrarModal(); aviso(r.repetido ? 'Ya tenías check in hoy a las ' + r.hora : '¡Listo! Llegada registrada a las ' + r.hora); router();
-    });
+
+    async function terminar(promesa, mensajeOk) {
+      try { const r = await promesa; aviso(r.repetido ? 'Ya tenías check in hoy a las ' + r.hora : mensajeOk(r)); }
+      catch (e) { aviso(e.message); }
+      router();
+    }
+
+    function pasoManual(preseleccion) {
+      cancelado = true;
+      elegirNombre('¿Quién eres?', personal, preseleccion, (empleado) => {
+        const foto = flujo ? Rostro.foto($('#vid', v)) : '';
+        const nombre = Datos.vendedor(empleado).nombre;
+        pedirPinGerente('Autorizar check in de ' + nombre, (pin) => terminar(
+          Datos.registrarCheckin({ empleado, metodo: 'manual', pin, foto }),
+          (r) => 'Llegada de ' + nombre + ' registrada a las ' + r.hora + ' (autorizada)'));
+      });
+    }
+
+    async function pasoRegistro() {
+      cancelado = true;
+      const yaTienen = new Set(base.map(b => b.empleado));
+      elegirNombre('¿Quién eres? (sin rostro registrado)', personal.filter(p => !yaTienen.has(p.id)), null, (empleado) => {
+        const nombre = Datos.vendedor(empleado).nombre;
+        const el = lado('<div class="grupo" style="flex-grow:1"><span class="etiqueta">Aviso de privacidad</span><p style="margin:0;font-size:15px;font-weight:600;color:var(--tinta-2);line-height:1.45">' + esc(AVISO_TEXTO) + '</p>' +
+          '<span class="etiqueta">Firma de ' + esc(nombre) + ' <button type="button" class="chip" id="b-borrar">Borrar</button></span><div class="firma" style="min-height:150px"><canvas></canvas><span class="guia">Firma aquí con el dedo</span><span class="linea"></span></div>' +
+          '<div class="v-pie"><button type="button" class="btn sec" id="b-volver">Volver</button><button type="button" class="btn pri" id="bm-sig" disabled>Acepto y firmo</button></div></div>');
+        const firma = activarFirma($('.firma', el), (hay) => { $('#bm-sig', el).disabled = !hay; });
+        $('#b-borrar', el).addEventListener('click', () => firma.borrar());
+        $('#b-volver', el).addEventListener('click', reconocer);
+        $('#bm-sig', el).addEventListener('click', async () => {
+          const imagenFirma = firma.imagen();
+          lado('<div class="grupo"><span class="etiqueta">Registrando el rostro de ' + esc(nombre) + '</span><p style="margin:0;font-size:15px;font-weight:600;color:var(--gris)">Sigue las indicaciones debajo de la cámara. Se toman 5 muestras.</p><div class="barra" style="height:14px"><div id="prog" style="width:0%"></div></div></div>');
+          cancelado = false;
+          const muestras = await Rostro.capturarMuestras($('#vid', v), 5, (t, n) => { estado(t); const p = $('#prog', v); if (p) p.style.width = (n / 5 * 100) + '%'; }, () => cancelado);
+          if (!muestras) { if (!cancelado) { estado('No se pudieron tomar buenas muestras'); opcionesSalida('Revisa la luz e inténtalo de nuevo'); } return; }
+          const foto = Rostro.foto($('#vid', v));
+          pedirPinGerente('Autorizar el registro del rostro de ' + nombre, (pin) => terminar((async () => {
+            await Datos.guardarRostro({ empleado, plantilla: muestras, modelo: Rostro.modelo, firma: imagenFirma, avisoVersion: AVISO_VERSION, pin });
+            return Datos.registrarCheckin({ empleado, metodo: 'manual', pin, foto });
+          })(), (r) => 'Rostro de ' + nombre + ' registrado · llegada ' + r.hora));
+        });
+      });
+    }
+
+    async function reconocer() {
+      cancelado = false;
+      lado('<div class="grupo"><span class="etiqueta">Párate frente a la tablet</span><p style="margin:0;font-size:15px;font-weight:600;color:var(--gris)">Mira de frente a la cámara, con buena luz y sin cubrebocas ni lentes oscuros. Te reconoce en un par de segundos.</p>' +
+        '<button type="button" class="accion" id="b-primera" style="box-shadow:none;border:2px solid var(--borde)"><span class="ico" style="background:var(--fondo);color:var(--acento)">' + ico('rostro', 24) + '</span><span><span class="tit">Es mi primera vez</span><span class="sub">Registrar mi rostro · autoriza el gerente</span></span></button>' +
+        '<button type="button" class="accion" id="b-manual" style="box-shadow:none;border:2px solid var(--borde)"><span class="ico" style="background:var(--ambar-bg);color:var(--ambar)">' + ico('candado', 24) + '</span><span><span class="tit">No me reconoce</span><span class="sub">Registrar con autorización del gerente</span></span></button></div>');
+      $('#b-primera', v).addEventListener('click', pasoRegistro);
+      $('#b-manual', v).addEventListener('click', () => pasoManual());
+      const r = await Rostro.identificar($('#vid', v), base, estado, () => cancelado);
+      if (cancelado || r.estado === 'cancelado') return;
+      if (r.estado === 'reconocido') {
+        cancelado = true;
+        const nombre = Datos.vendedor(r.empleado).nombre;
+        estado('¡Hola, ' + nombre.split(' ')[0] + '!');
+        const foto = Rostro.foto($('#vid', v));
+        lado('<div class="grupo" style="align-items:center;text-align:center;padding-top:40px"><span class="v-ico" style="width:80px;height:80px;background:var(--verde-bg);color:var(--verde)">' + ico('palomita', 40, 3) + '</span><span style="font-size:26px;font-weight:800">' + esc(nombre) + '</span><span style="color:var(--gris);font-weight:700">Registrando tu llegada…</span></div>');
+        cerrarModalDespues(terminar(Datos.registrarCheckin({ empleado: r.empleado, metodo: 'facial', similitud: r.similitud, foto }), (x) => '¡Listo, ' + nombre.split(' ')[0] + '! Llegada registrada a las ' + x.hora));
+        return;
+      }
+      const textos = { sin_registros: 'Aún no hay rostros registrados en esta tienda', dudoso: 'No estoy seguro de quién eres', desconocido: 'No te reconozco', sin_cara: 'No logro verte bien', sin_vida: 'No pude confirmar que eres tú (prueba de vida)' };
+      estado(textos[r.estado] || 'No te reconozco');
+      if (r.estado === 'dudoso') { pasoManual(r.empleado); return; }
+      opcionesSalida(r.estado === 'sin_registros' ? 'Registra tu rostro la primera vez' : '¿Qué hacemos?');
+    }
+    function cerrarModalDespues(promesa) { Promise.resolve(promesa).finally(() => cerrarModal()); }
+
+    try {
+      flujo = await Rostro.abrirCamara($('#vid', v));
+      estado('Cargando reconocimiento facial…');
+      const [, rostros] = await Promise.all([Rostro.cargar(), Datos.rostros()]);
+      base = rostros.filter(x => personal.some(p => p.id === x.empleado));
+      if (!cancelado) reconocer();
+    } catch (e) {
+      console.error(e);
+      estado(flujo ? 'No se pudo cargar el reconocimiento facial' : 'No se pudo abrir la cámara: revisa los permisos');
+      opcionesSalida('Puedes registrar tu llegada con autorización del gerente');
+      const b = $('#b-primera', v); if (b && !flujo) b.remove();
+    }
   }
 
   // ── PANTALLA: Floww Liverpool ──────────────────────────────────────────
