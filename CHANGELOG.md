@@ -2,6 +2,13 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.2.0] - 2026-12-03
+
+### Added
+- Conexión con ERPNext desde el servidor mediante las variables `ERPNEXT_URL`, `ERPNEXT_API_KEY` y `ERPNEXT_API_SECRET` (las llaves nunca llegan a la tablet).
+- `GET /api/erpnext/estado` para comprobar la conexión desde el navegador, sin mostrar llaves.
+- `GET /api/config` indica si ERPNext está configurado.
+
 ## [0.1.0] - 2026-12-03
 
 ### Added
