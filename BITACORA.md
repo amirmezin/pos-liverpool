@@ -4,6 +4,14 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 3 de diciembre de 2026  ·  `v0.3.0`
+
+**Lo nuevo**
+
+- Los vendedores ya salen de ERPNext: cada tablet elige su tienda una vez y ve solo a los vendedores de esa sucursal, más los gerentes Liverpool que rotan entre tiendas.
+- Cambiar la tienda de una tablet pide el PIN del gerente.
+- Ventas, citas e inventario siguen siendo de ejemplo; el horario aparece vacío hasta conectarlo con Asistencia.
+
 ## 3 de diciembre de 2026  ·  `v0.2.0`
 
 **Lo nuevo**

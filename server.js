@@ -77,6 +77,62 @@ app.get('/api/erpnext/estado', async (req, res) => {
   }
 });
 
+// ── Lecturas de ERPNext para el POS ──────────────────────────────────────
+// Caché corta en memoria: las tablets preguntan seguido y el plan de Frappe
+// Cloud cobra por tiempo de cómputo.
+const cache = new Map();
+async function conCache(clave, ms, fn) {
+  const c = cache.get(clave);
+  if (c && Date.now() - c.t < ms) return c.v;
+  const v = await fn();
+  cache.set(clave, { t: Date.now(), v });
+  return v;
+}
+function listaERP(doctype, campos, filtros, extra = {}) {
+  const q = new URLSearchParams({ fields: JSON.stringify(campos), filters: JSON.stringify(filtros || []), limit_page_length: '1000', ...extra });
+  return erp(`/api/resource/${encodeURIComponent(doctype)}?${q}`).then(j => j.data || []);
+}
+function iniciales(nombre) {
+  const p = String(nombre || '').trim().split(/\s+/).filter(Boolean);
+  return ((p[0] || '?')[0] + (p[1] ? p[1][0] : '')).toUpperCase();
+}
+function errorERP(res, e) {
+  console.error('ERPNext:', e.message, e.cuerpo ? JSON.stringify(e.cuerpo).slice(0, 300) : '');
+  res.status(502).json({ error: 'No se pudo leer de ERPNext', detalle: e.message });
+}
+
+// Tiendas Liverpool = sucursales (Branch) cuyo nombre empieza con "Liverpool ".
+app.get('/api/tiendas', async (req, res) => {
+  if (!ERP_CONFIGURADO) return res.json({ modo: 'prueba', tiendas: [] });
+  try {
+    const filas = await conCache('tiendas', 5 * 60 * 1000, () => listaERP('Branch', ['name'], [['name', 'like', 'Liverpool %']]));
+    res.json({ modo: 'erpnext', tiendas: filas.map(f => f.name).sort((a, b) => a.localeCompare(b, 'es')) });
+  } catch (e) { errorERP(res, e); }
+});
+
+// Personal de una tienda: vendedores con esa sucursal + gerentes Liverpool
+// (son rotativos y pueden estar en cualquier tienda).
+app.get('/api/vendedores', async (req, res) => {
+  const tienda = String(req.query.tienda || '').trim();
+  if (!ERP_CONFIGURADO) return res.json({ modo: 'prueba', vendedores: [] });
+  if (!tienda) return res.status(400).json({ error: 'Falta la tienda' });
+  try {
+    const filas = await conCache('vend:' + tienda, 60 * 1000, async () => {
+      const campos = ['name', 'employee_name', 'first_name', 'last_name', 'designation', 'branch'];
+      const [vend, ger] = await Promise.all([
+        listaERP('Employee', campos, [['status', '=', 'Active'], ['designation', '=', 'Vendedor Liverpool'], ['branch', '=', tienda]]),
+        listaERP('Employee', campos, [['status', '=', 'Active'], ['designation', '=', 'Gerente Liverpool']]),
+      ]);
+      return vend.concat(ger);
+    });
+    const vendedores = filas.map(f => {
+      const nombre = [f.first_name, f.last_name].filter(Boolean).join(' ') || f.employee_name;
+      return { id: f.name, nombre, iniciales: (f.first_name && f.last_name) ? (f.first_name.trim()[0] + f.last_name.trim()[0]).toUpperCase() : iniciales(nombre), rol: f.designation === 'Gerente Liverpool' ? 'gerente' : 'vendedor' };
+    }).sort((a, b) => (a.rol === b.rol ? a.nombre.localeCompare(b.nombre, 'es') : a.rol === 'vendedor' ? -1 : 1));
+    res.json({ modo: 'erpnext', tienda, vendedores });
+  } catch (e) { errorERP(res, e); }
+});
+
 app.get('/api/config', (req, res) => res.json({ erpnext: ERP_CONFIGURADO, entorno: ENTORNO }));
 
 app.get('/entorno.js', sinCache, (req, res) => {

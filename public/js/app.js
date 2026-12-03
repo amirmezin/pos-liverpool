@@ -35,7 +35,10 @@
     return '<header class="enc"><div class="enc-izq">' + izq + '<div><h1>' + esc(titulo) + '</h1><p>' + esc(sub) + '</p></div></div><div class="enc-der">' + der + '</div></header>';
   }
   function bandaPruebas() {
-    return Datos.modo === 'prueba' ? '<div class="banda-pruebas">Modo prueba: los datos son de ejemplo y se guardan solo en esta tablet.</div>' : '';
+    if (Datos.modo !== 'prueba') return '';
+    return Datos.fuentePersonal === 'erpnext'
+      ? '<div class="banda-pruebas">Modo prueba: el personal ya viene de ERPNext; ventas, citas e inventario todavía son de ejemplo y se guardan solo en esta tablet.</div>'
+      : '<div class="banda-pruebas">Modo prueba: los datos son de ejemplo y se guardan solo en esta tablet.</div>';
   }
   setInterval(() => $$('[data-reloj]').forEach(el => { el.textContent = relojTexto(); }), 30000);
 
@@ -161,7 +164,7 @@
     $('#b-salir').addEventListener('click', () => aviso('El inicio de sesión se conectará en la siguiente fase'));
   }
   function pie() {
-    return '<footer class="pie"><span>Hogar y Spa · POS Liverpool · v' + esc(window.VERSION_APP || '') + '</span><span><span class="punto ' + (navigator.onLine ? '' : 'off') + '"></span>' + (navigator.onLine ? 'En línea' : 'Sin conexión') + '</span></footer>';
+    return '<footer class="pie"><span>Hogar y Spa · POS Liverpool · v' + esc(window.VERSION_APP || '') + (Datos.fuentePersonal === 'erpnext' ? ' · <a href="#/tienda">Cambiar tienda</a>' : '') + '</span><span><span class="punto ' + (navigator.onLine ? '' : 'off') + '"></span>' + (navigator.onLine ? 'En línea' : 'Sin conexión') + '</span></footer>';
   }
 
   // ── PANTALLA: Ventas ───────────────────────────────────────────────────
@@ -341,17 +344,18 @@
     const [h, checkins] = await Promise.all([Datos.horarioSemana(ref), Datos.checkinsDe()]);
     const hoy = Datos.fechaISO();
     const idxHoy = h.dias.findIndex(d => d.fecha === hoy);
-    const esperados = idxHoy >= 0 ? h.filas.filter(f => f.turnos[idxHoy]).length : 0;
+    const esperados = idxHoy >= 0 ? h.filas.filter(f => f.turnos[idxHoy] && f.vendedor.rol !== 'gerente').length : 0;
     const registrados = checkins.length;
     const rango = h.dias[0].num + ' – ' + h.dias[6].num + ' ' + new Date(h.dias[6].fecha + 'T12:00:00').toLocaleDateString('es-MX', { month: 'short' });
     app.innerHTML = encabezado('Check in', Datos.tienda().nombre, { atras: true }) + bandaPruebas() +
-      '<main class="cuerpo"><section class="panel crece">' +
-      '<div class="fila-sb" style="align-items:center"><div><h2>Horario de la semana</h2><p class="nota">' + esc(rango) + '</p></div><div style="display:flex;gap:8px"><button class="btn-icono redondo" style="background:var(--fondo);color:var(--acento-osc)" id="b-ant" aria-label="Semana anterior">' + ico('atras', 22, 2.2) + '</button><button class="btn-icono redondo" style="background:var(--fondo);color:var(--acento-osc)" id="b-sig" aria-label="Semana siguiente">' + ico('adelante', 22, 2.2) + '</button></div></div>' +
+      '<main class="cuerpo"><section class="panel crece" style="overflow-y:auto">' +
+      '<div class="fila-sb" style="align-items:center"><div><h2>Horario de la semana</h2><p class="nota">' + esc(rango) + (h.filas.some(f => f.turnos.some(t => t && t.sinHorario)) ? ' · los horarios se conectarán con Asistencia' : '') + '</p></div><div style="display:flex;gap:8px"><button class="btn-icono redondo" style="background:var(--fondo);color:var(--acento-osc)" id="b-ant" aria-label="Semana anterior">' + ico('atras', 22, 2.2) + '</button><button class="btn-icono redondo" style="background:var(--fondo);color:var(--acento-osc)" id="b-sig" aria-label="Semana siguiente">' + ico('adelante', 22, 2.2) + '</button></div></div>' +
       '<div class="horario"><span style="font-size:13px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--gris);align-self:end;padding:0 4px 8px">Vendedor</span>' +
       h.dias.map(d => '<span class="dia-cab ' + (d.fecha === hoy ? 'hoy' : '') + '"><b>' + d.nombre + '</b><span>' + d.num + '</span></span>').join('') +
-      h.filas.map(f => '<span class="persona" style="padding:6px 4px">' + avatar(f.vendedor) + '<span style="font-size:16px;font-weight:700">' + esc(f.vendedor.nombre) + '</span></span>' +
+      h.filas.map(f => '<span class="persona" style="padding:6px 4px">' + avatar(f.vendedor) + '<span style="font-size:15px;font-weight:700;line-height:1.15;white-space:normal">' + esc(f.vendedor.nombre) + (f.vendedor.rol === 'gerente' ? '<br><small style="color:var(--acento-osc);font-weight:800">Gerente</small>' : '') + '</span></span>' +
         f.turnos.map((t, i) => {
           if (!t) return '<span class="celda descanso">Descanso</span>';
+          if (t.sinHorario) { const esHoy0 = h.dias[i].fecha === hoy; const chk0 = esHoy0 && checkins.find(c => c.vendedorId === f.vendedor.id); return '<span class="celda ' + (esHoy0 ? 'hoy' : '') + '" style="color:var(--gris);min-height:52px" title="Sin horario cargado">—' + (chk0 ? '<span class="check">✓ ' + chk0.hora + '</span>' : '') + '</span>'; }
           const esHoy = h.dias[i].fecha === hoy;
           const chk = esHoy && checkins.find(c => c.vendedorId === f.vendedor.id);
           return '<span class="celda ' + (esHoy ? 'hoy' : '') + '">' + t.entrada + '<small>' + t.salida + '</small>' + (chk ? '<span class="check">✓ ' + chk.hora + '</span>' : '') + '</span>';
@@ -560,12 +564,29 @@
     $('#f-b').addEventListener('input', pintar); pintar();
   }
 
+  // ── PANTALLA: Elegir tienda ────────────────────────────────────────────
+  async function pantallaTienda(primeraVez) {
+    let tiendas = [];
+    try { tiendas = await Datos.tiendas(); } catch (e) { aviso('No se pudieron leer las tiendas: ' + e.message); }
+    const actual = Datos.tienda();
+    app.innerHTML = encabezado('¿En qué tienda está esta tablet?', 'Se elige una sola vez; los vendedores salen de esta sucursal', { atras: primeraVez ? false : true, derecha: '' }) +
+      '<main class="rejilla-3" style="grid-template-rows:none;grid-auto-rows:120px">' +
+      (tiendas.map(t => '<button type="button" class="mosaico ' + (actual.elegida && actual.nombre === t ? 'primario' : '') + '" data-tienda="' + esc(t) + '" style="min-height:0;flex-direction:row;align-items:center;justify-content:flex-start;gap:18px"><span class="ico" style="width:60px;height:60px">' + ico('bolsa', 30) + '</span><span class="tit">' + esc(t) + '</span></button>').join('') || '<div class="vacio">No hay tiendas Liverpool en ERPNext.</div>') +
+      '</main>';
+    $$('[data-tienda]').forEach(b => b.addEventListener('click', () => {
+      const elegir = () => { Datos.elegirTienda(b.dataset.tienda); aviso('Tienda: ' + b.dataset.tienda); location.hash = '#/inicio'; router(); };
+      if (primeraVez || !actual.elegida) elegir(); else pedirPinGerente('Para cambiar la tienda de esta tablet', elegir);
+    }));
+  }
+
   // ── Navegación ─────────────────────────────────────────────────────────
   async function router() {
     const partes = (location.hash || '#/inicio').replace(/^#\/?/, '').split('/');
     const r = partes[0] || 'inicio';
     try {
-      if (r === 'ventas') await pantallaVentas();
+      if (Datos.fuentePersonal === 'erpnext' && !Datos.tienda().elegida) return await pantallaTienda(true);
+      if (r === 'tienda') await pantallaTienda(false);
+      else if (r === 'ventas') await pantallaVentas();
       else if (r === 'checkin') await pantallaCheckin();
       else if (r === 'floww') await pantallaFloww();
       else if (r === 'inventario') pantallaInventario();
@@ -580,5 +601,5 @@
   }
   window.addEventListener('hashchange', () => { cerrarModal(); semanaVista = null; router(); });
   window.addEventListener('online', router); window.addEventListener('offline', router);
-  router();
+  Datos.iniciar().then(router, router);
 })();

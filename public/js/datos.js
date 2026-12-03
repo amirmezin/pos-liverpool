@@ -77,33 +77,64 @@
     return d;
   }
 
+  // Personal: viene de ERPNext cuando el servidor tiene las llaves; si no,
+  // se usan los vendedores de ejemplo.
+  const CLAVE_TIENDA = 'posLiverpool.tienda.v2';
+  let personalCache = null, personalTienda = null;
+  const mapaPersonal = {};
+  async function obtenerJSON(url) {
+    const r = await fetch(url, { cache: 'no-store' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || ('Error ' + r.status));
+    return j;
+  }
+
   window.Datos = {
     modo: 'prueba',
+    fuentePersonal: 'prueba',
     ahora, fechaISO, horaTexto, lunesDe,
-    tienda: () => {
-      const t = localStorage.getItem('posLiverpool.tienda') || 'Tienda de prueba';
-      return { nombre: 'Liverpool ' + t };
+    async iniciar() {
+      try { const c = await obtenerJSON('/api/config'); this.fuentePersonal = c.erpnext ? 'erpnext' : 'prueba'; } catch (e) { this.fuentePersonal = 'prueba'; }
+      return this.fuentePersonal;
     },
+    tienda: () => {
+      const t = localStorage.getItem(CLAVE_TIENDA);
+      return { nombre: t || 'Tienda de prueba', elegida: !!t };
+    },
+    async tiendas() { return (await obtenerJSON('/api/tiendas')).tiendas || []; },
+    elegirTienda(nombre) { localStorage.setItem(CLAVE_TIENDA, nombre); personalCache = null; },
     reiniciarDemo() { db = semilla(); guardar(); },
 
     // ── Personal ──
-    vendedores: () => espera(VENDEDORES.slice()),
-    vendedor: (id) => VENDEDORES.find(v => v.id === id),
+    async vendedores(forzar) {
+      if (this.fuentePersonal !== 'erpnext') { VENDEDORES.forEach(v => { mapaPersonal[v.id] = v; }); return espera(VENDEDORES.slice()); }
+      const tienda = this.tienda().nombre;
+      if (!forzar && personalCache && personalTienda === tienda) return personalCache.slice();
+      const j = await obtenerJSON('/api/vendedores?tienda=' + encodeURIComponent(tienda));
+      personalCache = j.vendedores || []; personalTienda = tienda;
+      personalCache.forEach(v => { mapaPersonal[v.id] = v; });
+      return personalCache.slice();
+    },
+    vendedor: (id) => mapaPersonal[id] || VENDEDORES.find(v => v.id === id) || { id, nombre: String(id), iniciales: '?' },
     async horarioSemana(fechaCualquiera) {
+      const personal = await this.vendedores();
       const lunes = lunesDe(fechaCualquiera || fechaISO());
       const dias = Array.from({ length: 7 }, (_, i) => { const d = new Date(lunes); d.setDate(d.getDate() + i); return d; });
       return espera({
         dias: dias.map(d => ({ fecha: fechaISO(d), num: d.getDate(), nombre: ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'][(d.getDay() + 6) % 7] })),
-        filas: VENDEDORES.map(v => ({
+        // Los horarios reales vendrán de Asistencia; mientras tanto, el
+        // personal de ERPNext aparece "sin horario cargado".
+        filas: personal.map(v => ({
           vendedor: v,
-          turnos: dias.map((d, i) => DESCANSO[v.id] === i ? null : { entrada: TURNOS[v.id][0], salida: TURNOS[v.id][1] })
+          turnos: dias.map((d, i) => TURNOS[v.id] ? (DESCANSO[v.id] === i ? null : { entrada: TURNOS[v.id][0], salida: TURNOS[v.id][1] }) : { sinHorario: true })
         }))
       });
     },
     checkinsDe: (fecha) => espera(db.checkins.filter(c => c.fecha === (fecha || fechaISO()))),
     async vendedoresConCheckin() {
       const hoy = db.checkins.filter(c => c.fecha === fechaISO()).map(c => c.vendedorId);
-      return espera(VENDEDORES.filter(v => hoy.includes(v.id)));
+      const personal = await this.vendedores();
+      return personal.filter(v => hoy.includes(v.id));
     },
     async registrarCheckin(vendedorId) {
       const ya = db.checkins.find(c => c.fecha === fechaISO() && c.vendedorId === vendedorId);

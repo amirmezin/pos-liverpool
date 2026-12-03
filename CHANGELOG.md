@@ -2,6 +2,17 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.3.0] - 2026-12-03
+
+### Added
+- `GET /api/tiendas`: sucursales (Branch) de ERPNext que empiezan con "Liverpool ".
+- `GET /api/vendedores?tienda=`: empleados activos con puesto "Vendedor Liverpool" de esa sucursal más los "Gerente Liverpool" (rotativos), con caché de 60 s.
+- Pantalla para elegir la tienda de la tablet (la primera vez sin PIN; cambiarla pide PIN de gerente).
+- Check in, cortesía, ventas y Floww usan el personal real de ERPNext cuando está configurado.
+
+### Changed
+- El horario muestra "—" para el personal sin horario cargado (pendiente de conectar con Asistencia).
+
 ## [0.2.0] - 2026-12-03
 
 ### Added
