@@ -1,0 +1,53 @@
+# POS Liverpool — Hogar y Spa
+
+Punto de venta para tablet de la línea Liverpool. **No cobra: registra** ventas,
+cortesías, faciales, check in e inventario.
+
+## Cómo correrlo
+
+```
+npm install
+npm start          # http://localhost:3000
+```
+
+En Railway se despliega igual que los otros sistemas (auto-deploy desde GitHub,
+Node 22). Variable opcional `ENTORNO=pruebas` para el servicio de pruebas.
+
+## Estructura
+
+```
+server.js            Servidor Express: archivos, /api/hora, /api/version, /entorno.js
+public/index.html    Contenedor de la app
+public/css/app.css   Estilos (fondo rosa Liverpool, tamaños para tablet)
+public/js/iconos.js  Íconos
+public/js/datos.js   CAPA DE DATOS — único lugar que lee y guarda
+public/js/app.js     Pantallas, ventanas emergentes y navegación
+```
+
+## Pantallas (fase 1, navegables)
+
+| Ruta | Pantalla |
+|---|---|
+| `#/inicio` | Inicio con los 7 botones |
+| `#/ventas` | Resumen del día, registrar venta, buscar, dividir, manual, cancelar (PIN), verificar |
+| `#/checkin` | Horario semanal y check in |
+| `#/floww` | Citas del día, facial realizado (facialista, cabina, firma), facial sin cita |
+| `#/inventario` | Existencias, contar, recibir, dar de baja |
+| `#/existencias/:tipo` | insumos · mercancia · merma |
+| `#/conteo/:tipo` | insumos · mercancia · merma · total |
+| `#/catalogo/:tipo` | servicios · productos |
+| (ventana) | Registrar cortesía, desde Inicio |
+
+## Modo prueba
+
+Mientras no esté conectado a Firestore, `datos.js` usa datos de ejemplo
+guardados en la tablet (localStorage). PIN de gerente de prueba: **1234**.
+Para empezar de cero: en la consola del navegador, `Datos.reiniciarDemo()`.
+
+## Pendiente
+
+- Conectar `datos.js` a Firestore (trabajadores, ventas, cortesías, citas, inventario).
+- Lectura con IA del voucher y del ticket del paquete (faltan fotos reales para probar).
+- Reconocimiento facial reutilizando el de Asistencia (face-api.js).
+- Horario semanal desde Asistencia.
+- Después: pasar la capa de datos a ERPNext a través del backend.

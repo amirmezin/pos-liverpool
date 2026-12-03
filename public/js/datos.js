@@ -1,0 +1,196 @@
+// ─────────────────────────────────────────────────────────────────────────
+// CAPA DE DATOS
+//
+// Todas las pantallas piden y guardan datos SOLO a través de este objeto
+// `Datos`. Hoy usa datos de prueba guardados en la propia tablet
+// (localStorage) para que todo el POS se pueda navegar y probar.
+//
+// Para conectar Firestore (y después ERPNext) se reemplaza el cuerpo de cada
+// función por la llamada real, sin tocar las pantallas. Cada función ya
+// devuelve una promesa, igual que lo hará la versión conectada.
+// ─────────────────────────────────────────────────────────────────────────
+(function () {
+  const CLAVE = 'posLiverpool.demo.v1';
+  const PIN_GERENTE_DEMO = '1234';
+
+  // Hora del negocio: la del servidor, no la del reloj de la tablet.
+  let desfaseMs = 0;
+  fetch('/api/hora').then(r => r.json()).then(j => { desfaseMs = new Date(j.iso).getTime() - Date.now(); }).catch(() => {});
+  function ahora() { return new Date(Date.now() + desfaseMs); }
+  function fechaISO(d) {
+    const x = d || ahora();
+    return x.toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+  }
+  function horaTexto(d) {
+    return (d || ahora()).toLocaleTimeString('es-MX', { timeZone: 'America/Mexico_City', hour: '2-digit', minute: '2-digit', hour12: false });
+  }
+  function nuevoId(pref) { return pref + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function espera(v) { return new Promise(r => setTimeout(() => r(v), 120)); }
+
+  const VENDEDORES = [
+    { id: 'v1', nombre: 'Vendedor 1', iniciales: 'V1' },
+    { id: 'v2', nombre: 'Vendedor 2', iniciales: 'V2' },
+    { id: 'v3', nombre: 'Vendedor 3', iniciales: 'V3' },
+    { id: 'v4', nombre: 'Vendedor 4', iniciales: 'V4' }
+  ];
+  // Día de descanso de cada vendedor (0 = lunes … 6 = domingo).
+  const DESCANSO = { v1: 6, v2: 0, v3: 3, v4: 5 };
+  const TURNOS = { v1: ['11:00', '20:00'], v2: ['11:00', '20:00'], v3: ['12:00', '21:00'], v4: ['12:00', '21:00'] };
+  const TIPOS_CORTESIA = ['Tipo de cortesía 1', 'Tipo de cortesía 2', 'Tipo de cortesía 3'];
+  const LUGARES = ['Cabina 1', 'Cabina 2', 'Silla 1', 'Silla 2'];
+  const INSUMOS = ['Insumo 1', 'Insumo 2', 'Insumo 3', 'Insumo 4', 'Insumo 5', 'Insumo 6'];
+
+  function semilla() {
+    const hoy = fechaISO();
+    const citas = ['11:00', '12:00', '13:30', '15:00', '16:30', '18:00', '19:30'].map((h, i) => ({
+      id: 'c' + i, fecha: hoy, hora: h, cliente: 'Cliente de ejemplo ' + (i + 1),
+      dcto: String(100200 + i * 7), facialNum: (i % 4) + 1, facialTotal: 5,
+      realizado: null
+    }));
+    return {
+      ventas: [], cortesias: [], checkins: [], faciales: [], citas,
+      movimientos: [],
+      existencias: {
+        insumos: INSUMOS.map((n, i) => ({ sku: 'INS-00' + (i + 1), nombre: n, cantidad: 12 - i * 2, minimo: 4 })),
+        mercancia: Array.from({ length: 8 }, (_, i) => ({ sku: 'MER-00' + (i + 1), nombre: 'Producto de ejemplo ' + (i + 1), cantidad: 9 - i, minimo: 3 })),
+        merma: [{ sku: 'MER-003', nombre: 'Producto de ejemplo 3', cantidad: 1, minimo: 0 }]
+      },
+      catalogo: {
+        servicios: [
+          { sku: 'SRV-001', nombre: 'Facial individual (ejemplo)', precio: 0, nota: 'Precio por definir' },
+          { sku: 'SRV-002', nombre: 'Paquete de 5 faciales (ejemplo)', precio: 0, nota: 'Precio por definir' },
+          { sku: 'SRV-003', nombre: 'Paquete de 10 faciales (ejemplo)', precio: 0, nota: 'Precio por definir' }
+        ],
+        productos: Array.from({ length: 8 }, (_, i) => ({ sku: 'MER-00' + (i + 1), nombre: 'Producto de ejemplo ' + (i + 1), precio: 0, nota: 'Precio por definir' }))
+      }
+    };
+  }
+  let db;
+  try { db = JSON.parse(localStorage.getItem(CLAVE)) || semilla(); } catch (e) { db = semilla(); }
+  function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify(db)); } catch (e) {} }
+  guardar();
+
+  function lunesDe(fecha) {
+    const d = new Date(fecha + 'T12:00:00');
+    const dia = (d.getDay() + 6) % 7;
+    d.setDate(d.getDate() - dia);
+    return d;
+  }
+
+  window.Datos = {
+    modo: 'prueba',
+    ahora, fechaISO, horaTexto, lunesDe,
+    tienda: () => {
+      const t = localStorage.getItem('posLiverpool.tienda') || 'Tienda de prueba';
+      return { nombre: 'Liverpool ' + t };
+    },
+    reiniciarDemo() { db = semilla(); guardar(); },
+
+    // ── Personal ──
+    vendedores: () => espera(VENDEDORES.slice()),
+    vendedor: (id) => VENDEDORES.find(v => v.id === id),
+    async horarioSemana(fechaCualquiera) {
+      const lunes = lunesDe(fechaCualquiera || fechaISO());
+      const dias = Array.from({ length: 7 }, (_, i) => { const d = new Date(lunes); d.setDate(d.getDate() + i); return d; });
+      return espera({
+        dias: dias.map(d => ({ fecha: fechaISO(d), num: d.getDate(), nombre: ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'][(d.getDay() + 6) % 7] })),
+        filas: VENDEDORES.map(v => ({
+          vendedor: v,
+          turnos: dias.map((d, i) => DESCANSO[v.id] === i ? null : { entrada: TURNOS[v.id][0], salida: TURNOS[v.id][1] })
+        }))
+      });
+    },
+    checkinsDe: (fecha) => espera(db.checkins.filter(c => c.fecha === (fecha || fechaISO()))),
+    async vendedoresConCheckin() {
+      const hoy = db.checkins.filter(c => c.fecha === fechaISO()).map(c => c.vendedorId);
+      return espera(VENDEDORES.filter(v => hoy.includes(v.id)));
+    },
+    async registrarCheckin(vendedorId) {
+      const ya = db.checkins.find(c => c.fecha === fechaISO() && c.vendedorId === vendedorId);
+      if (ya) return espera({ ok: true, repetido: true, hora: ya.hora });
+      const reg = { id: nuevoId('chk'), fecha: fechaISO(), hora: horaTexto(), vendedorId };
+      db.checkins.push(reg); guardar();
+      return espera({ ok: true, hora: reg.hora });
+    },
+    pinGerenteValido: (pin) => espera(pin === PIN_GERENTE_DEMO),
+
+    // ── Ventas ──
+    async ventasDe(fecha) { return espera(db.ventas.filter(v => v.fecha === (fecha || fechaISO()))); },
+    async registrarVenta(v) {
+      const reg = Object.assign({ id: nuevoId('vta'), fecha: fechaISO(), hora: horaTexto(), cancelada: false, porVerificar: !!v.manual }, v);
+      db.ventas.push(reg); guardar();
+      return espera(reg);
+    },
+    async dividirVenta(id, reparto) {
+      const v = db.ventas.find(x => x.id === id); if (!v) throw new Error('No se encontró la venta');
+      v.vendedores = reparto; guardar(); return espera(v);
+    },
+    async cancelarVenta(id, motivo) {
+      const v = db.ventas.find(x => x.id === id); if (!v) throw new Error('No se encontró la venta');
+      v.cancelada = true; v.motivoCancelacion = motivo || ''; guardar(); return espera(v);
+    },
+    async verificarVenta(id, foto) {
+      const v = db.ventas.find(x => x.id === id); if (!v) throw new Error('No se encontró la venta');
+      v.porVerificar = false; v.fotoVerificacion = foto ? 'guardada' : ''; guardar(); return espera(v);
+    },
+    async buscarVentas(texto) {
+      const t = (texto || '').trim().toLowerCase();
+      const lista = db.ventas.slice().reverse();
+      return espera(t ? lista.filter(v => (v.dcto || '').toLowerCase().includes(t) || String(v.monto).includes(t) || v.fecha.includes(t)) : lista);
+    },
+
+    // ── Cortesías ──
+    tiposCortesia: () => espera(TIPOS_CORTESIA.slice()),
+    insumos: () => espera(INSUMOS.slice()),
+    cortesiasDe: (fecha) => espera(db.cortesias.filter(c => c.fecha === (fecha || fechaISO()))),
+    async registrarCortesia(c) {
+      const reg = Object.assign({ id: nuevoId('cor'), fecha: fechaISO(), hora: horaTexto() }, c);
+      db.cortesias.push(reg);
+      (c.insumos || []).forEach(n => { const e = db.existencias.insumos.find(x => x.nombre === n); if (e) e.cantidad = Math.max(0, e.cantidad - 1); });
+      guardar(); return espera(reg);
+    },
+
+    // ── Floww: citas y faciales ──
+    lugares: () => espera(LUGARES.slice()),
+    citasDe: (fecha) => espera(db.citas.filter(c => c.fecha === (fecha || fechaISO()))),
+    cita: (id) => db.citas.find(c => c.id === id),
+    async registrarFacialRealizado(citaId, datos) {
+      const c = db.citas.find(x => x.id === citaId); if (!c) throw new Error('No se encontró la cita');
+      c.realizado = Object.assign({ hora: horaTexto() }, datos, { firma: datos.firma ? 'guardada' : '' });
+      guardar(); return espera(c);
+    },
+    facialesSinCitaDe: (fecha) => espera(db.faciales.filter(f => f.fecha === (fecha || fechaISO()))),
+    async leerTicketPaquete() {
+      // Aquí irá la lectura con IA. Mientras no hay tickets reales para
+      // probarla, regresa campos vacíos para capturarlos a mano.
+      return espera({ dcto: '', paquete: '', fechaCompra: '', facialNum: '', facialTotal: '' });
+    },
+    async registrarFacialSinCita(f) {
+      const reg = Object.assign({ id: nuevoId('fsc'), fecha: fechaISO(), hora: horaTexto() }, f);
+      db.faciales.push(reg); guardar(); return espera(reg);
+    },
+
+    // ── Inventario ──
+    existencias: (tipo) => espera((db.existencias[tipo] || []).slice()),
+    catalogo: (tipo) => espera((db.catalogo[tipo] || []).slice()),
+    async registrarConteo(tipo, conteos) {
+      const tipos = tipo === 'total' ? ['insumos', 'mercancia', 'merma'] : [tipo];
+      tipos.forEach(t => (db.existencias[t] || []).forEach(e => { if (conteos[t + ':' + e.sku] != null) e.cantidad = Number(conteos[t + ':' + e.sku]); }));
+      db.movimientos.push({ id: nuevoId('cnt'), tipo: 'conteo', de: tipo, fecha: fechaISO(), hora: horaTexto() });
+      guardar(); return espera(true);
+    },
+    async recibirMercancia(lineas) {
+      lineas.forEach(l => { const e = db.existencias.mercancia.find(x => x.sku === l.sku); if (e) e.cantidad += Number(l.cantidad) || 0; });
+      db.movimientos.push({ id: nuevoId('rec'), tipo: 'recepcion', lineas, fecha: fechaISO(), hora: horaTexto() });
+      guardar(); return espera(true);
+    },
+    async darDeBaja(linea) {
+      const origen = db.existencias[linea.origen] || [];
+      const e = origen.find(x => x.sku === linea.sku); if (!e) throw new Error('No se encontró el artículo');
+      e.cantidad = Math.max(0, e.cantidad - (Number(linea.cantidad) || 0));
+      db.movimientos.push(Object.assign({ id: nuevoId('baj'), tipo: 'baja', fecha: fechaISO(), hora: horaTexto() }, linea));
+      guardar(); return espera(true);
+    },
+    ultimoConteo() { const c = db.movimientos.filter(m => m.tipo === 'conteo').pop(); return c ? c.fecha + ' ' + c.hora : 'sin registro'; }
+  };
+})();

@@ -1,0 +1,14 @@
+{
+  "name": "POS Liverpool — Hogar y Spa",
+  "short_name": "POS Liverpool",
+  "description": "Punto de venta de la línea Liverpool",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#FCE6F2",
+  "theme_color": "#E10098",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

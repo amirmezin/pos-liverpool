@@ -1,0 +1,16 @@
+# Changelog
+
+Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
+
+## [0.1.0] - 2026-12-03
+
+### Added
+- Servidor Express con `/api/hora`, `/api/version`, `/entorno.js` y HTML sin caché.
+- Capa de datos `public/js/datos.js` con datos de prueba en localStorage, intercambiable por Firestore/ERPNext.
+- Pantalla Inicio con 7 accesos.
+- Ventas: resumen por vendedor (mercancía/servicios/total), cifras del día, registrar venta con foto del voucher, registro manual por verificar, buscar ticket, dividir venta por porcentaje, cancelar con PIN de gerente, verificar ventas manuales con foto.
+- Check in: horario semanal navegable, cámara frontal y registro de llegada (selección manual mientras se conecta el reconocimiento facial).
+- Registrar cortesía: tipo, vendedor con check in e insumos usados en una sola ventana.
+- Floww Liverpool: citas por día, facial realizado con facialista, cabina/silla y firma en pantalla; facial sin cita con foto del ticket del paquete.
+- Inventario: existencias de insumos, mercancía y merma; conteo por tipo o total; recibir mercancía; dar de baja con motivo.
+- Catálogos de servicios y productos con búsqueda.

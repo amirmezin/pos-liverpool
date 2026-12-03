@@ -1,0 +1,15 @@
+{
+  "name": "pos-liverpool",
+  "version": "0.1.0",
+  "description": "POS de la línea Liverpool — Hogar y Spa (tablet)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2"
+  },
+  "engines": {
+    "node": "22.x"
+  }
+}
