@@ -2,6 +2,14 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.4.1] - 2026-12-07
+
+### Changed
+- Diseño compacto para tablets de ~8.7" (Galaxy Tab A11, ~1000×530 px útiles): todas las pantallas caben sin scroll; ventanas emergentes más compactas.
+- Ajuste automático de escala (mínimo 70%) si algo aún no cabe en pantallas más chicas.
+- Horario: solo vendedores en la tabla, con nombre corto; los gerentes rotativos van en una línea aparte.
+- La app instalada abre a pantalla completa (`display: fullscreen`).
+
 ## [0.4.0] - 2026-12-03
 
 ### Added

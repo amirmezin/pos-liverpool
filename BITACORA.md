@@ -4,6 +4,14 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 7 de diciembre de 2026  ·  `v0.4.1`
+
+**Lo nuevo**
+
+- Todo el POS cabe en la pantalla de la Galaxy Tab A11 sin tener que deslizar.
+- En el horario del check in, los vendedores aparecen con nombre corto y los gerentes rotativos en una línea abajo.
+- Si se instala en la tablet como app, abre a pantalla completa.
+
 ## 3 de diciembre de 2026  ·  `v0.4.0`
 
 **Lo nuevo**

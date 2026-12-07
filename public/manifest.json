@@ -3,7 +3,7 @@
   "short_name": "POS Liverpool",
   "description": "Punto de venta de la línea Liverpool",
   "start_url": "/",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "landscape",
   "background_color": "#FCE6F2",
   "theme_color": "#E10098",

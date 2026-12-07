@@ -354,7 +354,7 @@
       '<div class="fila-sb" style="align-items:center"><div><h2>Horario de la semana</h2><p class="nota">' + esc(rango) + (h.filas.some(f => f.turnos.some(t => t && t.sinHorario)) ? ' · los horarios se conectarán con Asistencia' : '') + '</p></div><div style="display:flex;gap:8px"><button class="btn-icono redondo" style="background:var(--fondo);color:var(--acento-osc)" id="b-ant" aria-label="Semana anterior">' + ico('atras', 22, 2.2) + '</button><button class="btn-icono redondo" style="background:var(--fondo);color:var(--acento-osc)" id="b-sig" aria-label="Semana siguiente">' + ico('adelante', 22, 2.2) + '</button></div></div>' +
       '<div class="horario"><span style="font-size:13px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--gris);align-self:end;padding:0 4px 8px">Vendedor</span>' +
       h.dias.map(d => '<span class="dia-cab ' + (d.fecha === hoy ? 'hoy' : '') + '"><b>' + d.nombre + '</b><span>' + d.num + '</span></span>').join('') +
-      h.filas.map(f => '<span class="persona" style="padding:6px 4px">' + avatar(f.vendedor) + '<span style="font-size:15px;font-weight:700;line-height:1.15;white-space:normal">' + esc(f.vendedor.nombre) + (f.vendedor.rol === 'gerente' ? '<br><small style="color:var(--acento-osc);font-weight:800">Gerente</small>' : '') + '</span></span>' +
+      h.filas.filter(f => f.vendedor.rol !== 'gerente').map(f => '<span class="persona" style="padding:6px 4px">' + avatar(f.vendedor) + '<span class="nom-horario" title="' + esc(f.vendedor.nombre) + '">' + esc(f.vendedor.corto || f.vendedor.nombre) + '</span></span>' +
         f.turnos.map((t, i) => {
           if (!t) return '<span class="celda descanso">Descanso</span>';
           if (t.sinHorario) { const esHoy0 = h.dias[i].fecha === hoy; const chk0 = esHoy0 && checkins.find(c => c.vendedorId === f.vendedor.id); return '<span class="celda ' + (esHoy0 ? 'hoy' : '') + '" style="color:var(--gris);min-height:52px" title="Sin horario cargado">—' + (chk0 ? '<span class="check">✓ ' + chk0.hora + '</span>' : '') + '</span>'; }
@@ -362,7 +362,11 @@
           const chk = esHoy && checkins.find(c => c.vendedorId === f.vendedor.id);
           return '<span class="celda ' + (esHoy ? 'hoy' : '') + '">' + t.entrada + '<small>' + t.salida + '</small>' + (chk ? '<span class="check">✓ ' + chk.hora + '</span>' : '') + '</span>';
         }).join('')).join('') +
-      '</div></section>' +
+      '</div>' + (function () {
+        const ger = h.filas.filter(f => f.vendedor.rol === 'gerente');
+        if (!ger.length) return '';
+        return '<div class="gerentes-linea"><b>Gerentes rotativos:</b>' + ger.map(f => { const chk = checkins.find(c => c.vendedorId === f.vendedor.id); return '<span>' + esc(f.vendedor.corto || f.vendedor.nombre) + (chk ? ' <em>✓ ' + chk.hora + '</em>' : '') + '</span>'; }).join('') + '</div>';
+      })() + '</section>' +
       '<aside class="lado"><button type="button" class="mosaico primario" id="b-check"><span class="ico" style="width:88px;height:88px">' + ico('rostro', 46, 1.8) + '</span><span><span class="tit" style="font-size:34px">Check in</span><span class="sub" style="display:block">Abre la cámara y te reconoce por tu rostro</span></span></button>' +
       '<div class="panel" style="padding:20px 22px;border-radius:24px;gap:12px;flex-grow:0"><span style="font-size:15px;font-weight:800;color:var(--tinta-2)">Hoy en la isla</span><div style="display:flex;align-items:baseline;gap:8px"><span style="font-size:32px;font-weight:800;color:var(--acento-osc);line-height:1">' + registrados + '</span><span style="font-size:16px;font-weight:700;color:var(--gris)">de ' + esperados + ' registrados</span></div><div class="barra"><div style="width:' + (esperados ? Math.min(100, registrados / esperados * 100) : 0) + '%"></div></div></div>' +
       '</aside></main>';
@@ -382,7 +386,7 @@
     const personal = idxHoy >= 0 ? h.filas.filter(f => f.turnos[idxHoy]).map(f => f.vendedor) : await Datos.vendedores();
     let flujo = null, cancelado = false, base = [];
     const v = abrirModal(encModal('rostro', 'Check in', 'Mira a la cámara') +
-      '<div class="v-cols"><div class="col"><div class="camara" style="height:340px"><video id="vid" autoplay playsinline muted style="transform:scaleX(-1)"></video><span class="marco" style="inset:34px 110px;border-radius:50%"></span></div>' +
+      '<div class="v-cols"><div class="col"><div class="camara grande" style="height:340px"><video id="vid" autoplay playsinline muted style="transform:scaleX(-1)"></video><span class="marco" style="inset:34px 110px;border-radius:50%"></span></div>' +
       '<div id="estado" style="text-align:center;font-size:20px;font-weight:800;min-height:28px">Preparando cámara…</div></div>' +
       '<div class="sep"></div><div class="col" id="lado"></div></div>');
     alCerrarModal = () => { cancelado = true; if (flujo) flujo.getTracks().forEach(t => t.stop()); };
@@ -680,6 +684,34 @@
       if (primeraVez || !actual.elegida) elegir(); else pedirPinGerente('Para cambiar la tienda de esta tablet', elegir);
     }));
   }
+
+  // ── Ajuste a la pantalla ───────────────────────────────────────────────
+  // Red de seguridad: si después del diseño compacto algo aún no cabe, se
+  // reduce un poco la escala (nunca menos de 70%) para que no haya scroll.
+  function ajustarPantalla() {
+    app.style.zoom = ''; app.style.height = '';
+    if (window.innerWidth < 700) return;
+    const alto = document.scrollingElement.scrollHeight, vh = window.innerHeight;
+    if (alto > vh + 1) {
+      const z = Math.max(0.7, vh / alto);
+      app.style.zoom = z; app.style.height = (vh / z) + 'px';
+    }
+  }
+  function ajustarVentana() {
+    const v = $('.ventana', raizModal); if (!v) return;
+    v.style.zoom = ''; v.style.maxHeight = '';
+    if (window.innerWidth < 700) return;
+    const disponible = window.innerHeight - 16;
+    if (v.scrollHeight > disponible + 1) {
+      const z = Math.max(0.7, disponible / v.scrollHeight);
+      v.style.zoom = z; v.style.maxHeight = (disponible / z) + 'px';
+    }
+  }
+  let pendienteAjuste = null;
+  function programarAjuste() { cancelAnimationFrame(pendienteAjuste); pendienteAjuste = requestAnimationFrame(() => { ajustarPantalla(); ajustarVentana(); }); }
+  new MutationObserver(programarAjuste).observe(app, { childList: true });
+  new MutationObserver(programarAjuste).observe(raizModal, { childList: true, subtree: true });
+  window.addEventListener('resize', programarAjuste);
 
   // ── Navegación ─────────────────────────────────────────────────────────
   async function router() {

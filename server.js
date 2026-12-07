@@ -128,7 +128,8 @@ app.get('/api/vendedores', async (req, res) => {
     });
     const vendedores = filas.map(f => {
       const nombre = [f.first_name, f.last_name].filter(Boolean).join(' ') || f.employee_name;
-      return { id: f.name, nombre, iniciales: (f.first_name && f.last_name) ? (f.first_name.trim()[0] + f.last_name.trim()[0]).toUpperCase() : iniciales(nombre), rol: f.designation === 'Gerente Liverpool' ? 'gerente' : 'vendedor' };
+      const corto = (f.first_name && f.last_name) ? f.first_name.trim().split(/\s+/)[0] + ' ' + f.last_name.trim().split(/\s+/)[0] : nombre;
+      return { id: f.name, nombre, corto, iniciales: (f.first_name && f.last_name) ? (f.first_name.trim()[0] + f.last_name.trim()[0]).toUpperCase() : iniciales(nombre), rol: f.designation === 'Gerente Liverpool' ? 'gerente' : 'vendedor' };
     }).sort((a, b) => (a.rol === b.rol ? a.nombre.localeCompare(b.nombre, 'es') : a.rol === 'vendedor' ? -1 : 1));
     res.json({ modo: 'erpnext', tienda, vendedores });
   } catch (e) { errorERP(res, e); }
