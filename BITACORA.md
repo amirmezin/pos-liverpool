@@ -4,6 +4,18 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 8 de diciembre de 2026  ·  `v0.5.0`
+
+**Lo nuevo**
+
+- Las ventas, cortesías e inventario ya se guardan en ERPNext, ya no solo en la tablet.
+- Al vender mercancía se eligen los productos y se descuentan del inventario de la tienda; si se cancela la venta (con PIN del gerente), el inventario regresa.
+- Las cortesías descuentan los insumos usados.
+- Inventario: conteo, recepción de mercancía y bajas (con PIN) ya mueven el inventario real en ERPNext.
+- Cada tablet se autoriza una sola vez con el PIN de un gerente; si una tablet se pierde, se bloquea desde ERPNext.
+- Sin internet, las ventas y cortesías se guardan en la tablet y se suben solas al volver la señal.
+- Floww sigue pendiente (citas de ejemplo).
+
 ## 7 de diciembre de 2026  ·  `v0.4.1`
 
 **Lo nuevo**

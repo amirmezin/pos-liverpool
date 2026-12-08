@@ -28,6 +28,10 @@ function sinCache(req, res, next) {
   next();
 }
 app.use('/api', sinCache);
+// Solo las tablets autorizadas (dadas de alta con PIN de gerente) pueden
+// leer personal y rostros o registrar operaciones. Ver operacion.js.
+let verificador = null;
+app.use('/api', (req, res, next) => (verificador ? verificador(req, res, next) : next()));
 
 // Hora del servidor: las pantallas muestran la hora real del negocio aunque
 // el reloj de la tablet esté mal puesto.
@@ -275,6 +279,10 @@ app.post('/api/checkin', async (req, res) => {
     res.json({ ok: true, hora: doc.time.slice(11, 16), id: creado.name, foto, autorizadoPor: gerente });
   } catch (e) { e.estado === 429 ? res.status(429).json({ error: e.message }) : errorERP(res, e); }
 });
+
+// Ventas, cortesías, inventario y tablets autorizadas.
+const operacion = require('./operacion')(app, { erp, listaERP, conCache, cache, fechaHoraMX, validarPIN, subirFoto, errorERP, ERP_CONFIGURADO });
+verificador = operacion.verificarDispositivo;
 
 app.get('/api/config', (req, res) => res.json({ erpnext: ERP_CONFIGURADO, entorno: ENTORNO }));
 

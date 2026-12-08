@@ -2,6 +2,21 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.5.0] - 2026-12-08
+
+### Added
+- Tablets autorizadas: cada tablet se da de alta en su tienda con PIN de gerente (documento *Dispositivo POS Liverpool* en ERPNext; se bloquea desmarcando "Activo"). Todas las lecturas y escrituras del POS exigen la credencial de la tablet y respetan su tienda.
+- Ventas en ERPNext (documento *Venta Liverpool*): registro con foto del voucher, vendedores con porcentaje, artículos vendidos (mercancía) que se descuentan del almacén de la tienda con un *Stock Entry*; dividir, cancelar con PIN (regresa el inventario), verificar con foto, búsqueda por Dcto o fecha.
+- Cortesías en ERPNext (documento *Cortesia Liverpool*): tipos desde *Tipo Cortesia Liverpool*, insumos del grupo *Insumos Liverpool* descontados del almacén.
+- Inventario en ERPNext: existencias por almacén de tienda y de merma, conteo que ajusta la diferencia (entrada/salida), recepción de mercancía, baja con PIN (mercancía/insumos → merma; merma → salida).
+- Catálogos y buscador de artículos desde ERPNext.
+- Cola sin internet: ventas y cortesías se guardan en la tablet y se suben solas al volver la conexión, sin duplicarse (id único). Las lecturas usan la última respuesta guardada cuando no hay red.
+- Registrar venta de mercancía en dos pasos: datos del voucher y artículos vendidos.
+
+### Changed
+- Las fotos se reducen a ~1280 px antes de subirlas.
+- La franja de "modo prueba" solo aparece sin ERPNext (y en Floww, que sigue con citas de ejemplo).
+
 ## [0.4.1] - 2026-12-07
 
 ### Changed

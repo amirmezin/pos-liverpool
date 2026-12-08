@@ -1,0 +1,328 @@
+// ─────────────────────────────────────────────────────────────────────────
+// Operación diaria del POS Liverpool contra ERPNext:
+// tablets autorizadas, ventas, cortesías e inventario.
+//
+// Documentos en ERPNext (creados para el POS):
+//   Dispositivo POS Liverpool · Venta Liverpool · Cortesia Liverpool
+//   Tipo Cortesia Liverpool · grupo de artículos "Insumos Liverpool"
+// El inventario se mueve con Stock Entry en el almacén de la tienda
+// ("Liverpool Santa Fe - HYS") y en su almacén de merma
+// ("Merma Liverpool Santa Fe - HYS").
+// ─────────────────────────────────────────────────────────────────────────
+const crypto = require('crypto');
+
+module.exports = function montarOperacion(app, d) {
+  const { erp, listaERP, conCache, cache, fechaHoraMX, validarPIN, subirFoto, errorERP } = d;
+  const configurado = () => d.ERP_CONFIGURADO;
+  const SECRETO = process.env.POS_SECRETO || crypto.createHash('sha256').update(String(process.env.ERPNEXT_API_SECRET || 'demo') + '|pos-liverpool').digest('hex');
+  const GRUPO_INSUMOS = 'Insumos Liverpool';
+  const almacen = (tienda) => `${tienda} - HYS`;
+  const almacenMerma = (tienda) => `Merma ${tienda} - HYS`;
+  const firmar = (id) => crypto.createHmac('sha256', SECRETO).update(id).digest('hex').slice(0, 32);
+  const enc = encodeURIComponent;
+  const hoyMX = () => fechaHoraMX().slice(0, 10);
+  const horaMX = () => fechaHoraMX().slice(11, 19);
+  const borrarCache = (prefijo) => [...cache.keys()].filter(k => k.startsWith(prefijo)).forEach(k => cache.delete(k));
+  const fallo = (res, e) => (e.estado && e.estado < 500 && !e.cuerpo) ? res.status(e.estado).json({ error: e.message }) : errorERP(res, e);
+  const errorUsuario = (estado, msg) => { const e = new Error(msg); e.estado = estado; return e; };
+  function mensajeERP(e) {
+    try {
+      const m = e.cuerpo && e.cuerpo._server_messages ? JSON.parse(e.cuerpo._server_messages).map(x => JSON.parse(x).message).join(' ') : '';
+      return (m || (e.cuerpo && e.cuerpo.exception) || e.message || '').replace(/<[^>]+>/g, '').slice(0, 300);
+    } catch (x) { return e.message; }
+  }
+
+  // ── Tablets autorizadas ────────────────────────────────────────────────
+  app.post('/api/dispositivo', async (req, res) => {
+    const b = req.body || {};
+    try {
+      if (!configurado()) return res.json({ ok: true, token: 'demo', tienda: b.tienda || 'Tienda de prueba' });
+      if (!b.tienda) throw errorUsuario(400, 'Falta la tienda');
+      const g = await validarPIN(b.pin, req.ip);
+      if (!g) throw errorUsuario(401, 'PIN incorrecto');
+      const doc = (await erp('/api/resource/Dispositivo%20POS%20Liverpool', { method: 'POST', body: JSON.stringify({ tienda: b.tienda, activo: 1, autorizado_por: g.id, fecha_alta: fechaHoraMX(), descripcion: String(b.descripcion || '').slice(0, 140) }) })).data;
+      res.json({ ok: true, token: doc.name + '.' + firmar(doc.name), tienda: b.tienda, autorizadoPor: g });
+    } catch (e) { fallo(res, e); }
+  });
+
+  const RUTAS_LIBRES = new Set(['/hora', '/version', '/config', '/erpnext/estado', '/tiendas', '/autorizar', '/dispositivo']);
+  async function verificarDispositivo(req, res, next) {
+    if (!configurado() || RUTAS_LIBRES.has(req.path)) return next();
+    const token = String(req.get('X-POS-Dispositivo') || '');
+    const [id, firma] = token.split('.');
+    if (!id || !firma || firmar(id) !== firma) return res.status(401).json({ error: 'Esta tablet no está autorizada', codigo: 'dispositivo' });
+    try {
+      const disp = await conCache('disp:' + id, 60 * 1000, async () => {
+        try { return (await erp(`/api/resource/Dispositivo%20POS%20Liverpool/${enc(id)}`)).data; } catch (e) { if (e.estado === 404) return null; throw e; }
+      });
+      if (!disp || !disp.activo) return res.status(401).json({ error: 'Esta tablet fue dada de baja', codigo: 'dispositivo' });
+      const tiendaPedida = String(req.query.tienda || (req.body && req.body.tienda) || '').trim();
+      if (tiendaPedida && tiendaPedida !== disp.tienda) return res.status(403).json({ error: 'Esta tablet está autorizada para ' + disp.tienda });
+      req.tienda = disp.tienda; req.dispositivo = id;
+      const ahora = Date.now();
+      if (!disp._uso || ahora - disp._uso > 10 * 60 * 1000) {
+        disp._uso = ahora;
+        erp(`/api/resource/Dispositivo%20POS%20Liverpool/${enc(id)}`, { method: 'PUT', body: JSON.stringify({ ultimo_uso: fechaHoraMX() }) }).catch(() => {});
+      }
+      next();
+    } catch (e) { errorERP(res, e); }
+  }
+
+  // ── Movimientos de inventario ──────────────────────────────────────────
+  // Crea y valida (submit) una entrada de inventario. Devuelve su nombre.
+  async function moverInventario(tipo, renglones, nota) {
+    const doc = { stock_entry_type: tipo, company: 'Hogar y Spa', remarks: nota, docstatus: 1, items: renglones.map(r => Object.assign({ allow_zero_valuation_rate: 1 }, r)) };
+    return (await erp('/api/resource/Stock%20Entry', { method: 'POST', body: JSON.stringify(doc) })).data.name;
+  }
+  async function existenciasDe(almacenes, codigos) {
+    const filtros = [['warehouse', 'in', almacenes]];
+    if (codigos) filtros.push(['item_code', 'in', codigos]);
+    return listaERP('Bin', ['item_code', 'warehouse', 'actual_qty'], filtros, { limit_page_length: '5000' });
+  }
+  async function nombresDe(codigos) {
+    if (!codigos.length) return {};
+    const filas = await listaERP('Item', ['name', 'item_name', 'item_group', 'stock_uom'], [['name', 'in', codigos]], { limit_page_length: '5000' });
+    return Object.fromEntries(filas.map(f => [f.name, f]));
+  }
+
+  // ── Catálogo y búsqueda de artículos ───────────────────────────────────
+  async function buscarArticulos(tipo, q, limite) {
+    const filtros = [['disabled', '=', 0]];
+    if (tipo === 'servicio') filtros.push(['is_stock_item', '=', 0], ['is_sales_item', '=', 1]);
+    else if (tipo === 'insumo') filtros.push(['item_group', '=', GRUPO_INSUMOS]);
+    else filtros.push(['is_stock_item', '=', 1], ['is_sales_item', '=', 1], ['item_group', '!=', GRUPO_INSUMOS]);
+    const extra = { limit_page_length: String(limite || 40), order_by: 'item_name asc' };
+    if (q) extra.or_filters = JSON.stringify([['item_name', 'like', `%${q}%`], ['name', 'like', `%${q}%`], ['item_group', 'like', `%${q}%`]]);
+    return listaERP('Item', ['name', 'item_name', 'item_group', 'stock_uom'], filtros, extra);
+  }
+  app.get('/api/articulos', async (req, res) => {
+    if (!configurado()) return res.json({ articulos: [] });
+    try {
+      const tipo = String(req.query.tipo || 'mercancia');
+      const q = String(req.query.q || '').trim().slice(0, 60);
+      const filas = await conCache(`art:${tipo}:${q}`, 5 * 60 * 1000, () => buscarArticulos(tipo, q, Number(req.query.limite) || 40));
+      let stock = {};
+      if (tipo !== 'servicio' && filas.length) {
+        (await existenciasDe([almacen(req.tienda)], filas.map(f => f.name))).forEach(b => { stock[b.item_code] = b.actual_qty; });
+      }
+      res.json({ articulos: filas.map(f => ({ codigo: f.name, nombre: f.item_name || f.name, grupo: f.item_group, unidad: f.stock_uom, existencia: tipo === 'servicio' ? null : (stock[f.name] || 0) })) });
+    } catch (e) { fallo(res, e); }
+  });
+
+  // ── Existencias ────────────────────────────────────────────────────────
+  app.get('/api/existencias', async (req, res) => {
+    if (!configurado()) return res.json({ existencias: [] });
+    try {
+      const tipo = String(req.query.tipo || 'mercancia');
+      const wh = tipo === 'merma' ? almacenMerma(req.tienda) : almacen(req.tienda);
+      const bins = (await existenciasDe([wh])).filter(b => Number(b.actual_qty) !== 0);
+      const info = await nombresDe(bins.map(b => b.item_code));
+      const filas = bins.map(b => ({ sku: b.item_code, nombre: (info[b.item_code] || {}).item_name || b.item_code, grupo: (info[b.item_code] || {}).item_group || '', cantidad: Number(b.actual_qty), minimo: null }))
+        .filter(f => tipo === 'merma' || (tipo === 'insumos' ? f.grupo === GRUPO_INSUMOS : f.grupo !== GRUPO_INSUMOS))
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+      res.json({ existencias: filas, almacen: wh });
+    } catch (e) { fallo(res, e); }
+  });
+
+  // ── Conteo: ajusta la diferencia contra lo que dice ERPNext ────────────
+  app.post('/api/conteo', async (req, res) => {
+    const b = req.body || {};
+    if (!configurado()) return res.status(400).json({ error: 'ERPNext no está configurado' });
+    try {
+      const lineas = (b.conteos || []).filter(c => c && c.codigo && c.contado !== '' && c.contado != null && !isNaN(Number(c.contado)) && Number(c.contado) >= 0);
+      if (!lineas.length) throw errorUsuario(400, 'No hay cantidades contadas');
+      const resultado = { entradas: [], ajustes: 0 };
+      for (const zona of ['tienda', 'merma']) {
+        const delGrupo = lineas.filter(l => (l.zona || 'tienda') === zona);
+        if (!delGrupo.length) continue;
+        const wh = zona === 'merma' ? almacenMerma(req.tienda) : almacen(req.tienda);
+        const actual = {};
+        (await existenciasDe([wh], delGrupo.map(l => l.codigo))).forEach(x => { actual[x.item_code] = Number(x.actual_qty); });
+        const suben = [], bajan = [];
+        delGrupo.forEach(l => {
+          const dif = Number(l.contado) - (actual[l.codigo] || 0);
+          if (dif > 0) suben.push({ item_code: l.codigo, qty: dif, t_warehouse: wh });
+          if (dif < 0) bajan.push({ item_code: l.codigo, qty: -dif, s_warehouse: wh });
+        });
+        const nota = `Conteo de inventario (${b.tipo || zona}) desde el POS · ${req.tienda}`;
+        if (suben.length) resultado.entradas.push(await moverInventario('Material Receipt', suben, nota));
+        if (bajan.length) resultado.entradas.push(await moverInventario('Material Issue', bajan, nota));
+        resultado.ajustes += suben.length + bajan.length;
+      }
+      res.json(Object.assign({ ok: true }, resultado));
+    } catch (e) { e.cuerpo ? res.status(422).json({ error: 'ERPNext no aceptó el conteo: ' + mensajeERP(e) }) : fallo(res, e); }
+  });
+
+  // ── Recibir mercancía ──────────────────────────────────────────────────
+  app.post('/api/recepcion', async (req, res) => {
+    const b = req.body || {};
+    if (!configurado()) return res.status(400).json({ error: 'ERPNext no está configurado' });
+    try {
+      const lineas = (b.lineas || []).filter(l => l.codigo && Number(l.cantidad) > 0);
+      if (!lineas.length) throw errorUsuario(400, 'Escribe al menos una cantidad');
+      const nombre = await moverInventario('Material Receipt', lineas.map(l => ({ item_code: l.codigo, qty: Number(l.cantidad), t_warehouse: almacen(req.tienda) })), `Recepción de mercancía desde almacén central · ${req.tienda}${b.nota ? ' · ' + String(b.nota).slice(0, 200) : ''}`);
+      res.json({ ok: true, entrada: nombre });
+    } catch (e) { e.cuerpo ? res.status(422).json({ error: 'ERPNext no aceptó la recepción: ' + mensajeERP(e) }) : fallo(res, e); }
+  });
+
+  // ── Dar de baja (con PIN de gerente) ───────────────────────────────────
+  app.post('/api/baja', async (req, res) => {
+    const b = req.body || {};
+    if (!configurado()) return res.status(400).json({ error: 'ERPNext no está configurado' });
+    try {
+      const g = await validarPIN(b.pin, req.ip);
+      if (!g) throw errorUsuario(401, 'PIN incorrecto');
+      if (!b.codigo || !(Number(b.cantidad) > 0) || !String(b.motivo || '').trim()) throw errorUsuario(400, 'Faltan datos de la baja');
+      const nota = `Baja desde el POS · ${req.tienda} · Motivo: ${String(b.motivo).slice(0, 200)} · Autorizó: ${g.nombre}`;
+      const nombre = b.origen === 'merma'
+        ? await moverInventario('Material Issue', [{ item_code: b.codigo, qty: Number(b.cantidad), s_warehouse: almacenMerma(req.tienda) }], nota)
+        : await moverInventario('Material Transfer', [{ item_code: b.codigo, qty: Number(b.cantidad), s_warehouse: almacen(req.tienda), t_warehouse: almacenMerma(req.tienda) }], nota);
+      res.json({ ok: true, entrada: nombre, autorizadoPor: g });
+    } catch (e) { e.cuerpo ? res.status(422).json({ error: 'ERPNext no aceptó la baja: ' + mensajeERP(e) }) : fallo(res, e); }
+  });
+
+  // ── Ventas ─────────────────────────────────────────────────────────────
+  function filaVenta(v) {
+    return { id: v.name, fecha: v.fecha, hora: String(v.hora || '').slice(0, 5), tipo: v.tipo === 'Servicio' ? 'servicio' : 'mercancia', monto: Number(v.monto) || 0, dcto: v.dcto || '', cancelada: v.estado === 'Cancelada', porVerificar: !!v.por_verificar, notaInventario: v.nota_inventario || '', vendedores: [] };
+  }
+  async function listarVentas(tienda, filtrosExtra, limite) {
+    const campos = ['name', 'fecha', 'hora', 'tipo', 'monto', 'dcto', 'estado', 'por_verificar', 'nota_inventario', 'vendedores.empleado as vend_emp', 'vendedores.porcentaje as vend_pct'];
+    const filas = await listaERP('Venta Liverpool', campos, [['tienda', '=', tienda]].concat(filtrosExtra || []), { order_by: 'creation desc', limit_page_length: String(limite || 500) });
+    const mapa = new Map();
+    filas.forEach(f => {
+      if (!mapa.has(f.name)) mapa.set(f.name, filaVenta(f));
+      if (f.vend_emp) mapa.get(f.name).vendedores.push({ id: f.vend_emp, pct: Number(f.vend_pct) || 0 });
+    });
+    return [...mapa.values()];
+  }
+  app.get('/api/ventas', async (req, res) => {
+    if (!configurado()) return res.json({ ventas: [] });
+    try {
+      const q = String(req.query.q || '').trim();
+      const extra = [];
+      if (req.query.fecha) extra.push(['fecha', '=', String(req.query.fecha)]);
+      if (req.query.pendientes) extra.push(['por_verificar', '=', 1], ['estado', '=', 'Registrada']);
+      if (q) extra.push(/^\d{4}-\d{2}-\d{2}$/.test(q) ? ['fecha', '=', q] : ['dcto', 'like', `%${q}%`]);
+      res.json({ ventas: await listarVentas(req.tienda, extra, req.query.fecha ? 500 : 60) });
+    } catch (e) { fallo(res, e); }
+  });
+
+  app.post('/api/ventas', async (req, res) => {
+    const b = req.body || {};
+    if (!configurado()) return res.status(400).json({ error: 'ERPNext no está configurado' });
+    try {
+      if (!b.idLocal) throw errorUsuario(400, 'Falta el identificador de la venta');
+      const previa = await listaERP('Venta Liverpool', ['name'], [['id_local', '=', String(b.idLocal)]]);
+      if (previa.length) return res.json({ ok: true, id: previa[0].name, repetida: true });
+      const vendedores = (b.vendedores || []).filter(v => v && v.id);
+      if (!vendedores.length) throw errorUsuario(400, 'Falta el vendedor');
+      if (!(Number(b.monto) > 0)) throw errorUsuario(400, 'Falta el monto');
+      const esMerc = b.tipo !== 'servicio';
+      const articulos = esMerc ? (b.articulos || []).filter(a => a && a.codigo && Number(a.cantidad) > 0) : [];
+      const fecha = /^\d{4}-\d{2}-\d{2}$/.test(String(b.fecha || '')) ? b.fecha : hoyMX();
+      const venta = (await erp('/api/resource/Venta%20Liverpool', { method: 'POST', body: JSON.stringify({
+        tienda: req.tienda, fecha, hora: /^\d{2}:\d{2}/.test(String(b.hora || '')) ? String(b.hora).slice(0, 5) + ':00' : horaMX(),
+        tipo: esMerc ? 'Mercancía' : 'Servicio', monto: Number(b.monto), dcto: String(b.dcto || '').slice(0, 60),
+        estado: 'Registrada', metodo: b.manual ? 'Manual sin internet' : 'Foto del voucher', por_verificar: b.manual || !b.foto ? 1 : 0,
+        id_local: String(b.idLocal).slice(0, 80),
+        vendedores: vendedores.map(v => ({ empleado: v.id, porcentaje: Number(v.pct) || 0 })),
+        articulos: articulos.map(a => ({ articulo: a.codigo, cantidad: Number(a.cantidad) })),
+      }) })).data;
+      let nota = '', salida = null;
+      if (articulos.length) {
+        try { salida = await moverInventario('Material Issue', articulos.map(a => ({ item_code: a.codigo, qty: Number(a.cantidad), s_warehouse: almacen(req.tienda) })), `Venta ${venta.name} · Dcto ${b.dcto || '—'} · ${req.tienda}`); }
+        catch (e) { nota = 'No se descontó del inventario: ' + mensajeERP(e); }
+      } else if (esMerc) nota = 'Sin artículos capturados: no se descontó del inventario';
+      if (salida || nota) await erp(`/api/resource/Venta%20Liverpool/${enc(venta.name)}`, { method: 'PUT', body: JSON.stringify({ entrada_inventario: salida, nota_inventario: nota }) });
+      let foto = false;
+      if (b.foto) { try { foto = await subirFoto(b.foto, 'Venta Liverpool', venta.name, `voucher-${venta.name}.jpg`); } catch (e) { console.error('Foto de venta:', e.message); } }
+      res.json({ ok: true, id: venta.name, inventario: salida ? 'descontado' : (nota || 'no aplica'), foto });
+    } catch (e) { e.cuerpo ? res.status(422).json({ error: 'ERPNext no aceptó la venta: ' + mensajeERP(e) }) : fallo(res, e); }
+  });
+
+  async function ventaDeTienda(id, tienda) {
+    let v;
+    try { v = (await erp(`/api/resource/Venta%20Liverpool/${enc(id)}`)).data; } catch (e) { if (e.estado === 404) throw errorUsuario(404, 'No se encontró la venta'); throw e; }
+    if (v.tienda !== tienda) throw errorUsuario(403, 'La venta es de otra tienda');
+    return v;
+  }
+  app.post('/api/ventas/:id/dividir', async (req, res) => {
+    try {
+      const v = await ventaDeTienda(req.params.id, req.tienda);
+      if (v.estado === 'Cancelada') throw errorUsuario(400, 'La venta está cancelada');
+      const reparto = (req.body.vendedores || []).filter(x => x && x.id);
+      const suma = reparto.reduce((a, x) => a + (Number(x.pct) || 0), 0);
+      if (reparto.length < 2 || Math.round(suma) !== 100) throw errorUsuario(400, 'El reparto debe sumar 100%');
+      await erp(`/api/resource/Venta%20Liverpool/${enc(v.name)}`, { method: 'PUT', body: JSON.stringify({ vendedores: reparto.map(x => ({ empleado: x.id, porcentaje: Number(x.pct) })) }) });
+      res.json({ ok: true });
+    } catch (e) { fallo(res, e); }
+  });
+  app.post('/api/ventas/:id/cancelar', async (req, res) => {
+    try {
+      const g = await validarPIN(req.body.pin, req.ip);
+      if (!g) throw errorUsuario(401, 'PIN incorrecto');
+      const v = await ventaDeTienda(req.params.id, req.tienda);
+      if (v.estado === 'Cancelada') return res.json({ ok: true, yaCancelada: true });
+      let nota = v.nota_inventario || '';
+      if (v.entrada_inventario) {
+        try { await erp('/api/method/frappe.client.cancel', { method: 'POST', body: JSON.stringify({ doctype: 'Stock Entry', name: v.entrada_inventario }) }); nota = 'Inventario regresado al cancelar'; }
+        catch (e) { nota = 'No se pudo regresar el inventario: ' + mensajeERP(e); }
+      }
+      await erp(`/api/resource/Venta%20Liverpool/${enc(v.name)}`, { method: 'PUT', body: JSON.stringify({ estado: 'Cancelada', cancelada_por: g.id === 'demo' ? null : g.id, motivo_cancelacion: String(req.body.motivo || '').slice(0, 500), nota_inventario: nota }) });
+      res.json({ ok: true, autorizadoPor: g, inventario: nota });
+    } catch (e) { fallo(res, e); }
+  });
+  app.post('/api/ventas/:id/verificar', async (req, res) => {
+    try {
+      const v = await ventaDeTienda(req.params.id, req.tienda);
+      if (!req.body.foto) throw errorUsuario(400, 'Falta la foto del ticket');
+      const ok = await subirFoto(req.body.foto, 'Venta Liverpool', v.name, `ticket-${v.name}.jpg`);
+      if (!ok) throw errorUsuario(502, 'No se pudo subir la foto');
+      await erp(`/api/resource/Venta%20Liverpool/${enc(v.name)}`, { method: 'PUT', body: JSON.stringify({ por_verificar: 0, verificada_en: fechaHoraMX() }) });
+      res.json({ ok: true });
+    } catch (e) { fallo(res, e); }
+  });
+
+  // ── Cortesías ──────────────────────────────────────────────────────────
+  app.get('/api/cortesias/tipos', async (req, res) => {
+    if (!configurado()) return res.json({ tipos: [] });
+    try { res.json({ tipos: (await conCache('tiposcort', 5 * 60 * 1000, () => listaERP('Tipo Cortesia Liverpool', ['name'], [['activo', '=', 1]], { order_by: 'name asc' }))).map(t => t.name) }); }
+    catch (e) { fallo(res, e); }
+  });
+  app.get('/api/insumos', async (req, res) => {
+    if (!configurado()) return res.json({ insumos: [] });
+    try { res.json({ insumos: (await conCache('insumos', 5 * 60 * 1000, () => buscarArticulos('insumo', '', 200))).map(f => ({ codigo: f.name, nombre: f.item_name || f.name })) }); }
+    catch (e) { fallo(res, e); }
+  });
+  app.get('/api/cortesias', async (req, res) => {
+    if (!configurado()) return res.json({ cortesias: [] });
+    try {
+      const filas = await listaERP('Cortesia Liverpool', ['name', 'fecha', 'hora', 'tipo', 'empleado'], [['tienda', '=', req.tienda], ['fecha', '=', String(req.query.fecha || hoyMX())]], { order_by: 'creation desc' });
+      res.json({ cortesias: filas.map(f => ({ id: f.name, fecha: f.fecha, hora: String(f.hora || '').slice(0, 5), tipo: f.tipo, vendedorId: f.empleado })) });
+    } catch (e) { fallo(res, e); }
+  });
+  app.post('/api/cortesias', async (req, res) => {
+    const b = req.body || {};
+    if (!configurado()) return res.status(400).json({ error: 'ERPNext no está configurado' });
+    try {
+      if (!b.idLocal || !b.tipo || !b.empleado) throw errorUsuario(400, 'Faltan datos de la cortesía');
+      const previa = await listaERP('Cortesia Liverpool', ['name'], [['id_local', '=', String(b.idLocal)]]);
+      if (previa.length) return res.json({ ok: true, id: previa[0].name, repetida: true });
+      const insumos = (b.insumos || []).filter(Boolean);
+      const c = (await erp('/api/resource/Cortesia%20Liverpool', { method: 'POST', body: JSON.stringify({
+        tienda: req.tienda, fecha: /^\d{4}-\d{2}-\d{2}$/.test(String(b.fecha || '')) ? b.fecha : hoyMX(), hora: /^\d{2}:\d{2}/.test(String(b.hora || '')) ? String(b.hora).slice(0, 5) + ':00' : horaMX(),
+        tipo: b.tipo, empleado: b.empleado, id_local: String(b.idLocal).slice(0, 80),
+        insumos: insumos.map(codigo => ({ articulo: codigo, cantidad: 1 })),
+      }) })).data;
+      let salida = null, nota = '';
+      if (insumos.length) {
+        try { salida = await moverInventario('Material Issue', insumos.map(codigo => ({ item_code: codigo, qty: 1, s_warehouse: almacen(req.tienda) })), `Cortesía ${c.name} · ${b.tipo} · ${req.tienda}`); }
+        catch (e) { nota = 'No se descontaron los insumos: ' + mensajeERP(e); }
+        await erp(`/api/resource/Cortesia%20Liverpool/${enc(c.name)}`, { method: 'PUT', body: JSON.stringify({ entrada_inventario: salida, nota_inventario: nota }) });
+      }
+      res.json({ ok: true, id: c.name, inventario: salida ? 'descontado' : (nota || 'sin insumos') });
+    } catch (e) { e.cuerpo ? res.status(422).json({ error: 'ERPNext no aceptó la cortesía: ' + mensajeERP(e) }) : fallo(res, e); }
+  });
+
+  return { verificarDispositivo };
+};

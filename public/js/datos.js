@@ -80,12 +80,39 @@
   // Personal: viene de ERPNext cuando el servidor tiene las llaves; si no,
   // se usan los vendedores de ejemplo.
   const CLAVE_TIENDA = 'posLiverpool.tienda.v2';
+  // Tablet autorizada: { token, tienda } (se da de alta con PIN de gerente).
+  const CLAVE_DISPOSITIVO = 'posLiverpool.dispositivo.v1';
+  function leerDispositivo() { try { return JSON.parse(localStorage.getItem(CLAVE_DISPOSITIVO)) || null; } catch (e) { return null; } }
+  // fetch con la credencial de la tablet. Si el servidor dice que la tablet
+  // ya no está autorizada, se borra la credencial y se pide darla de alta.
+  async function apiFetch(url, opciones) {
+    opciones = opciones || {};
+    const disp = leerDispositivo();
+    const headers = Object.assign({}, opciones.headers || {});
+    if (disp && disp.token) headers['X-POS-Dispositivo'] = disp.token;
+    if (opciones.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+    const r = await fetch(url, Object.assign({ cache: 'no-store' }, opciones, { headers }));
+    if (r.status === 401) {
+      const j = await r.clone().json().catch(() => ({}));
+      if (j.codigo === 'dispositivo') { localStorage.removeItem(CLAVE_DISPOSITIVO); if (location.hash !== '#/tienda') location.hash = '#/tienda'; }
+    }
+    return r;
+  }
+  window.apiFetch = apiFetch;
   let personalCache = null, personalTienda = null;
   const mapaPersonal = {};
+  // Lecturas: si no hay internet, se usa la última respuesta guardada en la
+  // tablet para que el POS siga funcionando (ventas manuales, cortesías…).
+  const CLAVE_RESP = 'posLiverpool.resp.';
+  function guardarResp(url, j) { try { localStorage.setItem(CLAVE_RESP + url, JSON.stringify(j)); } catch (e) {} }
+  function leerResp(url) { try { return JSON.parse(localStorage.getItem(CLAVE_RESP + url)); } catch (e) { return null; } }
   async function obtenerJSON(url) {
-    const r = await fetch(url, { cache: 'no-store' });
+    let r;
+    try { r = await apiFetch(url); }
+    catch (e) { const c = leerResp(url); if (c) return c; const x = new Error('Sin conexión'); x.sinRed = true; throw x; }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || ('Error ' + r.status));
+    if (!r.ok) { const x = new Error(j.error || ('Error ' + r.status)); x.estado = r.status; throw x; }
+    guardarResp(url, j);
     return j;
   }
 
@@ -98,11 +125,23 @@
       return this.fuentePersonal;
     },
     tienda: () => {
+      const disp = leerDispositivo();
+      if (window.Datos && Datos.fuentePersonal === 'erpnext') return { nombre: disp ? disp.tienda : 'Tienda sin autorizar', elegida: !!(disp && disp.token) };
       const t = localStorage.getItem(CLAVE_TIENDA);
       return { nombre: t || 'Tienda de prueba', elegida: !!t };
     },
     async tiendas() { return (await obtenerJSON('/api/tiendas')).tiendas || []; },
     elegirTienda(nombre) { localStorage.setItem(CLAVE_TIENDA, nombre); personalCache = null; },
+    // Da de alta esta tablet en una tienda con el PIN de un gerente.
+    async altaDispositivo(tienda, pin) {
+      const r = await apiFetch('/api/dispositivo', { method: 'POST', body: JSON.stringify({ tienda, pin, descripcion: (navigator.userAgent || '').slice(0, 120) }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'No se pudo autorizar la tablet');
+      localStorage.setItem(CLAVE_DISPOSITIVO, JSON.stringify({ token: j.token, tienda: j.tienda }));
+      localStorage.setItem(CLAVE_TIENDA, j.tienda);
+      personalCache = null;
+      return j;
+    },
     reiniciarDemo() { db = semilla(); guardar(); },
 
     // ── Personal ──
@@ -145,7 +184,7 @@
     async registrarCheckin(datos) {
       if (typeof datos === 'string') datos = { empleado: datos, metodo: 'manual' };
       if (this.fuentePersonal === 'erpnext') {
-        const r = await fetch('/api/checkin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ tienda: this.tienda().nombre }, datos)) });
+        const r = await apiFetch('/api/checkin', { method: 'POST', body: JSON.stringify(Object.assign({ tienda: this.tienda().nombre }, datos)) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || 'No se pudo registrar el check in');
         return j;
@@ -160,7 +199,7 @@
     // Devuelve el gerente que autoriza, o null si el PIN no es válido.
     async pinGerenteValido(pin) {
       try {
-        const r = await fetch('/api/autorizar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }) });
+        const r = await apiFetch('/api/autorizar', { method: 'POST', body: JSON.stringify({ pin }) });
         const j = await r.json().catch(() => ({}));
         if (r.status === 429) throw new Error(j.error);
         return j.ok ? j.gerente : null;
@@ -173,7 +212,7 @@
     },
     async guardarRostro(datos) {
       if (this.fuentePersonal === 'erpnext') {
-        const r = await fetch('/api/rostros', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ tienda: this.tienda().nombre }, datos)) });
+        const r = await apiFetch('/api/rostros', { method: 'POST', body: JSON.stringify(Object.assign({ tienda: this.tienda().nombre }, datos)) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || 'No se pudo guardar el rostro');
         return j;
@@ -261,4 +300,132 @@
     },
     ultimoConteo() { const c = db.movimientos.filter(m => m.tipo === 'conteo').pop(); return c ? c.fecha + ' ' + c.hora : 'sin registro'; }
   };
+
+  // ───────────────────────────────────────────────────────────────────────
+  // MODO ERPNext: ventas, cortesías e inventario reales.
+  // Las funciones de prueba de arriba se usan solo si el servidor no tiene
+  // las llaves de ERPNext.
+  // ───────────────────────────────────────────────────────────────────────
+  const demo = Object.assign({}, window.Datos);
+  const D = window.Datos;
+  const enERP = () => D.fuentePersonal === 'erpnext';
+  async function pedir(url, metodo, cuerpo) {
+    if (!metodo) return obtenerJSON(url);
+    let r;
+    try { r = await apiFetch(url, { method: metodo, body: cuerpo ? JSON.stringify(cuerpo) : undefined }); }
+    catch (e) { const x = new Error('Sin conexión'); x.sinRed = true; throw x; }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const x = new Error(j.error || ('Error ' + r.status)); x.estado = r.status; throw x; }
+    return j;
+  }
+
+  // Cola de envíos pendientes (ventas y cortesías hechas sin internet o que
+  // no alcanzaron a subir). Cada una lleva un id único: si se reintenta, el
+  // servidor no la duplica.
+  const CLAVE_COLA = 'posLiverpool.cola.v1';
+  const leerCola = () => { try { return JSON.parse(localStorage.getItem(CLAVE_COLA)) || []; } catch (e) { return []; } };
+  const guardarCola = (c) => { try { localStorage.setItem(CLAVE_COLA, JSON.stringify(c)); } catch (e) { console.error('No cupo la cola', e); } };
+  function encolar(tipo, datos) { const c = leerCola(); c.push({ tipo, datos, en: new Date().toISOString(), intentos: 0 }); guardarCola(c); }
+  let procesando = false;
+  async function procesarCola() {
+    if (!enERP() || procesando || !navigator.onLine) return;
+    procesando = true;
+    try {
+      let cola = leerCola(), cambios = false;
+      for (const item of cola.slice()) {
+        try {
+          await pedir(item.tipo === 'venta' ? '/api/ventas' : '/api/cortesias', 'POST', item.datos);
+          cola = cola.filter(x => x !== item); cambios = true;
+        } catch (e) {
+          if (e.sinRed || e.estado >= 500 || e.estado === 429) break;
+          item.intentos++; item.error = e.message; cambios = true;
+          if (item.intentos >= 5) { cola = cola.filter(x => x !== item); console.error('Descartado de la cola', item, e.message); }
+        }
+      }
+      if (cambios) { guardarCola(cola); window.dispatchEvent(new CustomEvent('cola-cambio')); }
+    } finally { procesando = false; }
+  }
+  window.addEventListener('online', procesarCola);
+  setInterval(procesarCola, 60000);
+  D.procesarCola = procesarCola;
+  D.pendientesDeSubir = () => leerCola().length;
+  const idLocal = (pref) => pref + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+  function ventaDeCola(item) {
+    const v = item.datos;
+    return { id: v.idLocal, fecha: v.fecha, hora: v.hora, tipo: v.tipo, monto: Number(v.monto) || 0, dcto: v.dcto || '', vendedores: v.vendedores || [], cancelada: false, porVerificar: true, pendiente: true };
+  }
+
+  // ── Ventas ──
+  D.ventasDe = async function (fecha) {
+    if (!enERP()) return demo.ventasDe.call(D, fecha);
+    const f = fecha || fechaISO();
+    const j = await pedir('/api/ventas?fecha=' + f);
+    return (j.ventas || []).concat(leerCola().filter(x => x.tipo === 'venta' && x.datos.fecha === f).map(ventaDeCola));
+  };
+  D.registrarVenta = async function (v) {
+    if (!enERP()) return demo.registrarVenta.call(D, v);
+    const datos = Object.assign({ idLocal: idLocal('V'), fecha: fechaISO(), hora: horaTexto() }, v);
+    if (v.manual || !navigator.onLine) { encolar('venta', datos); procesarCola(); return { ok: true, enCola: true }; }
+    try { return await pedir('/api/ventas', 'POST', datos); }
+    catch (e) { if (e.sinRed || e.estado >= 500) { encolar('venta', datos); return { ok: true, enCola: true }; } throw e; }
+  };
+  D.dividirVenta = async function (id, reparto) { if (!enERP()) return demo.dividirVenta.call(D, id, reparto); return pedir('/api/ventas/' + encodeURIComponent(id) + '/dividir', 'POST', { vendedores: reparto }); };
+  D.cancelarVenta = async function (id, motivo, pin) { if (!enERP()) return demo.cancelarVenta.call(D, id, motivo); return pedir('/api/ventas/' + encodeURIComponent(id) + '/cancelar', 'POST', { motivo, pin }); };
+  D.verificarVenta = async function (id, foto) { if (!enERP()) return demo.verificarVenta.call(D, id, foto); return pedir('/api/ventas/' + encodeURIComponent(id) + '/verificar', 'POST', { foto }); };
+  D.buscarVentas = async function (texto, modo) {
+    if (!enERP()) return demo.buscarVentas.call(D, texto);
+    const q = (texto || '').trim();
+    const j = await pedir(modo === 'verificar' ? '/api/ventas?pendientes=1' : (q ? '/api/ventas?q=' + encodeURIComponent(q) : '/api/ventas?fecha=' + fechaISO()));
+    const locales = leerCola().filter(x => x.tipo === 'venta').map(ventaDeCola).filter(v => !q || (v.dcto || '').includes(q));
+    return locales.concat(j.ventas || []);
+  };
+
+  // ── Cortesías ──
+  D.tiposCortesia = async function () { if (!enERP()) return demo.tiposCortesia.call(D); return (await pedir('/api/cortesias/tipos')).tipos || []; };
+  D.insumos = async function () { if (!enERP()) return demo.insumos.call(D); return (await pedir('/api/insumos')).insumos || []; };
+  D.cortesiasDe = async function (fecha) {
+    if (!enERP()) return demo.cortesiasDe.call(D, fecha);
+    const f = fecha || fechaISO();
+    const j = await pedir('/api/cortesias?fecha=' + f);
+    return (j.cortesias || []).concat(leerCola().filter(x => x.tipo === 'cortesia' && x.datos.fecha === f).map(x => ({ id: x.datos.idLocal, pendiente: true })));
+  };
+  D.registrarCortesia = async function (c) {
+    if (!enERP()) return demo.registrarCortesia.call(D, c);
+    const datos = { idLocal: idLocal('C'), fecha: fechaISO(), hora: horaTexto(), tipo: c.tipo, empleado: c.vendedorId, insumos: c.insumos || [] };
+    if (!navigator.onLine) { encolar('cortesia', datos); return { ok: true, enCola: true }; }
+    try { return await pedir('/api/cortesias', 'POST', datos); }
+    catch (e) { if (e.sinRed || e.estado >= 500) { encolar('cortesia', datos); return { ok: true, enCola: true }; } throw e; }
+  };
+
+  // ── Inventario ──
+  D.existencias = async function (tipo) { if (!enERP()) return demo.existencias.call(D, tipo); return (await pedir('/api/existencias?tipo=' + tipo)).existencias || []; };
+  D.buscarArticulos = async function (tipo, q) {
+    if (!enERP()) {
+      const lista = tipo === 'servicio' ? await demo.catalogo.call(D, 'servicios') : await demo.existencias.call(D, tipo === 'insumo' ? 'insumos' : 'mercancia');
+      const t = (q || '').toLowerCase();
+      return lista.filter(e => !t || e.nombre.toLowerCase().includes(t)).map(e => ({ codigo: e.sku, nombre: e.nombre, existencia: e.cantidad == null ? null : e.cantidad }));
+    }
+    return (await pedir('/api/articulos?tipo=' + encodeURIComponent(tipo) + '&q=' + encodeURIComponent(q || ''))).articulos || [];
+  };
+  D.catalogo = async function (tipo) {
+    if (!enERP()) return demo.catalogo.call(D, tipo);
+    return (await D.buscarArticulos(tipo === 'servicios' ? 'servicio' : 'mercancia', '')).map(a => ({ sku: a.codigo, nombre: a.nombre, precio: 0, nota: a.existencia == null ? (a.grupo || '') : ('Existencia: ' + a.existencia) }));
+  };
+  // conteos: [{ codigo, contado, zona: 'tienda'|'merma' }]
+  D.registrarConteo = async function (tipo, conteos) {
+    if (!enERP()) {
+      const mapa = {}; conteos.forEach(c => { mapa[(c.zona === 'merma' ? 'merma' : (c.tipoOrigen || 'mercancia')) + ':' + c.codigo] = c.contado; });
+      return demo.registrarConteo.call(D, tipo, mapa);
+    }
+    return pedir('/api/conteo', 'POST', { tipo, conteos });
+  };
+  D.recibirMercancia = async function (lineas) {
+    if (!enERP()) return demo.recibirMercancia.call(D, lineas.map(l => ({ sku: l.codigo, cantidad: l.cantidad })));
+    return pedir('/api/recepcion', 'POST', { lineas });
+  };
+  D.darDeBaja = async function (linea, pin) {
+    if (!enERP()) return demo.darDeBaja.call(D, { origen: linea.origen, sku: linea.codigo, cantidad: linea.cantidad, motivo: linea.motivo });
+    return pedir('/api/baja', 'POST', Object.assign({ pin }, linea));
+  };
+  D.ultimoConteo = function () { return enERP() ? null : demo.ultimoConteo.call(D); };
 })();
