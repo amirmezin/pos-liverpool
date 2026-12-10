@@ -718,7 +718,7 @@
     const valores = {};
     function pintar() {
       $('#t-conteo').innerHTML = '<div class="cab" style="' + cols + '"><span>Artículo</span><span>Tipo</span><span class="der">En sistema</span><span class="der">Contado</span></div>' +
-        (filas.map((f, i) => '<div class="fila" style="' + cols + '"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(f.nombre) + '</span><span style="font-size:13px;color:var(--gris)">' + NOMBRE_TIPO[f.t] + '</span><span class="der">' + f.cantidad + '</span><span class="der"><input class="campo" style="height:40px;text-align:right" inputmode="decimal" data-i="' + i + '" value="' + esc(valores[i] == null ? '' : valores[i]) + '" aria-label="Contado de ' + esc(f.nombre) + '"></span></div>').join('') || '<div class="vacio">No hay existencias registradas. Agrega los artículos que cuentes con el buscador de la derecha.</div>');
+        (filas.map((f, i) => '<div class="fila" style="' + cols + '"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(f.nombre) + '</span><span style="font-size:13px;color:var(--gris)">' + NOMBRE_TIPO[f.t] + '</span><span class="der">' + f.cantidad + '</span><span class="der"><input class="campo" style="height:40px;text-align:right" inputmode="decimal" data-i="' + i + '" value="' + esc(valores[i] == null ? '' : valores[i]) + '" aria-label="Contado de ' + esc(f.nombre) + '"></span></div>').join('') || '<div class="vacio">No hay existencias registradas. Agrega los artículos que cuentes con el buscador.</div>');
       $$('[data-i]').forEach(inp => inp.addEventListener('input', () => { valores[inp.dataset.i] = inp.value; }));
     }
     pintar();
@@ -818,7 +818,7 @@
     const actual = Datos.tienda();
     const conERP = Datos.fuentePersonal === 'erpnext';
     app.innerHTML = encabezado(conERP && !actual.elegida ? 'Autorizar esta tablet' : '¿En qué tienda está esta tablet?', conERP ? 'Elige la tienda; un gerente autoriza con su PIN. Se hace una sola vez.' : 'Se elige una sola vez', { atras: actual.elegida && !primeraVez ? true : false, derecha: '' }) +
-      '<main class="rejilla-3" style="grid-template-rows:none;grid-auto-rows:minmax(84px,1fr)">' +
+      '<main class="rejilla-3" style="grid-template-rows:none;grid-auto-rows:minmax(84px,130px);align-content:start">' +
       (tiendas.map(t => '<button type="button" class="mosaico ' + (actual.elegida && actual.nombre === t ? 'primario' : '') + '" data-tienda="' + esc(t) + '" style="min-height:0;flex-direction:row;align-items:center;justify-content:flex-start;gap:16px"><span class="ico" style="width:52px;height:52px">' + ico('bolsa', 28) + '</span><span class="tit">' + esc(t) + '</span></button>').join('') || '<div class="vacio">No hay tiendas Liverpool en ERPNext.</div>') +
       '</main>';
     $$('[data-tienda]').forEach(b => b.addEventListener('click', () => {
@@ -833,7 +833,7 @@
   // reduce un poco la escala (nunca menos de 70%) para que no haya scroll.
   function ajustarPantalla() {
     app.style.zoom = ''; app.style.height = '';
-    if (window.innerWidth < 700) return;
+    if (window.innerWidth < 480) return;
     const alto = document.scrollingElement.scrollHeight, vh = window.innerHeight;
     if (alto > vh + 1) {
       const z = Math.max(0.7, vh / alto);
@@ -843,7 +843,7 @@
   function ajustarVentana() {
     const v = $('.ventana', raizModal); if (!v) return;
     v.style.zoom = ''; v.style.maxHeight = '';
-    if (window.innerWidth < 700) return;
+    if (window.innerWidth < 480) return;
     const disponible = window.innerHeight - 16;
     if (v.scrollHeight > disponible + 1) {
       const z = Math.max(0.7, disponible / v.scrollHeight);

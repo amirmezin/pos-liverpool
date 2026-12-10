@@ -4,6 +4,12 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 10 de diciembre de 2026  ·  `v0.6.1`
+
+**Lo nuevo**
+
+- El POS ya se ve bien con la tablet en vertical: nada se encima y todo cabe en la pantalla, en todas las secciones.
+
 ## 10 de diciembre de 2026  ·  `v0.6.0`
 
 **Lo nuevo**

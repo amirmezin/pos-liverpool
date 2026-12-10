@@ -2,6 +2,13 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.6.1] - 2026-12-10
+
+### Changed
+- Diseño para tablet en vertical (Galaxy Tab A11 de pie, ~600×930 px): Inicio con Check in a lo ancho y 6 botones en 2 columnas; Ventas, Check in y Floww con el panel arriba y las acciones abajo en 2 columnas; Inventario en 2 columnas; ventanas emergentes en una columna. Todo cabe sin scroll y sin elementos encimados.
+- El ajuste automático de escala también aplica en vertical (pantallas de 480 px o más de ancho).
+- Las tarjetas de tiendas al autorizar la tablet ya no se estiran a toda la pantalla.
+
 ## [0.6.0] - 2026-12-10
 
 ### Added
