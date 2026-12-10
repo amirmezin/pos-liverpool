@@ -794,21 +794,45 @@
   }
 
   // ── PANTALLA: Catálogos ────────────────────────────────────────────────
+  // Ícono ilustrativo según el grupo del artículo (cuando no tiene foto).
+  function iconoDeGrupo(grupo, nombre) {
+    const t = ((grupo || '') + ' ' + (nombre || '')).toLowerCase();
+    if (/facial|aparatolog|servicio/.test(t)) return 'facial';
+    if (/vela|vm\b/.test(t)) return 'vela';
+    if (/difus/.test(t)) return 'difusor';
+    if (/brisa|aromatiz|spray|mist/.test(t)) return 'rociador';
+    if (/crema|skin|cosm|mascarilla|ch\b/.test(t)) return 'tarro';
+    if (/kit|regalo|caja/.test(t)) return 'regalo';
+    if (/\bae\b|aceite|esencia|chakra|ap\b/.test(t)) return 'gota';
+    return 'etiqueta';
+  }
+  function imagenArticulo(a, tam) {
+    return a.imagen
+      ? '<img src="' + esc(Datos.urlImagen(a.imagen)) + '" alt="' + esc(a.nombre) + '" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'sin-foto\',innerHTML:this.dataset.ico}))" data-ico="' + esc(ico(iconoDeGrupo(a.grupo, a.nombre), tam || 56, 1.5)) + '">'
+      : '<span class="sin-foto">' + ico(iconoDeGrupo(a.grupo, a.nombre), tam || 56, 1.5) + '</span>';
+  }
+
   async function pantallaCatalogo(tipo) {
     const titulo = tipo === 'servicios' ? 'Catálogo de servicios' : 'Catálogo de productos';
-    const cols = 'grid-template-columns:170px minmax(0,1fr) 170px';
     app.innerHTML = encabezado(titulo, Datos.tienda().nombre, { atras: true }) + bandaPruebas() +
-      '<main class="panel crece"><input class="campo" id="f-b" placeholder="Buscar por nombre, clave o grupo"><div class="tabla" id="t"></div></main>';
-    let n = 0, espera;
+      '<main class="panel crece"><input class="campo" id="f-b" placeholder="Buscar por nombre, clave o grupo"><div class="catalogo" id="t"></div></main>';
+    let n = 0, espera, lista = [];
     async function pintar() {
-      const yo = ++n; let lista = [];
+      const yo = ++n;
       try { lista = await Datos.buscarArticulos(tipo === 'servicios' ? 'servicio' : 'mercancia', $('#f-b').value.trim()); } catch (e) { $('#t').innerHTML = '<div class="vacio">' + esc(e.message) + '</div>'; return; }
       if (yo !== n) return;
-      $('#t').innerHTML = '<div class="cab" style="' + cols + '"><span>Clave</span><span>Nombre</span><span class="der">' + (tipo === 'servicios' ? 'Grupo' : 'Existencia aquí') + '</span></div>' +
-        (lista.map(e => '<div class="fila" style="' + cols + '"><span style="color:var(--gris);font-size:13px;overflow:hidden;text-overflow:ellipsis">' + esc(e.codigo) + '</span><span>' + esc(e.nombre) + '</span><span class="der" style="color:var(--gris);font-size:14px">' + (e.existencia == null ? esc(e.grupo || '') : e.existencia) + '</span></div>').join('') || '<div class="vacio">Sin resultados.</div>');
+      $('#t').innerHTML = lista.map((e, i) => '<button type="button" class="tarjeta-art" data-i="' + i + '"><span class="foto">' + imagenArticulo(e) + '</span><span class="nom">' + esc(e.nombre) + '</span><span class="det">' + (e.existencia == null ? esc((e.grupo || '').split('·').pop().trim()) : (e.existencia > 0 ? 'Hay ' + e.existencia : '<span class="agotado">Sin existencia</span>')) + '</span></button>').join('') || '<div class="vacio">Sin resultados.</div>';
+      $$('[data-i]', $('#t')).forEach(b => b.addEventListener('click', () => verArticulo(lista[Number(b.dataset.i)], tipo)));
     }
     $('#f-b').addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(pintar, 300); });
     pintar();
+  }
+  // Vista grande para enseñársela al cliente.
+  function verArticulo(a, tipo) {
+    abrirModal('<div class="v-enc"><div class="izq"><div><h2>' + esc(a.nombre) + '</h2><p>' + esc((a.grupo || '').replace(/ · /g, ' › ')) + '</p></div></div><button class="cerrar" data-cerrar aria-label="Cerrar">' + ico('cerrar', 22, 2.2) + '</button></div>' +
+      '<div class="foto-grande">' + imagenArticulo(a, 120) + '</div>' +
+      '<div class="fila-sb" style="align-items:center"><span style="font-size:14px;font-weight:700;color:var(--gris)">Clave ' + esc(a.codigo) + '</span>' + (a.existencia == null ? '' : '<span class="contador">' + (a.existencia > 0 ? 'Hay ' + a.existencia + ' en tienda' : 'Sin existencia en tienda') + '</span>') + '</div>' +
+      (a.imagen ? '' : '<p style="margin:0;font-size:12.5px;font-weight:600;color:var(--gris);text-align:center">Imagen ilustrativa: este producto todavía no tiene foto.</p>'), 'chica');
   }
 
   // ── PANTALLA: Elegir tienda / dar de alta la tablet ────────────────────

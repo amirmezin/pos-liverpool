@@ -4,6 +4,13 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 10 de diciembre de 2026  ·  `v0.7.0`
+
+**Lo nuevo**
+
+- El catálogo ahora se ve en tarjetas con la foto de cada producto; al tocar una, se abre en grande para enseñársela al cliente.
+- Los productos que aún no tienen foto muestran un dibujo según su tipo (aceite, vela, difusor…), marcado como imagen ilustrativa.
+
 ## 10 de diciembre de 2026  ·  `v0.6.1`
 
 **Lo nuevo**

@@ -281,7 +281,7 @@ app.post('/api/checkin', async (req, res) => {
 });
 
 // Ventas, cortesías, inventario y tablets autorizadas.
-const operacion = require('./operacion')(app, { erp, listaERP, conCache, cache, fechaHoraMX, validarPIN, subirFoto, errorERP, ERP_CONFIGURADO });
+const operacion = require('./operacion')(app, { erp, listaERP, conCache, cache, fechaHoraMX, validarPIN, subirFoto, errorERP, ERP_CONFIGURADO, ERP_URL: ERP.url, ERP_AUTH: `token ${ERP.llave}:${ERP.secreto}` });
 require('./voucher')(app, { erp, listaERP, conCache, fechaHoraMX, subirFoto, errorERP, ERP_CONFIGURADO });
 verificador = operacion.verificarDispositivo;
 

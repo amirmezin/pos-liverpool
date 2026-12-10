@@ -2,6 +2,13 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.7.0] - 2026-12-10
+
+### Added
+- Catálogo de productos y servicios en tarjetas con foto (campo *Imagen* del artículo en ERPNext); al tocar una tarjeta se abre una vista grande para enseñarla al cliente, con existencia en tienda.
+- `GET /api/imagen?ruta=` sirve las imágenes de ERPNext a la tablet (la credencial de la tablet viaja en `?d=` porque las `<img>` no mandan encabezados).
+- Mientras un artículo no tenga foto se muestra un ícono ilustrativo según su grupo (aceite, vela, difusor, brisa, crema, kit, facial), marcado como "imagen ilustrativa".
+
 ## [0.6.1] - 2026-12-10
 
 ### Changed

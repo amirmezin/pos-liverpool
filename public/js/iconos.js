@@ -28,6 +28,11 @@
     basura: '<path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>',
     cuadros: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     borrar: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+    gota: '<path d="M12 2.7 6.3 9.6a7 7 0 1 0 11.4 0z"/>',
+    vela: '<path d="M9 22h6a2 2 0 0 0 2-2v-9H7v9a2 2 0 0 0 2 2z"/><path d="M12 11V8"/><path d="M12 8c-1.3-1-1.5-2.6 0-5 1.5 2.4 1.3 4 0 5z"/>',
+    difusor: '<path d="M8 22h8a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2z"/><path d="M10 12V9h4v3"/><path d="M11 9 8 2"/><path d="M13 9l1-7"/><path d="M12 9l4-5"/>',
+    tarro: '<rect x="4" y="9" width="16" height="12" rx="3"/><rect x="6" y="4" width="12" height="5" rx="1.5"/><path d="M8 14h8"/>',
+    rociador: '<path d="M9 22h6a2 2 0 0 0 2-2v-8a3 3 0 0 0-3-3h-2a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2z"/><path d="M11 9V6h4"/><path d="M15 6h2"/><path d="M19 4.5h.01"/><path d="M19 7.5h.01"/><path d="M21 6h.01"/>',
     candado: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'
   };
   window.ico = function (nombre, tam, grosor) {

@@ -48,7 +48,7 @@ module.exports = function montarOperacion(app, d) {
   const RUTAS_LIBRES = new Set(['/hora', '/version', '/config', '/erpnext/estado', '/tiendas', '/autorizar', '/dispositivo', '/bot/ventas']);
   async function verificarDispositivo(req, res, next) {
     if (!configurado() || RUTAS_LIBRES.has(req.path)) return next();
-    const token = String(req.get('X-POS-Dispositivo') || '');
+    const token = String(req.get('X-POS-Dispositivo') || req.query.d || '');
     const [id, firma] = token.split('.');
     if (!id || !firma || firmar(id) !== firma) return res.status(401).json({ error: 'Esta tablet no está autorizada', codigo: 'dispositivo' });
     try {
@@ -93,7 +93,7 @@ module.exports = function montarOperacion(app, d) {
     else filtros.push(['is_stock_item', '=', 1], ['is_sales_item', '=', 1], ['item_group', '!=', GRUPO_INSUMOS]);
     const extra = { limit_page_length: String(limite || 40), order_by: 'item_name asc' };
     if (q) extra.or_filters = JSON.stringify([['item_name', 'like', `%${q}%`], ['name', 'like', `%${q}%`], ['item_group', 'like', `%${q}%`]]);
-    return listaERP('Item', ['name', 'item_name', 'item_group', 'stock_uom'], filtros, extra);
+    return listaERP('Item', ['name', 'item_name', 'item_group', 'stock_uom', 'image'], filtros, extra);
   }
   app.get('/api/articulos', async (req, res) => {
     if (!configurado()) return res.json({ articulos: [] });
@@ -105,7 +105,7 @@ module.exports = function montarOperacion(app, d) {
       if (tipo !== 'servicio' && filas.length) {
         (await existenciasDe([almacen(req.tienda)], filas.map(f => f.name))).forEach(b => { stock[b.item_code] = b.actual_qty; });
       }
-      res.json({ articulos: filas.map(f => ({ codigo: f.name, nombre: f.item_name || f.name, grupo: f.item_group, unidad: f.stock_uom, existencia: tipo === 'servicio' ? null : (stock[f.name] || 0) })) });
+      res.json({ articulos: filas.map(f => ({ codigo: f.name, nombre: f.item_name || f.name, grupo: f.item_group, unidad: f.stock_uom, imagen: f.image ? '/api/imagen?ruta=' + enc(f.image) : null, existencia: tipo === 'servicio' ? null : (stock[f.name] || 0) })) });
     } catch (e) { fallo(res, e); }
   });
 
@@ -328,6 +328,22 @@ module.exports = function montarOperacion(app, d) {
       }
       res.json({ ok: true, id: c.name, inventario: salida ? 'descontado' : (nota || 'sin insumos') });
     } catch (e) { e.cuerpo ? res.status(422).json({ error: 'ERPNext no aceptó la cortesía: ' + mensajeERP(e) }) : fallo(res, e); }
+  });
+
+  // ── Imágenes de artículos (ERPNext) ────────────────────────────────────
+  // Las <img> de la tablet no pueden mandar encabezados, así que la
+  // credencial de la tablet viaja en ?d=. Solo se sirven archivos de ERPNext.
+  app.get('/api/imagen', async (req, res) => {
+    if (!configurado()) return res.status(404).end();
+    const ruta = String(req.query.ruta || '');
+    if (!/^\/(private\/)?files\/[^?#]+$/.test(ruta) || ruta.includes('..')) return res.status(400).end();
+    try {
+      const r = await fetch(d.ERP_URL + encodeURI(ruta).replace(/%25/g, '%'), { headers: { Authorization: d.ERP_AUTH }, signal: AbortSignal.timeout(15000) });
+      if (!r.ok) return res.status(r.status === 404 ? 404 : 502).end();
+      res.setHeader('Content-Type', r.headers.get('content-type') || 'image/jpeg');
+      res.setHeader('Cache-Control', 'private, max-age=86400');
+      res.end(Buffer.from(await r.arrayBuffer()));
+    } catch (e) { res.status(502).end(); }
   });
 
   return { verificarDispositivo };

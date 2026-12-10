@@ -434,5 +434,7 @@
     if (!enERP()) return demo.darDeBaja.call(D, { origen: linea.origen, sku: linea.codigo, cantidad: linea.cantidad, motivo: linea.motivo });
     return pedir('/api/baja', 'POST', Object.assign({ pin }, linea));
   };
+  // URL de la imagen de un artículo con la credencial de la tablet.
+  D.urlImagen = function (rel) { if (!rel) return ''; const disp = leerDispositivo(); return rel + (disp && disp.token ? '&d=' + encodeURIComponent(disp.token) : ''); };
   D.ultimoConteo = function () { return enERP() ? null : demo.ultimoConteo.call(D); };
 })();
