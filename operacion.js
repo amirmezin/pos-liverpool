@@ -45,7 +45,7 @@ module.exports = function montarOperacion(app, d) {
     } catch (e) { fallo(res, e); }
   });
 
-  const RUTAS_LIBRES = new Set(['/hora', '/version', '/config', '/erpnext/estado', '/tiendas', '/autorizar', '/dispositivo']);
+  const RUTAS_LIBRES = new Set(['/hora', '/version', '/config', '/erpnext/estado', '/tiendas', '/autorizar', '/dispositivo', '/bot/ventas']);
   async function verificarDispositivo(req, res, next) {
     if (!configurado() || RUTAS_LIBRES.has(req.path)) return next();
     const token = String(req.get('X-POS-Dispositivo') || '');
@@ -214,6 +214,12 @@ module.exports = function montarOperacion(app, d) {
       if (!b.idLocal) throw errorUsuario(400, 'Falta el identificador de la venta');
       const previa = await listaERP('Venta Liverpool', ['name'], [['id_local', '=', String(b.idLocal)]]);
       if (previa.length) return res.json({ ok: true, id: previa[0].name, repetida: true });
+      // El mismo ticket pudo llegar antes por el grupo de WhatsApp (bot).
+      const dctoNuevo = String(b.dcto || '').trim();
+      if (dctoNuevo) {
+        const delBot = await listaERP('Venta Liverpool', ['name'], [['tienda', '=', req.tienda], ['dcto', '=', dctoNuevo.slice(0, 60)], ['estado', '!=', 'Cancelada'], ['id_local', 'like', 'wa-%']], { limit_page_length: '1' });
+        if (delBot.length) throw errorUsuario(409, `Este ticket ya lo registró el bot de WhatsApp (${delBot[0].name}). Búscalo en el historial.`);
+      }
       const vendedores = (b.vendedores || []).filter(v => v && v.id);
       if (!vendedores.length) throw errorUsuario(400, 'Falta el vendedor');
       if (!(Number(b.monto) > 0)) throw errorUsuario(400, 'Falta el monto');

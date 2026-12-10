@@ -239,7 +239,7 @@
       manual ? 'Sin internet: se sube sola al volver la conexión y luego pedirá la foto del ticket' : 'Toma foto del voucher y confirma los datos', manual ? 'background:var(--ambar-bg);color:var(--ambar)' : '') +
       '<div id="paso1"><div class="v-cols"><div class="col">' +
       (manual ? '<div class="grupo"><span class="etiqueta">Sin foto por ahora</span><p class="nota" style="margin:0;color:var(--gris);font-weight:600">La venta queda como <b>por verificar</b>. Cuando regrese el internet, se pedirá la foto del ticket para confirmarla.</p></div>'
-        : '<div class="grupo"><span class="etiqueta">Voucher</span>' + campoFoto('foto-voucher', 'Toma la foto del voucher dentro del marco') + '</div>') +
+        : '<div class="grupo"><span class="etiqueta">Voucher</span>' + campoFoto('foto-voucher', 'Toma la foto del voucher dentro del marco') + '<p class="nota" id="nota-ia" style="display:none;margin:6px 0 0;font-weight:600"></p></div>') +
       '<div class="grupo"><span class="etiqueta">Tipo de venta <small>' + (manual ? '' : 'La IA lo propondrá; confírmalo') + '</small></span><div id="g-tipo">' + opcionesHTML([{ valor: 'mercancia', texto: 'Mercancía' }, { valor: 'servicio', texto: 'Servicio' }], { cols: 2, centro: true }) + '</div></div>' +
       '</div><div class="sep"></div><div class="col">' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div class="grupo"><label class="etiqueta" for="f-monto">Monto</label><input id="f-monto" class="campo" inputmode="decimal" placeholder="0.00"></div>' +
@@ -250,8 +250,28 @@
       '<div class="grupo"><span class="etiqueta">¿Qué se vendió? <small>Busca por nombre o clave</small></span><input id="f-art" class="campo" placeholder="Buscar producto"><div class="lista-scroll" id="l-art" style="max-height:200px"></div></div>' +
       '</div><div class="sep"></div><div class="col"><div class="grupo"><span class="etiqueta">Artículos de esta venta <span class="contador" id="t-art">0</span></span><div class="lista-scroll" id="l-sel"></div></div></div></div></div>' +
       '<div class="v-pie"><button class="btn sec" id="b-atras">Cancelar</button><button class="btn pri" id="b-guardar" disabled>Registrar venta</button></div>');
-    const getFoto = manual ? () => '' : activarFoto(v, 'foto-voucher', validar);
+    const getFoto = manual ? () => '' : activarFoto(v, 'foto-voucher', leerVoucher);
     const getTipo = activarOpciones($('#g-tipo', v), false, validar);
+    // La IA lee el voucher y llena monto, No. Dcto y tipo; la persona confirma.
+    let lecturaN = 0;
+    async function leerVoucher(foto) {
+      validar();
+      const n = ++lecturaN;
+      const nota = $('#nota-ia', v);
+      nota.style.display = ''; nota.style.color = 'var(--gris)'; nota.textContent = 'Leyendo el voucher…';
+      const r = await Datos.leerVoucher(foto);
+      if (n !== lecturaN) return;
+      if (!r) { nota.style.display = 'none'; return; }
+      if (!r.ok) { nota.style.color = 'var(--ambar)'; nota.textContent = 'No se pudo leer el voucher (' + (r.error || 'error') + '). Captura los datos a mano.'; return; }
+      if (r.esVoucher === false) { nota.style.color = 'var(--ambar)'; nota.textContent = 'La foto no parece un voucher. Revísala o captura los datos a mano.'; return; }
+      if (r.monto) $('#f-monto', v).value = r.monto;
+      if (r.dcto) $('#f-dcto', v).value = r.dcto;
+      if (r.tipo) { const op = $('#g-tipo [data-valor="' + r.tipo + '"]', v); if (op && !op.classList.contains('sel')) op.click(); }
+      const dudosa = r.confianza === 'baja' || !r.monto;
+      nota.style.color = dudosa ? 'var(--ambar)' : 'var(--verde, #1a7f37)';
+      nota.textContent = dudosa ? '⚠️ Revisa el monto con cuidado' + (r.notas ? ': ' + r.notas : '.') : 'Datos leídos del voucher. Confírmalos antes de registrar.';
+      validar();
+    }
     const getVend = vendedores.length ? activarOpciones($('#g-vend', v), false, validar) : () => null;
     $('#f-monto', v).addEventListener('input', validar);
     let paso = 1;

@@ -369,6 +369,13 @@
     try { return await pedir('/api/ventas', 'POST', datos); }
     catch (e) { if (e.sinRed || e.estado >= 500) { encolar('venta', datos); return { ok: true, enCola: true }; } throw e; }
   };
+  // Lectura del voucher con IA. Sin internet o sin IA configurada regresa
+  // null y la venta se captura a mano como siempre.
+  D.leerVoucher = async function (foto) {
+    if (!enERP() || !foto || !navigator.onLine) return null;
+    try { return await pedir('/api/leer-voucher', 'POST', { foto }); }
+    catch (e) { console.warn('Lectura del voucher:', e.message); return { ok: false, error: e.message }; }
+  };
   D.dividirVenta = async function (id, reparto) { if (!enERP()) return demo.dividirVenta.call(D, id, reparto); return pedir('/api/ventas/' + encodeURIComponent(id) + '/dividir', 'POST', { vendedores: reparto }); };
   D.cancelarVenta = async function (id, motivo, pin) { if (!enERP()) return demo.cancelarVenta.call(D, id, motivo); return pedir('/api/ventas/' + encodeURIComponent(id) + '/cancelar', 'POST', { motivo, pin }); };
   D.verificarVenta = async function (id, foto) { if (!enERP()) return demo.verificarVenta.call(D, id, foto); return pedir('/api/ventas/' + encodeURIComponent(id) + '/verificar', 'POST', { foto }); };

@@ -4,6 +4,15 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 10 de diciembre de 2026  ·  `v0.6.0`
+
+**Lo nuevo**
+
+- Al tomar la foto del voucher, la IA llena sola el monto, el número de documento y si es mercancía o servicio. La vendedora solo confirma. Si la lectura es dudosa (por ejemplo, monto escrito a mano), avisa para revisarlo.
+- Las ventas que se mandan por foto al grupo de WhatsApp de la tienda también quedan registradas en el POS (en ERPNext), además del Google Sheet. Si en el grupo piden un "cambio", la venta del POS se corrige sola.
+- Si el bot no reconoce a la vendedora en ERPNext, la venta queda "por verificar".
+- Un mismo ticket no se registra dos veces: si ya entró por WhatsApp, la tablet avisa que ya está.
+
 ## 8 de diciembre de 2026  ·  `v0.5.0`
 
 **Lo nuevo**

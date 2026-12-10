@@ -1,7 +1,7 @@
 const express = require('express');
 const path = require('path');
 const app = express();
-app.use(express.json({ limit: '3mb' }));
+app.use(express.json({ limit: '6mb' }));
 const PORT = process.env.PORT || 3000;
 const PAQUETE = require('./package.json');
 const ARRANCADO_EN = new Date().toISOString();
@@ -282,6 +282,7 @@ app.post('/api/checkin', async (req, res) => {
 
 // Ventas, cortesías, inventario y tablets autorizadas.
 const operacion = require('./operacion')(app, { erp, listaERP, conCache, cache, fechaHoraMX, validarPIN, subirFoto, errorERP, ERP_CONFIGURADO });
+require('./voucher')(app, { erp, listaERP, conCache, fechaHoraMX, subirFoto, errorERP, ERP_CONFIGURADO });
 verificador = operacion.verificarDispositivo;
 
 app.get('/api/config', (req, res) => res.json({ erpnext: ERP_CONFIGURADO, entorno: ENTORNO }));

@@ -19,6 +19,9 @@ Node 22). Variables en Railway:
 | `PINES_GERENTES` | PIN de cada gerente: `HR-EMP-00108=1234,HR-EMP-00153=5678` |
 | `POS_SECRETO` | Opcional: llave para firmar las credenciales de las tablets (si no está, se deriva de `ERPNEXT_API_SECRET`; cambiarla obliga a re-autorizar todas las tablets) |
 | `ENTORNO` | Opcional: `pruebas` en el servicio de pruebas |
+| `ANTHROPIC_API_KEY` | Lectura del voucher con IA (la misma llave del bot). Sin ella, la venta se captura a mano |
+| `ANTHROPIC_MODELO` | Opcional, por defecto `claude-sonnet-4-6` |
+| `BOT_LLAVE` | Llave que usa el bot de WhatsApp para registrar ventas (mínimo 16 caracteres; en el bot va en `POS_LIVERPOOL_LLAVE`) |
 
 ## Estructura
 
@@ -65,7 +68,7 @@ Para empezar de cero: en la consola del navegador, `Datos.reiniciarDemo()`.
 ## Pendiente
 
 - Conectar `datos.js` a Firestore (trabajadores, ventas, cortesías, citas, inventario).
-- Lectura con IA del voucher y del ticket del paquete (faltan fotos reales para probar).
+- Lectura con IA del ticket del paquete (la del voucher ya está; falta probarla con fotos reales).
 - Reconocimiento facial reutilizando el de Asistencia (face-api.js).
 - Horario semanal desde Asistencia.
 - Después: pasar la capa de datos a ERPNext a través del backend.

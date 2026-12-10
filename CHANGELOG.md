@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.6.0] - 2026-12-10
+
+### Added
+- Lectura del voucher con IA (`POST /api/leer-voucher`, `voucher.js`): al tomar la foto en *Registrar venta* se llenan solos monto, No. Dcto y tipo (SECC 706 → mercancía, 708 → servicio), con aviso si la lectura es dudosa. Usa el mismo criterio que oliel-bot. Variables: `ANTHROPIC_API_KEY`, opcional `ANTHROPIC_MODELO`.
+- Entrada del bot de WhatsApp (`POST /api/bot/ventas`, llave `BOT_LLAVE` en el encabezado `X-Bot-Llave`): registra como *Venta Liverpool* cada voucher que llega al grupo de la tienda. Tienda por nombre ("Tezontle" → "Liverpool Tezontle"), vendedor por celular (`cell_number`) o nombre completo; sin vendedor identificado queda por verificar. Un "cambio" en el grupo actualiza la misma venta (`id_local` = `wa-<mensaje>`); si el No. Dcto ya existe en la tienda no se duplica.
+
+### Changed
+- Registrar venta desde la tablet rechaza (409) un No. Dcto que ya registró el bot en esa tienda.
+- Límite del cuerpo JSON a 6 MB (fotos del bot).
+
 ## [0.5.0] - 2026-12-08
 
 ### Added
