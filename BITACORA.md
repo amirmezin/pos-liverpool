@@ -4,6 +4,12 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 11 de diciembre de 2026  ·  `v0.7.1`
+
+**Lo que cambió**
+
+- Al registrar una cortesía ya no se pregunta el tipo; solo a nombre de quién va y qué insumos se usaron.
+
 ## 10 de diciembre de 2026  ·  `v0.7.0`
 
 **Lo nuevo**

@@ -311,18 +311,18 @@ module.exports = function montarOperacion(app, d) {
     const b = req.body || {};
     if (!configurado()) return res.status(400).json({ error: 'ERPNext no está configurado' });
     try {
-      if (!b.idLocal || !b.tipo || !b.empleado) throw errorUsuario(400, 'Faltan datos de la cortesía');
+      if (!b.idLocal || !b.empleado) throw errorUsuario(400, 'Faltan datos de la cortesía');
       const previa = await listaERP('Cortesia Liverpool', ['name'], [['id_local', '=', String(b.idLocal)]]);
       if (previa.length) return res.json({ ok: true, id: previa[0].name, repetida: true });
       const insumos = (b.insumos || []).filter(Boolean);
       const c = (await erp('/api/resource/Cortesia%20Liverpool', { method: 'POST', body: JSON.stringify({
         tienda: req.tienda, fecha: /^\d{4}-\d{2}-\d{2}$/.test(String(b.fecha || '')) ? b.fecha : hoyMX(), hora: /^\d{2}:\d{2}/.test(String(b.hora || '')) ? String(b.hora).slice(0, 5) + ':00' : horaMX(),
-        tipo: b.tipo, empleado: b.empleado, id_local: String(b.idLocal).slice(0, 80),
+        empleado: b.empleado, id_local: String(b.idLocal).slice(0, 80),
         insumos: insumos.map(codigo => ({ articulo: codigo, cantidad: 1 })),
       }) })).data;
       let salida = null, nota = '';
       if (insumos.length) {
-        try { salida = await moverInventario('Material Issue', insumos.map(codigo => ({ item_code: codigo, qty: 1, s_warehouse: almacen(req.tienda) })), `Cortesía ${c.name} · ${b.tipo} · ${req.tienda}`); }
+        try { salida = await moverInventario('Material Issue', insumos.map(codigo => ({ item_code: codigo, qty: 1, s_warehouse: almacen(req.tienda) })), `Cortesía ${c.name} · ${req.tienda}`); }
         catch (e) { nota = 'No se descontaron los insumos: ' + mensajeERP(e); }
         await erp(`/api/resource/Cortesia%20Liverpool/${enc(c.name)}`, { method: 'PUT', body: JSON.stringify({ entrada_inventario: salida, nota_inventario: nota }) });
       }

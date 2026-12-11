@@ -398,7 +398,7 @@
   };
   D.registrarCortesia = async function (c) {
     if (!enERP()) return demo.registrarCortesia.call(D, c);
-    const datos = { idLocal: idLocal('C'), fecha: fechaISO(), hora: horaTexto(), tipo: c.tipo, empleado: c.vendedorId, insumos: c.insumos || [] };
+    const datos = { idLocal: idLocal('C'), fecha: fechaISO(), hora: horaTexto(), empleado: c.vendedorId, insumos: c.insumos || [] };
     if (!navigator.onLine) { encolar('cortesia', datos); return { ok: true, enCola: true }; }
     try { return await pedir('/api/cortesias', 'POST', datos); }
     catch (e) { if (e.sinRed || e.estado >= 500) { encolar('cortesia', datos); return { ok: true, enCola: true }; } throw e; }

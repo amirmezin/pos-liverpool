@@ -407,20 +407,18 @@
 
   // ── VENTANA: Registrar cortesía ────────────────────────────────────────
   async function modalCortesia() {
-    const [tipos, insumos, vendedores] = await Promise.all([Datos.tiposCortesia(), Datos.insumos(), opcionesVendedoresHoy()]);
+    const [insumos, vendedores] = await Promise.all([Datos.insumos(), opcionesVendedoresHoy()]);
     const v = abrirModal(encModal('regalo', 'Registrar cortesía', '') +
       '<div class="v-cols"><div class="col">' +
-      '<div class="grupo"><span class="etiqueta">Tipo de cortesía</span><div id="g-tipo">' + (tipos.length ? opcionesHTML(tipos.map(t => ({ valor: t, texto: t })), { cols: Math.min(3, tipos.length), centro: true }) : '<div class="vacio" style="border:2px dashed var(--borde);border-radius:14px;padding:14px">Aún no hay tipos de cortesía. Se dan de alta en ERPNext, en <b>Tipo Cortesia Liverpool</b>.</div>') + '</div></div>' +
       '<div class="grupo"><span class="etiqueta">A nombre de <small>Vendedores con check in hoy</small></span>' + (vendedores.length ? '<div id="g-vend">' + opcionesHTML(vendedores.map(x => ({ valor: x.id, texto: x.nombre, avatar: x })), { cols: 2 }) + '</div>' : sinCheckinHTML()) + '</div>' +
       '</div><div class="sep"></div><div class="col">' +
       '<div class="grupo"><span class="etiqueta">Insumos usados <span class="contador" id="t-cont">0 seleccionados</span></span><div class="lista-scroll" id="g-ins">' + (insumos.length ? opcionesHTML(insumos.map(n => typeof n === 'string' ? { valor: n, texto: n } : { valor: n.codigo, texto: n.nombre }), { cols: 1, caja: true }) : '<div class="vacio">No hay insumos. En ERPNext, asigna los insumos al grupo <b>Insumos Liverpool</b>.</div>') + '</div></div>' +
       '</div></div>' +
       '<div class="v-pie"><button class="btn sec" data-cerrar>Cancelar</button><button class="btn pri" id="b-ok" disabled>Registrar cortesía</button></div>');
-    const getTipo = tipos.length ? activarOpciones($('#g-tipo', v), false, validar) : () => null;
     const getVend = vendedores.length ? activarOpciones($('#g-vend', v), false, validar) : () => null;
     const getIns = activarOpciones($('#g-ins', v), true, (sel) => { $('#t-cont', v).textContent = sel.length + (sel.length === 1 ? ' seleccionado' : ' seleccionados'); validar(); });
-    function validar() { $('#b-ok', v).disabled = !(getTipo() && getVend()); }
-    $('#b-ok', v).addEventListener('click', () => enviar($('#b-ok', v), () => Datos.registrarCortesia({ tipo: getTipo(), vendedorId: getVend(), insumos: getIns() }), (res) => {
+    function validar() { $('#b-ok', v).disabled = !getVend(); }
+    $('#b-ok', v).addEventListener('click', () => enviar($('#b-ok', v), () => Datos.registrarCortesia({ vendedorId: getVend(), insumos: getIns() }), (res) => {
       cerrarModal();
       aviso(res && res.enCola ? 'Cortesía guardada en la tablet · se sube al volver el internet' : (res && res.inventario && res.inventario !== 'descontado' && res.inventario !== 'sin insumos' ? 'Cortesía registrada · ' + res.inventario : 'Cortesía registrada'));
       if (location.hash.startsWith('#/ventas')) router();

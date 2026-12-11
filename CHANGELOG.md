@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.7.1] - 2026-12-11
+
+### Changed
+- La ventana *Registrar cortesía* ya no pide tipo de cortesía: solo vendedor (con check in hoy) e insumos usados.
+- `POST /api/cortesias` ya no exige `tipo`. En ERPNext el campo *tipo* de *Cortesia Liverpool* quedó opcional y oculto (las cortesías anteriores lo conservan).
+
 ## [0.7.0] - 2026-12-10
 
 ### Added
