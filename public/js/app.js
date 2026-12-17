@@ -202,7 +202,7 @@
 
     app.innerHTML = encabezado('Ventas', Datos.tienda().nombre, { atras: true }) + bandaPruebas() +
       '<main class="cuerpo"><section class="panel crece">' +
-      '<div class="fila-sb"><div><h2>Resumen del día por vendedor</h2><p class="nota">Ventas registradas hoy en esta isla</p></div><div class="dato-grande"><span>Total del día</span><span>' + dinero(merc + serv) + '</span></div></div>' +
+      '<div class="fila-sb"><div><h2>Resumen del día por vendedor</h2><p class="nota">Ventas registradas hoy en esta isla</p></div><div style="display:flex;align-items:center;gap:14px"><button type="button" id="b-reportes" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:12px;border:1.5px solid var(--acento);background:#fff;color:var(--acento-osc);font:inherit;font-weight:800">' + ico('grafica', 20) + 'Reportes</button><div class="dato-grande"><span>Total del día</span><span>' + dinero(merc + serv) + '</span></div></div></div>' +
       '<div class="cifras"><div class="cifra"><span>Mercancía</span><span>' + dinero(merc) + '</span></div><div class="cifra"><span>Servicios</span><span>' + dinero(serv) + '</span></div><div class="cifra"><span>Canceladas</span><span>' + ventas.filter(v => v.cancelada).length + '</span></div><div class="cifra"><span>Cortesías</span><span>' + cortesias.length + '</span></div><button type="button" class="cifra ambar" id="b-verificar" style="border:none;text-align:left"><span>Por verificar</span><span>' + ventas.filter(v => v.porVerificar && !v.cancelada).length + '</span></button></div>' +
       '<div class="tabla"><div class="cab" style="' + cols + '"><span>Vendedor</span><span class="der">Mercancía</span><span class="der">Servicios</span><span class="der">Total</span></div>' + filas + '</div>' +
       '<p class="nota">Las ventas divididas se reparten en la fila de cada vendedor.</p></section>' +
@@ -219,6 +219,48 @@
     $('#b-dividir').addEventListener('click', () => modalBuscarTicket('dividir'));
     $('#b-verificar').addEventListener('click', () => modalBuscarTicket('verificar'));
     $('#b-cancelar').addEventListener('click', () => pedirPinGerente('Para cancelar una venta', (pin) => modalBuscarTicket('cancelar', pin)));
+    $('#b-reportes').addEventListener('click', () => pedirPinGerente('Para ver y descargar reportes de ventas', (pin) => modalReportes(pin)));
+  }
+
+  // Reportes de ventas de esta tienda: resumen en pantalla y Excel completo.
+  async function modalReportes(pin) {
+    let token;
+    try { token = await Datos.tokenReportes(pin); } catch (e) { aviso(e.message); return; }
+    if (!token) { aviso('Los reportes necesitan conexión con ERPNext'); return; }
+    const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+    const sumar = (f, n) => { const d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+    const rangos = {
+      hoy: [hoy, hoy], ayer: [sumar(hoy, -1), sumar(hoy, -1)],
+      semana: [sumar(hoy, -((new Date(hoy + 'T12:00:00').getDay() + 6) % 7)), hoy],
+      mes: [hoy.slice(0, 8) + '01', hoy],
+      pasado: [sumar(hoy.slice(0, 8) + '01', -1).slice(0, 8) + '01', sumar(hoy.slice(0, 8) + '01', -1)],
+    };
+    const v = abrirModal(encModal('grafica', 'Reportes de ventas', Datos.tienda().nombre) +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap">' + [['hoy', 'Hoy'], ['ayer', 'Ayer'], ['semana', 'Esta semana'], ['mes', 'Este mes'], ['pasado', 'Mes pasado']].map(r => '<button type="button" class="op" data-r="' + r[0] + '" style="flex:1 1 auto;justify-content:center">' + r[1] + '</button>').join('') + '</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div class="grupo"><label class="etiqueta" for="r-desde">Desde</label><input type="date" id="r-desde" class="campo"></div><div class="grupo"><label class="etiqueta" for="r-hasta">Hasta</label><input type="date" id="r-hasta" class="campo"></div></div>' +
+      '<div id="r-res" style="min-height:120px"></div>' +
+      '<div class="v-pie"><button type="button" class="btn sec" data-cerrar>Cerrar</button><a class="btn pri" id="r-excel" href="#" download style="text-decoration:none">' + ico('grafica', 22) + 'Descargar Excel</a></div>');
+    const url = (formato) => '/api/reportes/ventas?' + new URLSearchParams({ token, desde: $('#r-desde', v).value, hasta: $('#r-hasta', v).value, formato });
+    let n = 0;
+    async function cargar() {
+      $('#r-excel', v).href = url('xlsx');
+      const yo = ++n, res = $('#r-res', v);
+      res.innerHTML = '<p class="nota">Cargando…</p>';
+      try {
+        const r = await fetch(url('json')); const j = await r.json();
+        if (yo !== n) return;
+        if (!r.ok) throw new Error(j.error || 'No se pudo generar el reporte');
+        const s = j.resumen;
+        const c = (t, x, amb) => '<div class="cifra' + (amb ? ' ambar' : '') + '"><span>' + t + '</span><span>' + x + '</span></div>';
+        res.innerHTML = '<div class="cifras">' + c('Venta total', dinero(s.total)) + c('Tickets', s.tickets) + c('Mercancía', dinero(s.mercancia)) + c('Servicio', dinero(s.servicio)) + c('Por revisar', s.porRevisar, s.porRevisar > 0) + '</div>' +
+          (s.canceladas ? '<p class="nota">Canceladas (no suman): ' + s.canceladas + ' · ' + dinero(s.montoCanceladas) + '</p>' : '') +
+          '<p class="nota">El Excel trae el detalle de cada ticket, totales por día, por vendedor y lo que hay que revisar.</p>';
+      } catch (e) { if (yo === n) res.innerHTML = '<p class="nota" style="color:var(--rojo)">' + esc(e.message) + '</p>'; }
+    }
+    const poner = (k) => { $('#r-desde', v).value = rangos[k][0]; $('#r-hasta', v).value = rangos[k][1]; $$('[data-r]', v).forEach(b => b.classList.toggle('sel', b.dataset.r === k)); cargar(); };
+    $$('[data-r]', v).forEach(b => b.addEventListener('click', () => poner(b.dataset.r)));
+    ['#r-desde', '#r-hasta'].forEach(sel => $(sel, v).addEventListener('change', () => { $$('[data-r]', v).forEach(b => b.classList.remove('sel')); cargar(); }));
+    poner('hoy');
   }
   function accion(id, icono, tit, sub, estiloIco, estiloTit) {
     return '<button type="button" class="accion" id="' + id + '"><span class="ico" style="' + estiloIco + '">' + ico(icono, 24) + '</span><span><span class="tit" style="' + (estiloTit || '') + '">' + esc(tit) + '</span><span class="sub">' + esc(sub) + '</span></span></button>';

@@ -4,6 +4,15 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 17 de diciembre de 2026  ·  `v0.8.0`
+
+**Lo nuevo**
+
+- Reportes de ventas en Excel. Desde la compu, en la página **/reportes** con una clave, se ven todas las tiendas. Desde la tablet, con el botón **Reportes** en Ventas y el PIN del gerente, solo se ve su tienda.
+- El Excel trae: resumen, ventas por día y tienda, por vendedor, el detalle de cada ticket (Docto, TERM, VEND, productos, monto), lo que hay que revisar y las canceladas. Los totales se calculan desde el detalle, así que siempre cuadran.
+- Un mismo ticket ya no se cuenta dos veces: se compara la tienda, el número de documento y la fecha.
+- Las ventas que ya estaban en el Google Sheet del bot se pueden pasar al POS para que el reporte tenga todo el historial.
+
 ## 11 de diciembre de 2026  ·  `v0.7.1`
 
 **Lo que cambió**

@@ -33,7 +33,8 @@
     difusor: '<path d="M8 22h8a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2z"/><path d="M10 12V9h4v3"/><path d="M11 9 8 2"/><path d="M13 9l1-7"/><path d="M12 9l4-5"/>',
     tarro: '<rect x="4" y="9" width="16" height="12" rx="3"/><rect x="6" y="4" width="12" height="5" rx="1.5"/><path d="M8 14h8"/>',
     rociador: '<path d="M9 22h6a2 2 0 0 0 2-2v-8a3 3 0 0 0-3-3h-2a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2z"/><path d="M11 9V6h4"/><path d="M15 6h2"/><path d="M19 4.5h.01"/><path d="M19 7.5h.01"/><path d="M21 6h.01"/>',
-    candado: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'
+    candado: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    grafica: '<path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6" rx="1"/><rect x="12" y="8" width="3" height="10" rx="1"/><rect x="17" y="5" width="3" height="13" rx="1"/>'
   };
   window.ico = function (nombre, tam, grosor) {
     tam = tam || 24;

@@ -45,7 +45,7 @@ module.exports = function montarOperacion(app, d) {
     } catch (e) { fallo(res, e); }
   });
 
-  const RUTAS_LIBRES = new Set(['/hora', '/version', '/config', '/erpnext/estado', '/tiendas', '/autorizar', '/dispositivo', '/bot/ventas']);
+  const RUTAS_LIBRES = new Set(['/hora', '/version', '/config', '/erpnext/estado', '/tiendas', '/autorizar', '/dispositivo', '/bot/ventas', '/reportes/ventas', '/reportes/tiendas']);
   async function verificarDispositivo(req, res, next) {
     if (!configurado() || RUTAS_LIBRES.has(req.path)) return next();
     const token = String(req.get('X-POS-Dispositivo') || req.query.d || '');
@@ -217,8 +217,11 @@ module.exports = function montarOperacion(app, d) {
       // El mismo ticket pudo llegar antes por el grupo de WhatsApp (bot).
       const dctoNuevo = String(b.dcto || '').trim();
       if (dctoNuevo) {
-        const delBot = await listaERP('Venta Liverpool', ['name'], [['tienda', '=', req.tienda], ['dcto', '=', dctoNuevo.slice(0, 60)], ['estado', '!=', 'Cancelada'], ['id_local', 'like', 'wa-%']], { limit_page_length: '1' });
-        if (delBot.length) throw errorUsuario(409, `Este ticket ya lo registró el bot de WhatsApp (${delBot[0].name}). Búscalo en el historial.`);
+        const sinCeros = (x) => String(x || '').trim().replace(/^0+(?=\d)/, '');
+        const fechaV = /^\d{4}-\d{2}-\d{2}$/.test(String(b.fecha || '')) ? b.fecha : hoyMX();
+        const mismas = await listaERP('Venta Liverpool', ['name', 'dcto', 'id_local'], [['tienda', '=', req.tienda], ['dcto', 'like', '%' + sinCeros(dctoNuevo)], ['estado', '!=', 'Cancelada'], ['fecha', '=', fechaV]], { limit_page_length: '50' });
+        const delBot = mismas.find(x => sinCeros(x.dcto) === sinCeros(dctoNuevo));
+        if (delBot) throw errorUsuario(409, `Este ticket ya está registrado${/^(wa|hoja)-/.test(delBot.id_local || '') ? ' por el bot de WhatsApp' : ''} (${delBot.name}). Búscalo en el historial.`);
       }
       const vendedores = (b.vendedores || []).filter(v => v && v.id);
       if (!vendedores.length) throw errorUsuario(400, 'Falta el vendedor');
@@ -230,6 +233,7 @@ module.exports = function montarOperacion(app, d) {
         tienda: req.tienda, fecha, hora: /^\d{2}:\d{2}/.test(String(b.hora || '')) ? String(b.hora).slice(0, 5) + ':00' : horaMX(),
         tipo: esMerc ? 'Mercancía' : 'Servicio', monto: Number(b.monto), dcto: String(b.dcto || '').slice(0, 60),
         estado: 'Registrada', metodo: b.manual ? 'Manual sin internet' : 'Foto del voucher', por_verificar: b.manual || !b.foto ? 1 : 0,
+        origen: 'Tablet', registrado_en: fechaHoraMX(),
         id_local: String(b.idLocal).slice(0, 80),
         vendedores: vendedores.map(v => ({ empleado: v.id, porcentaje: Number(v.pct) || 0 })),
         articulos: articulos.map(a => ({ articulo: a.codigo, cantidad: Number(a.cantidad) })),

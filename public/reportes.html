@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reportes de ventas — POS Liverpool</title>
+<link rel="icon" href="/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --rosa: #e10098; --rosa-osc: #a3006f; --tinta: #1f1f24; --gris: #6b6b76; --borde: #e7e3ea; --fondo: #faf7fb; --ambar: #b26a00; --ambar-bg: #fff4dc; --verde: #1a7f37; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Nunito, system-ui, sans-serif; color: var(--tinta); background: var(--fondo); }
+  header { background: var(--rosa); color: #fff; padding: 18px 28px; display: flex; align-items: baseline; gap: 14px; }
+  header h1 { margin: 0; font-size: 22px; font-weight: 800; }
+  header span { opacity: .85; font-weight: 600; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 20px 60px; }
+  .panel { background: #fff; border: 1px solid var(--borde); border-radius: 16px; padding: 18px 20px; margin-bottom: 18px; }
+  .filtros { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+  label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; color: var(--gris); }
+  input, select { font: inherit; font-size: 15px; padding: 9px 11px; border: 1px solid var(--borde); border-radius: 10px; min-width: 150px; color: var(--tinta); background: #fff; }
+  button, a.boton { font: inherit; font-weight: 800; font-size: 15px; padding: 10px 18px; border-radius: 10px; border: 0; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
+  .primario { background: var(--rosa); color: #fff; }
+  .secundario { background: #fff; color: var(--rosa-osc); border: 1.5px solid var(--rosa); }
+  button:disabled, a.boton[aria-disabled="true"] { opacity: .45; pointer-events: none; }
+  .atajos { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .atajos button { background: var(--fondo); color: var(--tinta); font-weight: 700; font-size: 13px; padding: 6px 12px; border: 1px solid var(--borde); }
+  .cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .cifra { border: 1px solid var(--borde); border-radius: 12px; padding: 12px 14px; }
+  .cifra b { display: block; font-size: 22px; font-weight: 800; margin-top: 4px; }
+  .cifra span { font-size: 13px; color: var(--gris); font-weight: 700; }
+  .cifra.aviso { background: var(--ambar-bg); border-color: #f3d08a; }
+  .cifra.aviso b { color: var(--ambar); }
+  h2 { font-size: 17px; margin: 0 0 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; color: var(--gris); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; border-bottom: 2px solid var(--borde); padding: 8px; }
+  td { border-bottom: 1px solid var(--borde); padding: 8px; vertical-align: top; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.total td { font-weight: 800; border-top: 2px solid var(--borde); }
+  .nota { color: var(--gris); font-size: 13px; }
+  .error { color: #b00020; font-weight: 700; }
+  .oculto { display: none; }
+  .chip { display: inline-block; background: var(--ambar-bg); color: var(--ambar); border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 700; margin: 2px 4px 2px 0; }
+</style>
+</head>
+<body>
+<header><h1>Reportes de ventas</h1><span>POS Liverpool</span></header>
+<main>
+  <section class="panel" id="p-clave">
+    <div class="filtros">
+      <label>Clave de reportes<input id="clave" type="password" autocomplete="current-password" placeholder="La de REPORTES_LLAVE"></label>
+      <button class="primario" id="b-entrar">Entrar</button>
+      <span class="error" id="e-clave"></span>
+    </div>
+  </section>
+
+  <section class="panel oculto" id="p-filtros">
+    <div class="filtros">
+      <label>Desde<input id="desde" type="date"></label>
+      <label>Hasta<input id="hasta" type="date"></label>
+      <label>Tienda<select id="tienda"><option value="">Todas</option></select></label>
+      <button class="primario" id="b-ver">Ver reporte</button>
+      <a class="boton secundario" id="b-excel" aria-disabled="true" href="#">⬇ Descargar Excel</a>
+      <button class="secundario" id="b-salir" style="margin-left:auto">Salir</button>
+    </div>
+    <div class="atajos">
+      <button data-rango="hoy">Hoy</button><button data-rango="ayer">Ayer</button>
+      <button data-rango="semana">Esta semana</button><button data-rango="mes">Este mes</button><button data-rango="mes-pasado">Mes pasado</button>
+    </div>
+  </section>
+
+  <p class="error" id="e-reporte"></p>
+
+  <div id="resultado" class="oculto">
+    <section class="panel"><div class="cifras" id="cifras"></div><p class="nota" id="nota-campos"></p></section>
+    <section class="panel"><h2>Por día y tienda</h2><table id="t-dia"></table></section>
+    <section class="panel"><h2>Por vendedor</h2><table id="t-vend"></table></section>
+    <section class="panel"><h2>Tickets por revisar</h2><p class="nota">Lo que puede hacer que el reporte no cuadre. En el Excel están completos en la hoja "Revisar".</p><table id="t-rev"></table></section>
+  </div>
+</main>
+<script>
+(function () {
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const dinero = (n) => '$' + (Number(n) || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+  const sumar = (f, dias) => { const d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() + dias); return d.toISOString().slice(0, 10); };
+  let clave = '';
+  try { clave = sessionStorage.getItem('reportes-clave') || ''; } catch (e) {}
+
+  function rango(tipo) {
+    const h = hoy();
+    if (tipo === 'hoy') return [h, h];
+    if (tipo === 'ayer') return [sumar(h, -1), sumar(h, -1)];
+    if (tipo === 'semana') { const dow = (new Date(h + 'T12:00:00').getDay() + 6) % 7; return [sumar(h, -dow), h]; }
+    if (tipo === 'mes') return [h.slice(0, 8) + '01', h];
+    if (tipo === 'mes-pasado') { const ini = sumar(h.slice(0, 8) + '01', -1).slice(0, 8) + '01'; return [ini, sumar(h.slice(0, 8) + '01', -1)]; }
+  }
+  function url(formato) {
+    const p = new URLSearchParams({ llave: clave, desde: $('#desde').value, hasta: $('#hasta').value, formato });
+    if ($('#tienda').value) p.set('tienda', $('#tienda').value);
+    return '/api/reportes/ventas?' + p.toString();
+  }
+  function actualizarExcel() {
+    const ok = clave && $('#desde').value && $('#hasta').value;
+    $('#b-excel').setAttribute('aria-disabled', ok ? 'false' : 'true');
+    $('#b-excel').href = ok ? url('xlsx') : '#';
+  }
+
+  async function entrar() {
+    $('#e-clave').textContent = '';
+    try {
+      const r = await fetch('/api/reportes/tiendas?llave=' + encodeURIComponent(clave));
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'No se pudo entrar');
+      $('#tienda').innerHTML = '<option value="">Todas</option>' + j.tiendas.map((t) => `<option>${esc(t)}</option>`).join('');
+      try { sessionStorage.setItem('reportes-clave', clave); } catch (e) {}
+      $('#p-clave').classList.add('oculto');
+      $('#p-filtros').classList.remove('oculto');
+      if (!$('#desde').value) { const [a, b] = rango('mes'); $('#desde').value = a; $('#hasta').value = b; }
+      actualizarExcel();
+      ver();
+    } catch (e) { $('#e-clave').textContent = e.message; clave = ''; }
+  }
+
+  async function ver() {
+    $('#e-reporte').textContent = '';
+    $('#b-ver').disabled = true; $('#b-ver').textContent = 'Cargando…';
+    try {
+      const r = await fetch(url('json'));
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'No se pudo generar el reporte');
+      pintar(j);
+    } catch (e) { $('#e-reporte').textContent = e.message; $('#resultado').classList.add('oculto'); }
+    finally { $('#b-ver').disabled = false; $('#b-ver').textContent = 'Ver reporte'; }
+  }
+
+  function pintar(j) {
+    const s = j.resumen;
+    const c = (t, v, aviso) => `<div class="cifra${aviso ? ' aviso' : ''}"><span>${t}</span><b>${v}</b></div>`;
+    $('#cifras').innerHTML = c('Venta total', dinero(s.total)) + c('Tickets', s.tickets) + c('Mercancía', dinero(s.mercancia)) +
+      c('Servicio', dinero(s.servicio)) + c('Ticket promedio', dinero(s.promedio)) +
+      c('Por revisar', s.porRevisar, s.porRevisar > 0) + c('Docto repetido', s.repetidos, s.repetidos > 0) +
+      c('Canceladas (no suman)', s.canceladas + (s.canceladas ? ' · ' + dinero(s.montoCanceladas) : ''));
+    $('#nota-campos').textContent = j.camposTicket ? '' : 'Aviso: Venta Liverpool todavía no tiene los campos del ticket (TERM, VEND, productos, confianza). El reporte funciona, pero sin esas columnas.';
+    const tot = j.porDia.reduce((a, x) => ({ t: a.t + x.tickets, m: a.m + x.mercancia, s: a.s + x.servicio, x: a.x + x.total }), { t: 0, m: 0, s: 0, x: 0 });
+    $('#t-dia').innerHTML = '<tr><th>Fecha</th><th>Tienda</th><th class="num">Tickets</th><th class="num">Mercancía</th><th class="num">Servicio</th><th class="num">Total</th></tr>' +
+      (j.porDia.map((x) => `<tr><td>${esc(x.fecha)}</td><td>${esc(x.tienda)}</td><td class="num">${x.tickets}</td><td class="num">${dinero(x.mercancia)}</td><td class="num">${dinero(x.servicio)}</td><td class="num">${dinero(x.total)}</td></tr>`).join('') ||
+        '<tr><td colspan="6" class="nota">Sin ventas en este periodo.</td></tr>') +
+      `<tr class="total"><td>Total</td><td></td><td class="num">${tot.t}</td><td class="num">${dinero(tot.m)}</td><td class="num">${dinero(tot.s)}</td><td class="num">${dinero(tot.x)}</td></tr>`;
+    $('#t-vend').innerHTML = '<tr><th>Vendedor</th><th class="num">Tickets</th><th class="num">Monto</th></tr>' +
+      (j.porVendedor.map((x) => `<tr><td>${esc(x.vendedor)}</td><td class="num">${Math.round(x.tickets * 100) / 100}</td><td class="num">${dinero(x.monto)}</td></tr>`).join('') || '<tr><td colspan="3" class="nota">—</td></tr>');
+    $('#t-rev').innerHTML = '<tr><th>Folio</th><th>Fecha</th><th>Tienda</th><th>Docto</th><th class="num">Monto</th><th>Qué revisar</th></tr>' +
+      (j.revisar.slice(0, 200).map((x) => `<tr><td>${esc(x.folio)}</td><td>${esc(x.fecha)}</td><td>${esc(x.tienda)}</td><td>${esc(x.dcto)}</td><td class="num">${dinero(x.monto)}</td><td>${x.revisar.map((p) => `<span class="chip">${esc(p)}</span>`).join('')}</td></tr>`).join('') ||
+        '<tr><td colspan="6" class="nota">Nada que revisar. 👌</td></tr>');
+    $('#resultado').classList.remove('oculto');
+  }
+
+  $('#b-entrar').addEventListener('click', () => { clave = $('#clave').value.trim(); if (clave) entrar(); });
+  $('#clave').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#b-entrar').click(); });
+  $('#b-ver').addEventListener('click', ver);
+  $('#b-salir').addEventListener('click', () => { try { sessionStorage.removeItem('reportes-clave'); } catch (e) {} location.reload(); });
+  ['#desde', '#hasta', '#tienda'].forEach((s) => $(s).addEventListener('change', actualizarExcel));
+  document.querySelectorAll('[data-rango]').forEach((b) => b.addEventListener('click', () => { const [a, z] = rango(b.dataset.rango); $('#desde').value = a; $('#hasta').value = z; actualizarExcel(); ver(); }));
+  if (clave) entrar();
+})();
+</script>
+</body>
+</html>

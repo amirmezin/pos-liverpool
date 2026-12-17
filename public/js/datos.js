@@ -376,6 +376,12 @@
     try { return await pedir('/api/leer-voucher', 'POST', { foto }); }
     catch (e) { console.warn('Lectura del voucher:', e.message); return { ok: false, error: e.message }; }
   };
+  // Token de 30 min para los reportes (lo pide el PIN del gerente).
+  D.tokenReportes = async function (pin) {
+    if (!enERP()) return null;
+    const r = await pedir('/api/reportes/token', 'POST', { pin });
+    return r.token;
+  };
   D.dividirVenta = async function (id, reparto) { if (!enERP()) return demo.dividirVenta.call(D, id, reparto); return pedir('/api/ventas/' + encodeURIComponent(id) + '/dividir', 'POST', { vendedores: reparto }); };
   D.cancelarVenta = async function (id, motivo, pin) { if (!enERP()) return demo.cancelarVenta.call(D, id, motivo); return pedir('/api/ventas/' + encodeURIComponent(id) + '/cancelar', 'POST', { motivo, pin }); };
   D.verificarVenta = async function (id, foto) { if (!enERP()) return demo.verificarVenta.call(D, id, foto); return pedir('/api/ventas/' + encodeURIComponent(id) + '/verificar', 'POST', { foto }); };

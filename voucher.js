@@ -181,16 +181,33 @@ module.exports = function montarVoucher(app, d) {
       const dcto = String(b.dcto || '').trim().slice(0, 60);
       const idLocal = String(b.idLocal).slice(0, 80);
       const empleado = await buscarEmpleado(tienda, b.vendedor, b.telefono);
-      const notas = ['Registrada por el bot de WhatsApp'];
+      const origen = b.origen === 'Historial Sheet' ? 'Historial Sheet' : 'WhatsApp';
+      const notas = [origen === 'WhatsApp' ? 'Registrada por el bot de WhatsApp' : 'Pasada del historial del Google Sheet del bot'];
+      if (b.notas) notas.push(String(b.notas).slice(0, 300));
       if (!empleado) notas.push(`Vendedor sin identificar en ERPNext: ${b.vendedor || '—'} (${b.telefono || 'sin teléfono'})`);
       if (!monto) notas.push('Sin monto legible');
-      const porVerificar = (!empleado || !monto || !b.foto) ? 1 : 0;
+      // La foto del historial quedó en WhatsApp: ahí solo cuentan vendedor y monto.
+      const porVerificar = (!empleado || !monto || (origen === 'WhatsApp' && !b.foto)) ? 1 : 0;
+      const corto = (v, n) => String(v || '').trim().slice(0, n);
+      const productos = corto(b.productos, 400);
       const campos = {
         monto, dcto,
         tipo: b.tipo === 'servicio' ? 'Servicio' : 'Mercancía',
         vendedores: empleado ? [{ empleado: empleado.name, porcentaje: 100 }] : [],
         por_verificar: porVerificar,
+        // Campos del ticket (los ignora ERPNext si todavía no existen en Venta Liverpool).
+        origen,
+        ticket_term: corto(b.term, 20), ticket_tda: corto(b.tda, 20), ticket_vend: corto(b.vend, 30),
+        ticket_productos: [productos, corto(b.codigos, 200) ? 'Códigos: ' + corto(b.codigos, 200) : ''].filter(Boolean).join(' · '),
+        lectura_confianza: corto(b.confianza, 20),
+        lectura_notas: [b.montoAMano ? 'Monto escrito a mano' : '', b.regalo ? 'Ticket de regalo' : '', b.tipoLeido && !/^(producto|servicio)$/i.test(b.tipoLeido) ? 'Tipo leído: ' + b.tipoLeido : '', corto(b.notas, 300)].filter(Boolean).join(' · '),
+        vendedor_bot: corto(b.vendedor, 140),
       };
+      if (/^\d{1,2}:\d{2}$/.test(String(b.hora || ''))) campos.hora = String(b.hora).padStart(5, '0') + ':00';
+      else if (b.fechaRegistro && !isNaN(Date.parse(b.fechaRegistro))) {
+        // Historial sin hora del ticket: se usa la hora en que el bot lo registró (hora del centro).
+        campos.hora = new Date(b.fechaRegistro).toLocaleTimeString('en-GB', { timeZone: 'America/Mexico_City', hour12: false });
+      }
 
       // ¿Ya existe esta venta del bot? (un "cambio" en el grupo) → se actualiza.
       const propia = await listaERP('Venta Liverpool', ['name', 'estado'], [['id_local', '=', idLocal]]);
@@ -204,16 +221,21 @@ module.exports = function montarVoucher(app, d) {
         return res.json({ ok: true, id: propia[0].name, actualizada: true, vendedor: empleado ? empleado.name : null, porVerificar: !!porVerificarCambio });
       }
 
-      // ¿La tablet ya registró este ticket? → no se duplica.
+      const fecha = /^\d{4}-\d{2}-\d{2}$/.test(String(b.fecha || '')) ? b.fecha : fechaHoraMX().slice(0, 10);
+
+      // ¿Ya está este ticket (misma tienda + Docto + fecha)? → no se duplica.
+      // Se compara sin ceros a la izquierda ("0535" = "535").
       if (dcto) {
-        const previa = await listaERP('Venta Liverpool', ['name', 'id_local'], [['tienda', '=', tienda], ['dcto', '=', dcto], ['estado', '!=', 'Cancelada']], { limit_page_length: '1' });
-        if (previa.length) return res.json({ ok: true, id: previa[0].name, repetida: true });
+        const sinCeros = (x) => String(x || '').trim().replace(/^0+(?=\d)/, '');
+        const mismas = await listaERP('Venta Liverpool', ['name', 'dcto', 'fecha'], [['tienda', '=', tienda], ['dcto', 'like', '%' + sinCeros(dcto)], ['estado', '!=', 'Cancelada'], ['fecha', '=', fecha]], { limit_page_length: '50' });
+        const previa = mismas.find(x => sinCeros(x.dcto) === sinCeros(dcto));
+        if (previa) return res.json({ ok: true, id: previa.name, repetida: true });
       }
 
-      const fecha = /^\d{4}-\d{2}-\d{2}$/.test(String(b.fecha || '')) ? b.fecha : fechaHoraMX().slice(0, 10);
       notas.push('Sin artículos: no se descontó del inventario');
       const venta = (await erp('/api/resource/Venta%20Liverpool', { method: 'POST', body: JSON.stringify(Object.assign({
         tienda, fecha, hora: fechaHoraMX().slice(11, 19), estado: 'Registrada', metodo: 'Foto del voucher', id_local: idLocal,
+        registrado_en: fechaHoraMX(),
         articulos: [], nota_inventario: notas.join(' · '),
       }, campos)) })).data;
       let foto = false;

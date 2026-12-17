@@ -2,6 +2,19 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.8.0] - 2026-12-17
+
+### Added
+- Reportes de ventas (`reportes.js`): `GET /api/reportes/ventas` en JSON o Excel (`formato=xlsx`) con hojas Resumen, Por día y tienda, Por vendedor, Detalle, Revisar y Canceladas. Los totales son fórmulas (SUMIFS) sobre la hoja Detalle, así que cuadran con los tickets. Las canceladas no suman.
+- Página `/reportes` para la compu, con la clave `REPORTES_LLAVE` (todas las tiendas, atajos de fecha, vista previa y descarga).
+- Botón "Reportes" en Ventas de la tablet: PIN de gerente → token de 30 min (`POST /api/reportes/token`), solo la tienda de la tablet.
+- La venta del bot guarda los datos del ticket en campos nuevos de *Venta Liverpool* (si existen): `origen`, `ticket_term`, `ticket_tda`, `ticket_vend`, `ticket_productos`, `lectura_confianza`, `lectura_notas`, `vendedor_bot`, `registrado_en`. Sin esos campos todo sigue funcionando.
+- Historial del Google Sheet del bot (`origen` = "Historial Sheet", `id_local` = `hoja-…`), con la hora de registro cuando el ticket no la trae.
+
+### Changed
+- Duplicados: un ticket es el mismo si coinciden tienda + No. Dcto (sin ceros a la izquierda) + fecha, tanto para el bot como para la tablet.
+- Las ventas de la tablet se marcan con `origen` = "Tablet".
+
 ## [0.7.1] - 2026-12-11
 
 ### Changed
