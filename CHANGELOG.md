@@ -2,6 +2,17 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.11.1] - 2026-12-21
+
+Diagnóstico de calidad web (Lighthouse 12 en local, tablet 800×1280) y correcciones.
+
+### Changed
+- Compresión gzip (`compression`) en JS, CSS, HTML y JSON: la librería de rostros baja de 2.0 MB a 0.47 MB por descarga.
+- Los `.js`, `.css` y `.html` pasan de `no-store` a `no-cache`: siempre se revalidan (la tablet sigue recibiendo la última versión), pero si no cambiaron el servidor contesta 304 sin reenviarlos. Las respuestas de `/api` siguen sin caché.
+- Encabezados de seguridad en todas las respuestas: `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy` (cámara solo propia) y HSTS; se quita `X-Powered-By`.
+- `robots.txt` (`Disallow: /`) y `<meta name="robots" content="noindex">`: es un sistema interno y no debe aparecer en buscadores.
+- Contraste del subtítulo del encabezado en `/admin` y `/reportes` (3.5:1 → 4.5:1).
+
 ## [0.11.0] - 2026-12-21
 
 ### Added

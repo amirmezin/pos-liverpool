@@ -4,6 +4,15 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 21 de diciembre de 2026  ·  `v0.11.1`
+
+**Lo que se mejoró (diagnóstico de calidad)**
+
+- La app descarga menos datos: los archivos van comprimidos y, si no cambiaron, la tablet ya no los vuelve a bajar. El reconocimiento facial baja de 2 MB a medio MB.
+- Protecciones extra del navegador (la página no se puede meter dentro de otra, cámara solo para el propio POS).
+- El POS ya no aparece en buscadores como Google.
+- Mejor contraste en el encabezado de /admin y /reportes.
+
 ## 21 de diciembre de 2026  ·  `v0.11.0`
 
 **Lo nuevo**

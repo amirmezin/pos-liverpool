@@ -19,6 +19,20 @@ function detectarEntorno() {
 }
 const ENTORNO = detectarEntorno();
 
+// Encabezados de seguridad para todas las respuestas (sin CSP por ahora: la
+// página usa scripts en línea y Google Fonts).
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+  if (ENTORNO !== 'local') res.setHeader('Strict-Transport-Security', 'max-age=15552000');
+  next();
+});
+// Comprime JS, CSS, HTML y JSON (la librería de rostros pesa varios MB).
+app.use(require('compression')());
+
 // Las respuestas de datos y el HTML nunca se guardan en caché: así cada
 // tablet recibe siempre la última versión desplegada.
 function sinCache(req, res, next) {
@@ -320,11 +334,15 @@ app.use('/vendor/human/models', express.static(path.join(DIR_HUMAN, 'models'), {
 
 app.use(express.static(path.join(__dirname, 'public'), {
   setHeaders: (res, ruta) => {
+    // Siempre se revalida (ETag): la tablet recibe la última versión, pero si
+    // no cambió el servidor responde 304 sin volver a mandar el archivo.
     if (ruta.endsWith('.html') || ruta.endsWith('.js') || ruta.endsWith('.css')) {
-      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.setHeader('Cache-Control', 'no-cache');
     }
   },
 }));
+// Sistema interno: que ningún buscador lo indexe.
+app.get('/robots.txt', (req, res) => res.type('text/plain').send('User-agent: *\nDisallow: /\n'));
 app.get('/reportes', sinCache, (req, res) => res.sendFile(path.join(__dirname, 'public', 'reportes.html')));
 app.get('/admin', sinCache, (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')));
 app.get('*', sinCache, (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
