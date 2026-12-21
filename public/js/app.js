@@ -250,7 +250,7 @@
       mosaico({ href: '#/checkin', clase: 'primario alto', icono: 'checkin', titulo: 'Check in', sub: 'Registra tu llegada al turno' }) +
       mosaico({ href: '#/ventas', icono: 'bolsa', titulo: 'Ventas', sub: 'Registro de ventas y resumen del día' }) +
       mosaico({ id: 'b-cortesia', icono: 'regalo', titulo: 'Registrar cortesía', sub: 'Producto o servicio sin costo' }) +
-      mosaico({ href: '#/floww', icono: 'calendario', titulo: 'Floww Liverpool', sub: 'Citas de faciales y registro sin cita' }) +
+      mosaico({ href: '#/floww', icono: 'calendario', titulo: 'Agenda de faciales', sub: 'Citas, faciales realizados y sin cita' }) +
       mosaico({ href: '#/inventario', icono: 'caja', titulo: 'Inventario', sub: 'Existencias, conteos y movimientos' }) +
       mosaico({ href: '#/catalogo/servicios', icono: 'destellos', titulo: 'Catálogo de servicios', sub: 'Tratamientos y precios' }) +
       mosaico({ href: '#/catalogo/productos', icono: 'etiqueta', titulo: 'Catálogo de productos', sub: 'Productos, precios y promociones' }) +
@@ -702,32 +702,95 @@
     }
   }
 
-  // ── PANTALLA: Floww Liverpool ──────────────────────────────────────────
+  // ── PANTALLA: Agenda de faciales (Floww Liverpool) ────────────────────
+  // Mientras no hay conexión con Flowww, las citas se agendan aquí y se
+  // guardan en ERPNext ("Cita Liverpool").
   let diaFloww = null;
+  const estadoDe = (c) => c.estado || (c.realizado ? 'Realizada' : 'Agendada');
+  const ESTADO_TXT = { Agendada: 'Pendiente', Realizada: 'Realizado', 'No asistió': 'No asistió', Cancelada: 'Cancelada' };
   async function pantallaFloww() {
     const hoy = Datos.fechaISO();
     const dia = diaFloww || hoy;
     const [h, citas, sinCita] = await Promise.all([Datos.horarioSemana(hoy), Datos.citasDe(dia), Datos.facialesSinCitaDe(dia)]);
-    const hechas = citas.filter(c => c.realizado).length;
+    const cuenta = (e) => citas.filter(c => estadoDe(c) === e).length;
     const textoDia = fechaLarga(new Date(dia + 'T12:00:00'));
-    app.innerHTML = encabezado('Floww Liverpool', 'Citas de faciales · ' + Datos.tienda().nombre, {
+    const etqs = (c) => [c.servicio, c.dcto ? 'Dcto ' + c.dcto : '', c.facialNum ? 'Facial ' + c.facialNum + (c.facialTotal ? ' de ' + c.facialTotal : '') : '',
+      c.realizado ? ((Datos.vendedor(c.realizado.facialistaId) || {}).nombre || '') + (c.realizado.lugar ? ' · ' + c.realizado.lugar : '') : '']
+      .filter(Boolean).map(t => '<span class="etq">' + esc(t) + '</span>').join('');
+    app.innerHTML = encabezado('Agenda de faciales', 'Floww Liverpool · ' + Datos.tienda().nombre, {
       atras: true,
       derecha: '<div class="dias">' + h.dias.map(d => '<button type="button" class="dia-btn ' + (d.fecha === dia ? 'sel' : '') + '" data-dia="' + d.fecha + '" aria-label="' + esc(d.nombre + ' ' + d.num) + '"><b>' + d.nombre + '</b><span>' + d.num + '</span></button>').join('') + '</div>'
-    }) + bandaPruebas('floww') +
+    }) + (Datos.fuentePersonal === 'erpnext' ? '' : bandaPruebas('floww')) +
       '<main class="cuerpo"><section class="panel crece">' +
-      '<div class="fila-sb" style="align-items:baseline"><h2>Citas del ' + esc(textoDia) + '</h2><span class="nota">Toca una cita para registrarla como realizada</span></div>' +
-      '<div class="citas">' + (citas.map(c => '<div class="cita"><span class="hora">' + esc(c.hora) + '</span><button type="button" class="cita-tarj ' + (c.realizado ? 'hecha' : '') + '" data-cita="' + c.id + '"><span class="marca"></span><span style="flex-grow:1;min-width:0"><span class="nom">' + esc(c.cliente) + '</span><span class="etqs"><span class="etq">Dcto ' + esc(c.dcto) + '</span><span class="etq">Facial ' + c.facialNum + ' de ' + c.facialTotal + '</span>' + (c.realizado ? '<span class="etq">' + esc((Datos.vendedor(c.realizado.facialistaId) || {}).nombre + ' · ' + c.realizado.lugar) + '</span>' : '') + '</span></span><span class="estado">' + (c.realizado ? ico('palomita', 18, 3) + 'Realizado' : 'Pendiente') + '</span></button></div>').join('') || '<div class="vacio">No hay citas para este día.</div>') + '</div>' +
+      '<div class="fila-sb" style="align-items:baseline"><h2>Citas del ' + esc(textoDia) + '</h2><span class="nota">Toca una cita para registrarla o cambiarla</span></div>' +
+      '<div class="citas">' + (citas.map(c => { const e = estadoDe(c); return '<div class="cita"><span class="hora">' + esc(c.hora) + '</span><button type="button" class="cita-tarj ' + (e === 'Realizada' ? 'hecha' : (e === 'Agendada' ? '' : 'apagada')) + '" data-cita="' + esc(c.id) + '"><span class="marca"></span><span style="flex-grow:1;min-width:0"><span class="nom">' + esc(c.cliente) + '</span><span class="etqs">' + etqs(c) + '</span></span><span class="estado">' + (e === 'Realizada' ? ico('palomita', 18, 3) : '') + esc(ESTADO_TXT[e] || e) + '</span></button></div>'; }).join('') || '<div class="vacio">No hay citas para este día. Usa “Nueva cita” para agendar.</div>') + '</div>' +
       '</section><aside class="lado">' +
-      '<button type="button" class="mosaico primario" id="b-sincita"><span class="ico" style="width:80px;height:80px">' + ico('facial', 40) + '</span><span><span class="tit" style="font-size:30px">Facial sin cita</span><span class="sub" style="display:block">Registra un facial de cliente que llegó sin cita</span></span></button>' +
-      '<div class="panel" style="padding:20px 22px;border-radius:24px;gap:14px;flex-grow:0"><span style="font-size:15px;font-weight:800;color:var(--tinta-2)">Resumen del día</span><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><div class="cifra" style="background:var(--verde-bg)"><span style="color:var(--verde-txt)">Realizadas</span><span style="color:var(--verde-txt)">' + hechas + '</span></div><div class="cifra"><span style="color:var(--acento-txt)">Pendientes</span><span style="color:var(--acento-txt)">' + (citas.length - hechas) + '</span></div></div><span style="font-size:14px;font-weight:600;color:var(--gris)">Sin cita: ' + sinCita.length + '</span></div>' +
+      '<button type="button" class="mosaico primario" id="b-nueva-cita"><span class="ico" style="width:80px;height:80px">' + ico('calendario', 40) + '</span><span><span class="tit" style="font-size:30px">Nueva cita</span><span class="sub" style="display:block">Agenda un facial a un cliente</span></span></button>' +
+      '<button type="button" class="mosaico" id="b-sincita" style="min-height:0;flex-direction:row;align-items:center;gap:14px"><span class="ico" style="width:56px;height:56px">' + ico('facial', 30) + '</span><span><span class="tit" style="font-size:20px">Facial sin cita</span><span class="sub" style="display:block">Cliente que llegó sin cita</span></span></button>' +
+      '<div class="panel" style="padding:20px 22px;border-radius:24px;gap:14px;flex-grow:0"><span style="font-size:15px;font-weight:800;color:var(--tinta-2)">Resumen del día</span><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><div class="cifra" style="background:var(--verde-bg)"><span style="color:var(--verde-txt)">Realizadas</span><span style="color:var(--verde-txt)">' + (cuenta('Realizada') + sinCita.length) + '</span></div><div class="cifra"><span style="color:var(--acento-txt)">Pendientes</span><span style="color:var(--acento-txt)">' + cuenta('Agendada') + '</span></div></div><span style="font-size:14px;font-weight:600;color:var(--gris)">Sin cita: ' + sinCita.length + ' · No asistió: ' + cuenta('No asistió') + ' · Canceladas: ' + cuenta('Cancelada') + '</span></div>' +
       '</aside></main>';
     $$('[data-dia]').forEach(b => b.addEventListener('click', () => { diaFloww = b.dataset.dia; pantallaFloww(); }));
     $$('[data-cita]').forEach(b => b.addEventListener('click', () => {
-      const c = Datos.cita(b.dataset.cita);
-      if (c.realizado) aviso('Realizado a las ' + c.realizado.hora + ' por ' + (Datos.vendedor(c.realizado.facialistaId) || {}).nombre);
-      else modalFacialRealizado(c);
+      const c = Datos.cita(b.dataset.cita); if (!c) return;
+      const e = estadoDe(c);
+      if (e === 'Realizada') return aviso('Realizado' + (c.realizado && c.realizado.hora ? ' a las ' + c.realizado.hora : '') + (c.realizado && c.realizado.facialistaId ? ' por ' + (Datos.vendedor(c.realizado.facialistaId) || {}).nombre : ''));
+      modalAccionesCita(c, e);
     }));
+    $('#b-nueva-cita').addEventListener('click', () => modalCita(null, dia));
     $('#b-sincita').addEventListener('click', modalFacialSinCita);
+  }
+
+  function modalAccionesCita(c, e) {
+    const sub = c.hora + ' · ' + fechaLarga(new Date(c.fecha + 'T12:00:00')) + (c.telefono ? ' · Tel. ' + c.telefono : '');
+    const v = abrirModal(encModal('calendario', c.cliente, sub) +
+      (c.notas ? '<p style="margin:0;font-weight:600;color:var(--tinta-2)">' + esc(c.notas) + '</p>' : '') +
+      '<div style="display:grid;gap:10px">' +
+      (e === 'Agendada'
+        ? '<button type="button" class="btn ok" data-acc="realizada">' + ico('palomita', 22, 2.6) + 'Registrar facial realizado</button>' +
+          '<button type="button" class="btn sec" data-acc="editar">' + ico('calendario', 22) + 'Cambiar fecha, hora o datos</button>' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button type="button" class="btn sec" data-acc="No asistió">No asistió</button><button type="button" class="btn sec" data-acc="Cancelada">Cancelar cita</button></div>'
+        : '<p style="margin:0;font-weight:700;color:var(--tinta-2)">Esta cita está marcada como <b>' + esc(ESTADO_TXT[e] || e) + '</b>.</p><button type="button" class="btn pri" data-acc="Agendada">Volver a dejarla pendiente</button><button type="button" class="btn sec" data-acc="editar">' + ico('calendario', 22) + 'Reprogramar</button>') +
+      '</div><div class="v-pie"><button type="button" class="btn sec" data-cerrar>Cerrar</button></div>', 'chica');
+    $$('[data-acc]', v).forEach(b => b.addEventListener('click', () => {
+      const acc = b.dataset.acc;
+      if (acc === 'realizada') return modalFacialRealizado(c);
+      if (acc === 'editar') return modalCita(c, c.fecha);
+      enviar(b, () => Datos.cambiarEstadoCita(c.id, acc), () => { cerrarModal(); aviso(acc === 'Agendada' ? 'La cita vuelve a estar pendiente' : 'Cita marcada: ' + (ESTADO_TXT[acc] || acc)); router(); });
+    }));
+  }
+
+  // Alta o cambio de una cita.
+  function modalCita(c, fechaInicial) {
+    const horas = []; for (let m = 9 * 60; m <= 21 * 60; m += 15) horas.push(String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'));
+    const horaSel = c ? c.hora : '';
+    const v = abrirModal(encModal('calendario', c ? 'Cambiar cita' : 'Nueva cita', c ? c.cliente : 'Agenda un facial en ' + Datos.tienda().nombre) +
+      '<form id="f-cita" class="v-cols"><div class="col">' +
+      '<div class="grupo"><label class="etiqueta" for="ci-cli">Nombre del cliente</label><input id="ci-cli" class="campo" required maxlength="120" autocomplete="off" placeholder="Nombre completo"></div>' +
+      '<div class="grupo"><label class="etiqueta" for="ci-tel">Teléfono <small>Opcional</small></label><input id="ci-tel" class="campo" inputmode="tel" maxlength="20" autocomplete="off" placeholder="10 dígitos"></div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div class="grupo"><label class="etiqueta" for="ci-fecha">Fecha</label><input id="ci-fecha" class="campo" type="date" required></div>' +
+      '<div class="grupo"><label class="etiqueta" for="ci-hora">Hora</label><select id="ci-hora" class="campo" required><option value="">Elige…</option>' + horas.map(x => '<option' + (x === horaSel ? ' selected' : '') + '>' + x + '</option>').join('') + (horaSel && !horas.includes(horaSel) ? '<option selected>' + esc(horaSel) + '</option>' : '') + '</select></div></div>' +
+      '</div><div class="sep"></div><div class="col">' +
+      '<div class="grupo"><label class="etiqueta" for="ci-srv">Servicio o paquete <small>Opcional</small></label><input id="ci-srv" class="campo" maxlength="140" autocomplete="off" placeholder="Ej. Facial Hidratación Profunda 50 min"></div>' +
+      '<div class="grupo"><span class="etiqueta">Paquete <small>Si ya lo compró</small></span><div style="display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:10px"><input id="ci-dcto" class="campo" inputmode="numeric" maxlength="30" placeholder="Dcto" aria-label="Número de documento de la venta"><input id="ci-num" class="campo" inputmode="numeric" maxlength="2" placeholder="Facial #" aria-label="Número de facial"><input id="ci-tot" class="campo" inputmode="numeric" maxlength="2" placeholder="De" aria-label="Total de faciales"></div></div>' +
+      '<div class="grupo"><label class="etiqueta" for="ci-notas">Notas <small>Opcional</small></label><input id="ci-notas" class="campo" maxlength="500" autocomplete="off"></div>' +
+      '</div></form>' +
+      '<div class="v-pie"><button type="button" class="btn sec" data-cerrar>Cancelar</button><button type="submit" form="f-cita" class="btn pri" id="ci-ok">' + ico('palomita', 22, 2.6) + (c ? 'Guardar cambios' : 'Agendar cita') + '</button></div>');
+    const val = { 'ci-cli': c && c.cliente, 'ci-tel': c && c.telefono, 'ci-fecha': (c && c.fecha) || fechaInicial || Datos.fechaISO(), 'ci-srv': c && c.servicio, 'ci-dcto': c && c.dcto, 'ci-num': c && c.facialNum, 'ci-tot': c && c.facialTotal, 'ci-notas': c && c.notas };
+    Object.keys(val).forEach(k => { if (val[k] != null) $('#' + k, v).value = val[k]; });
+    $('#ci-fecha', v).min = Datos.fechaISO();
+    $('#f-cita', v).addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const datos = { id: c ? c.id : undefined, cliente: $('#ci-cli', v).value.trim(), telefono: $('#ci-tel', v).value.trim(), fecha: $('#ci-fecha', v).value, hora: $('#ci-hora', v).value,
+        servicio: $('#ci-srv', v).value.trim(), dcto: $('#ci-dcto', v).value.trim(), facialNum: $('#ci-num', v).value.trim(), facialTotal: $('#ci-tot', v).value.trim(), notas: $('#ci-notas', v).value.trim() };
+      if (!datos.cliente || !datos.fecha || !datos.hora) return aviso('Faltan cliente, fecha u hora');
+      enviar($('#ci-ok', v), () => Datos.guardarCita(datos), () => {
+        cerrarModal();
+        const enSemana = $$('[data-dia]').some(b => b.dataset.dia === datos.fecha);
+        if (enSemana) diaFloww = datos.fecha;
+        aviso((c ? 'Cita actualizada' : 'Cita agendada') + ' · ' + fechaLarga(new Date(datos.fecha + 'T12:00:00')) + ' ' + datos.hora);
+        router();
+      });
+    });
   }
 
   async function modalFacialRealizado(cita) {
@@ -745,9 +808,9 @@
     const firma = activarFirma($('.firma', v), validar);
     $('#b-borrar', v).addEventListener('click', () => firma.borrar());
     function validar() { $('#b-ok', v).disabled = !(getF() && getL() && firma.tieneFirma()); }
-    $('#b-ok', v).addEventListener('click', async () => {
-      await Datos.registrarFacialRealizado(cita.id, { facialistaId: getF(), lugar: getL(), firma: firma.imagen() });
-      cerrarModal(); aviso('Facial registrado como realizado'); router();
+    $('#b-ok', v).addEventListener('click', (ev) => {
+      enviar(ev.currentTarget, () => Datos.registrarFacialRealizado(cita.id, { facialistaId: getF(), lugar: getL(), firma: firma.imagen() }),
+        (r) => { cerrarModal(); aviso('Facial registrado como realizado' + (r && r.aviso ? ' · ' + r.aviso : '')); router(); });
     });
   }
 
@@ -760,7 +823,7 @@
       '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><input class="campo" id="f-dcto" inputmode="numeric" placeholder="No. Dcto" aria-label="Número de documento"><input class="campo" id="f-paq" placeholder="Paquete" aria-label="Paquete"><input class="campo" id="f-num" inputmode="numeric" placeholder="Este facial (núm.)" aria-label="Número de facial"><input class="campo" id="f-tot" inputmode="numeric" placeholder="De cuántos" aria-label="Total de faciales del paquete"></div></div>' +
       '</div><div class="sep"></div><div class="col">' +
       '<div class="grupo"><label class="etiqueta" for="f-cli">Nombre del cliente</label><input id="f-cli" class="campo" placeholder="Escribe el nombre completo"></div>' +
-      '<div class="grupo"><span class="etiqueta">Vendedor <small>Con check in hoy</small></span>' + (vendedores.length ? '<div id="g-v">' + opcionesHTML(vendedores.map(x => ({ valor: x.id, texto: x.nombre, avatar: x })), { cols: 2 }) + '</div>' : sinCheckinHTML()) + '</div>' +
+      '<div class="grupo"><span class="etiqueta">Facialista que lo realiza <small>Con check in hoy</small></span>' + (vendedores.length ? '<div id="g-v">' + opcionesHTML(vendedores.map(x => ({ valor: x.id, texto: x.nombre, avatar: x })), { cols: 2 }) + '</div>' : sinCheckinHTML()) + '</div>' +
       '</div></div>' +
       '<div class="v-pie"><button class="btn sec" data-cerrar>Cancelar</button><button class="btn pri" id="b-ok" disabled>Registrar facial sin cita</button></div>');
     const getFoto = activarFoto(v, 'foto-tk', async () => {
@@ -771,9 +834,9 @@
     const getV = vendedores.length ? activarOpciones($('#g-v', v), false, validar) : () => null;
     $$('input.campo', v).forEach(i => i.addEventListener('input', validar));
     function validar() { $('#b-ok', v).disabled = !(getV() && $('#f-cli', v).value.trim() && $('#f-dcto', v).value.trim()); }
-    $('#b-ok', v).addEventListener('click', async () => {
-      await Datos.registrarFacialSinCita({ dcto: $('#f-dcto', v).value.trim(), paquete: $('#f-paq', v).value.trim(), facialNum: $('#f-num', v).value.trim(), facialTotal: $('#f-tot', v).value.trim(), cliente: $('#f-cli', v).value.trim(), vendedorId: getV(), foto: getFoto() ? 'tomada' : '' });
-      cerrarModal(); aviso('Facial sin cita registrado'); router();
+    $('#b-ok', v).addEventListener('click', (ev) => {
+      enviar(ev.currentTarget, () => Datos.registrarFacialSinCita({ dcto: $('#f-dcto', v).value.trim(), paquete: $('#f-paq', v).value.trim(), facialNum: $('#f-num', v).value.trim(), facialTotal: $('#f-tot', v).value.trim(), cliente: $('#f-cli', v).value.trim(), vendedorId: getV(), foto: getFoto() || '' }),
+        (r) => { cerrarModal(); aviso('Facial sin cita registrado' + (r && r.aviso ? ' · ' + r.aviso : '')); router(); });
     });
   }
 

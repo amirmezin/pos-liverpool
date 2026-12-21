@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.13.0] - 2026-12-21
+
+### Added
+- Agenda propia de faciales mientras no hay conexión con Flowww (`citas.js`, DocType *Cita Liverpool* en ERPNext). La pantalla "Floww Liverpool" pasa a "Agenda de faciales" y deja de usar citas de ejemplo.
+  - **Nueva cita**: cliente, teléfono (opcional), fecha, hora (cada 15 min, 9:00–21:00), servicio, Dcto y número de facial del paquete, notas.
+  - Al tocar una cita: registrar realizado (facialista, cabina y firma del cliente, que se adjunta en ERPNext), cambiar fecha/hora/datos, marcar *No asistió* o *Cancelada*, y volver a dejarla pendiente.
+  - **Facial sin cita** se guarda en ERPNext como cita realizada con *Llegó sin cita* y la foto del ticket adjunta.
+  - Resumen del día: realizadas, pendientes, sin cita, no asistió y canceladas.
+- `GET/POST /api/citas`, `POST /api/citas/sin-cita`, `POST /api/citas/:id/realizada`, `POST /api/citas/:id/estado`. Siempre de la tienda de la tablet; alta idempotente con `idLocal`.
+
 ## [0.12.0] - 2026-12-21
 
 ### Added

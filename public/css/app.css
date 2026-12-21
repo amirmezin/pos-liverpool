@@ -123,6 +123,7 @@ main.panel{flex-grow:1;overflow-y:auto}
 .cita-tarj{flex-grow:1;min-width:0;min-height:78px;display:flex;align-items:center;gap:16px;padding:12px 16px 12px 0;border-radius:20px;background:#fff;border:2px solid var(--borde);text-align:left;color:var(--tinta);overflow:hidden}
 .cita-tarj .marca{width:6px;align-self:stretch;flex-shrink:0;border-radius:0 6px 6px 0;background:var(--acento)}
 .cita-tarj.hecha{background:#F3FAF6;border-color:#BFE5CF} .cita-tarj.hecha .marca{background:var(--verde)}
+.cita-tarj.apagada{background:var(--fondo);opacity:.7} .cita-tarj.apagada .marca{background:var(--gris)} .cita-tarj.apagada .nom{text-decoration:line-through}
 .cita-tarj .nom{font-size:19px;font-weight:800;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .etqs{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 .etq{padding:4px 10px;border-radius:999px;background:var(--suave);font-size:14px;font-weight:700;color:var(--tinta-2)}

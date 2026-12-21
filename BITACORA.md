@@ -4,6 +4,14 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 21 de diciembre de 2026  ·  `v0.13.0`
+
+**Lo nuevo**
+
+- **Agenda de faciales propia**, mientras se resuelve lo de Flowww. Desde la tablet se agendan citas (cliente, teléfono, fecha, hora, servicio y datos del paquete) y quedan guardadas en ERPNext por tienda.
+- Al tocar una cita se registra el facial realizado (facialista, cabina y firma del cliente), se cambia la fecha u hora, o se marca "No asistió" o "Cancelada".
+- El "Facial sin cita" ya se guarda de verdad (antes era de ejemplo), con la foto del ticket.
+
 ## 21 de diciembre de 2026  ·  `v0.12.0`
 
 **Lo nuevo**

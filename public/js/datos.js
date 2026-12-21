@@ -321,6 +321,12 @@
       c.realizado = Object.assign({ hora: horaTexto() }, datos, { firma: datos.firma ? 'guardada' : '' });
       guardar(); return espera(c);
     },
+    async guardarCita(c) {
+      if (c.id) { const x = db.citas.find(y => y.id === c.id); if (!x) throw new Error('No se encontró la cita'); Object.assign(x, c, { estado: 'Agendada' }); }
+      else db.citas.push(Object.assign({ id: nuevoId('cit'), estado: 'Agendada' }, c));
+      db.citas.sort((a, b) => a.hora.localeCompare(b.hora)); guardar(); return espera({ ok: true });
+    },
+    async cambiarEstadoCita(id, estado) { const x = db.citas.find(y => y.id === id); if (x) x.estado = estado; guardar(); return espera({ ok: true }); },
     facialesSinCitaDe: (fecha) => espera(db.faciales.filter(f => f.fecha === (fecha || fechaISO()))),
     async leerTicketPaquete() {
       // Aquí irá la lectura con IA. Mientras no hay tickets reales para
@@ -463,6 +469,40 @@
     if (!navigator.onLine) { encolar('cortesia', datos); return { ok: true, enCola: true }; }
     try { return await pedir('/api/cortesias', 'POST', datos); }
     catch (e) { if (e.sinRed || e.estado >= 500) { encolar('cortesia', datos); return { ok: true, enCola: true }; } throw e; }
+  };
+
+  // ── Agenda de faciales (propia, en ERPNext) ──
+  // Una sola consulta trae las citas y los faciales sin cita del día; si se
+  // piden a la vez, la segunda espera a la primera.
+  const citasMem = {}, enCurso = {};
+  function cargarDia(f) {
+    if (!enCurso[f]) enCurso[f] = pedir('/api/citas?fecha=' + f).then(j => {
+      (j.citas || []).concat(j.sinCita || []).forEach(c => { citasMem[c.id] = c; });
+      return j;
+    }).finally(() => { setTimeout(() => { delete enCurso[f]; }, 0); });
+    return enCurso[f];
+  }
+  D.citasDe = async function (fecha) {
+    if (!enERP()) return demo.citasDe.call(D, fecha);
+    return (await cargarDia(fecha || fechaISO())).citas || [];
+  };
+  D.facialesSinCitaDe = async function (fecha) {
+    if (!enERP()) return demo.facialesSinCitaDe.call(D, fecha);
+    return (await cargarDia(fecha || fechaISO())).sinCita || [];
+  };
+  D.cita = function (id) { return enERP() ? citasMem[id] : demo.cita.call(D, id); };
+  D.guardarCita = async function (c) {
+    if (!enERP()) return demo.guardarCita.call(D, c);
+    return pedir('/api/citas', 'POST', Object.assign({ idLocal: c.id ? undefined : idLocal('CI') }, c));
+  };
+  D.cambiarEstadoCita = async function (id, estado) { if (!enERP()) return demo.cambiarEstadoCita.call(D, id, estado); return pedir('/api/citas/' + encodeURIComponent(id) + '/estado', 'POST', { estado }); };
+  D.registrarFacialRealizado = async function (id, datos) {
+    if (!enERP()) return demo.registrarFacialRealizado.call(D, id, datos);
+    return pedir('/api/citas/' + encodeURIComponent(id) + '/realizada', 'POST', { facialista: datos.facialistaId, lugar: datos.lugar, firma: datos.firma });
+  };
+  D.registrarFacialSinCita = async function (f) {
+    if (!enERP()) return demo.registrarFacialSinCita.call(D, f);
+    return pedir('/api/citas/sin-cita', 'POST', { idLocal: idLocal('SC'), cliente: f.cliente, dcto: f.dcto, servicio: f.paquete, facialNum: f.facialNum, facialTotal: f.facialTotal, facialista: f.vendedorId, lugar: f.lugar, foto: f.foto });
   };
 
   // ── Inventario ──
