@@ -282,8 +282,9 @@ app.post('/api/checkin', async (req, res) => {
 
 // Ventas, cortesías, inventario y tablets autorizadas.
 const operacion = require('./operacion')(app, { erp, listaERP, conCache, cache, fechaHoraMX, validarPIN, subirFoto, errorERP, ERP_CONFIGURADO, ERP_URL: ERP.url, ERP_AUTH: `token ${ERP.llave}:${ERP.secreto}` });
-require('./voucher')(app, { erp, listaERP, conCache, fechaHoraMX, subirFoto, errorERP, ERP_CONFIGURADO });
-require('./reportes')(app, { erp, listaERP, conCache, fechaHoraMX, validarPIN, ERP_CONFIGURADO });
+const voucher = require('./voucher')(app, { erp, listaERP, conCache, fechaHoraMX, subirFoto, errorERP, ERP_CONFIGURADO });
+const reportes = require('./reportes')(app, { erp, listaERP, conCache, fechaHoraMX, validarPIN, ERP_CONFIGURADO });
+require('./carga')(app, { erp, listaERP, conCache, fechaHoraMX, subirFoto, llaveCompu: reportes.llaveCompu, leerConIA: voucher.leerConIA, aVenta: voucher.aVenta });
 verificador = operacion.verificarDispositivo;
 
 app.get('/api/config', (req, res) => res.json({ erpnext: ERP_CONFIGURADO, entorno: ENTORNO }));

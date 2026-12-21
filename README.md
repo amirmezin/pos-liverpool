@@ -22,7 +22,7 @@ Node 22). Variables en Railway:
 | `ANTHROPIC_API_KEY` | Lectura del voucher con IA (la misma llave del bot). Sin ella, la venta se captura a mano |
 | `ANTHROPIC_MODELO` | Opcional, por defecto `claude-sonnet-4-6` |
 | `BOT_LLAVE` | Llave que usa el bot de WhatsApp para registrar ventas (mínimo 16 caracteres; en el bot va en `POS_LIVERPOOL_LLAVE`) |
-| `REPORTES_LLAVE` | Clave para abrir `/reportes` desde la compu (mínimo 8 caracteres) |
+| `REPORTES_LLAVE` | Clave para abrir `/reportes` desde la compu, para ver reportes y subir tickets por foto (mínimo 8 caracteres) |
 
 ## Estructura
 

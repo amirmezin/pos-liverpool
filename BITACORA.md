@@ -4,6 +4,18 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 21 de diciembre de 2026  ·  `v0.9.0`
+
+**Lo nuevo**
+
+- En la página de reportes hay una pestaña nueva, **Subir tickets**: eliges la tienda, arrastras las fotos de los tickets y la IA las lee. Revisas la tabla, corriges lo que haga falta (monto, número de documento, vendedor) y le das **Registrar**. Cada venta queda en ERPNext con su foto.
+- Un ticket que ya estaba (por WhatsApp, la tablet o una carga anterior) se marca y no se vuelve a registrar. Tampoco se registra dos veces la misma foto.
+
+**Lo que se arregló**
+
+- La clave de la página de reportes no dejaba entrar.
+- La lectura con IA en la tablet no funcionaba porque la variable de la llave quedó escrita como ANTROPIC_API_KEY; ahora se acepta así.
+
 ## 17 de diciembre de 2026  ·  `v0.8.0`
 
 **Lo nuevo**

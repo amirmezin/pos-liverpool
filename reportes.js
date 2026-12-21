@@ -28,9 +28,11 @@ module.exports = function montarReportes(app, d) {
   const secreto = crypto.createHash('sha256').update(String(process.env.ERPNEXT_API_SECRET || 'pos') + '|reportes').digest();
 
   // ── Acceso ────────────────────────────────────────────────────────────
+  // Se limpian espacios y comillas: al pegar la clave en Railway es fácil que se cuelen.
+  const limpiarClave = (x) => String(x || '').trim().replace(/^["'`]+|["'`]+$/g, '').trim();
   function llaveCompu(dada) {
-    const esperada = String(process.env.REPORTES_LLAVE || '');
-    dada = String(dada || '');
+    const esperada = limpiarClave(process.env.REPORTES_LLAVE);
+    dada = limpiarClave(dada);
     return esperada.length >= 8 && esperada.length === dada.length && crypto.timingSafeEqual(Buffer.from(esperada), Buffer.from(dada));
   }
   function firmar(datos) {
@@ -291,5 +293,5 @@ module.exports = function montarReportes(app, d) {
     }
   });
 
-  return { armar, excel };
+  return { armar, excel, llaveCompu };
 };

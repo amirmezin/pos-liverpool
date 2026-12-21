@@ -2,6 +2,17 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.9.0] - 2026-12-21
+
+### Added
+- Subir tickets por foto (`carga.js`, pestaña "Subir tickets" en `/reportes`): se eligen o arrastran varias fotos, la IA las lee de 2 en 2, se revisan y corrigen en una tabla (fecha, hora, Docto, monto, tipo, vendedor) y se registran como *Venta Liverpool* con la foto adjunta y `origen` = "Carga manual". Endpoints `GET /api/carga/vendedores`, `POST /api/carga/leer`, `POST /api/carga/registrar` con la clave de reportes (`X-Reportes-Llave`).
+- Sin duplicados: misma foto (`id_local` = `carga-<huella>`) o mismo tienda + Docto + fecha (contra WhatsApp, tablet y cargas anteriores). El vendedor se sugiere si el mismo VEND ya se asignó antes en esa tienda.
+
+### Fixed
+- La clave de `/reportes` no entraba: ahora se ignoran espacios y comillas alrededor de `REPORTES_LLAVE`.
+- La lectura con IA acepta también la variable `ANTROPIC_API_KEY` (así quedó escrita en Railway).
+- El POS usa el mismo criterio de lectura que el bot (TERM, VEND, hora, ticket de regalo, monto a mano; órdenes de compra no son tickets).
+
 ## [0.8.0] - 2026-12-17
 
 ### Added

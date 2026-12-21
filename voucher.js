@@ -32,15 +32,21 @@ Devuelve EXCLUSIVAMENTE un objeto JSON válido, sin texto adicional, sin explica
   "confianza": "alta" | "media" | "baja",
   "notas": "cualquier ambigüedad o texto poco legible, breve",
   "docto": "valor del campo DOCTO impreso en el ticket, como texto, o null si no aparece",
-  "tda": "valor del campo TDA (número de tienda) impreso en el ticket, como texto, o null si no aparece"
+  "tda": "valor del campo TDA (número de tienda) impreso en el ticket, como texto, o null si no aparece",
+  "term": "valor del campo TERM (terminal) impreso en el ticket, como texto, o null si no aparece",
+  "vend": "valor del campo VEND (número de vendedor de Liverpool) impreso en el ticket, como texto, o null",
+  "hora_ticket": "hora impresa en el ticket en formato HH:MM de 24 horas, o null",
+  "ticket_regalo": true/false (true si el ticket dice "TICKET DE REGALO"),
+  "monto_escrito_a_mano": true/false (true si el monto que diste viene escrito a mano y no impreso)
 }
 
 Reglas:
-- Si la imagen NO es un ticket/voucher de venta, responde con "es_voucher": false y deja los demás campos en null o valores por defecto razonables.
+- Si la imagen NO es un ticket/voucher de venta al cliente, responde con "es_voucher": false y deja los demás campos en null o valores por defecto razonables. NO son tickets de venta: órdenes de compra o de consignación a proveedor, facturas, remisiones, listas de precios, hojas de servicio, cortes de caja o reportes. Un ticket de venta de Liverpool siempre trae la fila TERM / DOCTO / TDA / VEND.
 - Si algún dato no es legible o no aparece, usa null en vez de inventar.
 - IMPORTANTE sobre el monto: a veces el monto está escrito A MANO (con pluma/lápiz) en el ticket, no impreso. Esto es muy común en "Tickets de Regalo" de Liverpool: el monto a mano normalmente aparece ARRIBA del logo de Liverpool, en tinta (a veces azul), con números grandes tipo "$3,749". El resto del ticket (TERM, DOCTO, TDA, VEND, fecha, producto) viene impreso normal. Revisa el ticket completo con cuidado, incluyendo la parte de arriba, antes de decidir el monto. NUNCA pongas "monto": 0 a menos que el ticket diga literalmente $0.00 o 0. Si el número escrito a mano es ambiguo o difícil de leer, pon tu mejor estimación en "monto", baja "confianza" a "baja", y explica la ambigüedad en "notas" (por ejemplo: "monto escrito a mano, podría ser 450 o 480").
-- El campo "VEND" o similar en el ticket suele ser un CÓDIGO numérico de vendedor, no su nombre — ignóralo para el campo de vendedor (de cualquier forma no se usa: el vendedor se identifica por separado).
-- Los campos TERM, DOCTO y TDA normalmente aparecen juntos en una fila cerca de la parte superior del ticket, con sus valores justo abajo de cada etiqueta (ej. "TERM 693, DOCTO 2607, TDA 0087"). Extrae DOCTO y TDA tal cual aparecen, como texto (no los combines ni los modifiques). El campo "DOCTO" (número de documento/transacción) es el que se usa para detectar tickets duplicados, así que es importante leerlo con cuidado.
+- El campo "VEND" es el número de vendedor de Liverpool (no su nombre): cópialo tal cual en "vend".
+- La fecha y hora vienen al pie, junto a "CLIENTE" (ej. "DOM 15/NOV/2026 19:52" → fecha_ticket "2026-11-15", hora_ticket "19:52").
+- Los campos TERM, DOCTO y TDA normalmente aparecen juntos en una fila cerca de la parte superior del ticket, con sus valores justo abajo de cada etiqueta (ej. "TERM 693, DOCTO 2607, TDA 0087"). Extrae TERM, DOCTO y TDA tal cual aparecen, como texto (no los combines ni los modifiques). El campo "DOCTO" (número de documento/transacción) es el que se usa para detectar tickets duplicados, así que es importante leerlo con cuidado.
 - "tipo_venta" se determina por el número de SECCIÓN ("SECC") impreso junto al producto/concepto en el ticket:
   - SECC 706 → "producto"
   - SECC 708 → "servicio"
@@ -59,8 +65,9 @@ module.exports = function montarVoucher(app, d) {
 
   // ── IA ────────────────────────────────────────────────────────────────
   async function leerConIA(dataUrl) {
-    const llave = process.env.ANTHROPIC_API_KEY;
-    if (!llave) { const e = new Error('La lectura con IA no está configurada (falta ANTHROPIC_API_KEY)'); e.estado = 503; throw e; }
+    // ANTROPIC_API_KEY (sin H) también se acepta: así quedó escrita en Railway.
+    const llave = String(process.env.ANTHROPIC_API_KEY || process.env.ANTROPIC_API_KEY || '').trim();
+    if (!llave) { const e = new Error('La lectura con IA no está configurada (falta ANTHROPIC_API_KEY en Railway)'); e.estado = 503; throw e; }
     const m = /^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/.exec(String(dataUrl || ''));
     if (!m) { const e = new Error('La foto no llegó bien'); e.estado = 400; throw e; }
     let ultimo;
@@ -111,6 +118,11 @@ module.exports = function montarVoucher(app, d) {
       fecha: /^\d{4}-\d{2}-\d{2}$/.test(String(x.fecha_ticket || '')) ? x.fecha_ticket : '',
       confianza: x.confianza || 'desconocida',
       notas: x.notas || '',
+      term: x.term ? String(x.term).trim() : '',
+      vend: x.vend ? String(x.vend).trim() : '',
+      hora: /^\d{1,2}:\d{2}$/.test(String(x.hora_ticket || '')) ? String(x.hora_ticket).padStart(5, '0') : '',
+      regalo: !!x.ticket_regalo,
+      montoAMano: !!x.monto_escrito_a_mano,
       productos: Array.isArray(x.productos) ? x.productos.filter(p => p && (p.nombre || p.codigo)).map(p => ({ nombre: p.nombre || '', cantidad: Number(p.cantidad) || 1, codigo: p.codigo || '' })) : [],
     };
   }
@@ -250,4 +262,5 @@ module.exports = function montarVoucher(app, d) {
       errorERP(res, e);
     }
   });
+  return { leerConIA, aVenta, buscarEmpleado, tiendaERP };
 };

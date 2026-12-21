@@ -14,7 +14,7 @@
   header { background: var(--rosa); color: #fff; padding: 18px 28px; display: flex; align-items: baseline; gap: 14px; }
   header h1 { margin: 0; font-size: 22px; font-weight: 800; }
   header span { opacity: .85; font-weight: 600; }
-  main { max-width: 1100px; margin: 0 auto; padding: 24px 20px 60px; }
+  main { max-width: 1380px; margin: 0 auto; padding: 24px 20px 60px; }
   .panel { background: #fff; border: 1px solid var(--borde); border-radius: 16px; padding: 18px 20px; margin-bottom: 18px; }
   .filtros { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
   label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; color: var(--gris); }
@@ -41,6 +41,25 @@
   .error { color: #b00020; font-weight: 700; }
   .oculto { display: none; }
   .chip { display: inline-block; background: var(--ambar-bg); color: var(--ambar); border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 700; margin: 2px 4px 2px 0; }
+  .pestanas { display: flex; gap: 6px; margin-bottom: 16px; }
+  .pestanas button { background: #fff; color: var(--gris); border: 1px solid var(--borde); }
+  .pestanas button.activa { background: var(--rosa); color: #fff; border-color: var(--rosa); }
+  .zona { border: 2px dashed #e3b6d3; border-radius: 14px; padding: 26px; text-align: center; color: var(--gris); font-weight: 700; cursor: pointer; background: #fff; }
+  .zona.encima { background: #fdeef7; border-color: var(--rosa); color: var(--rosa-osc); }
+  .barra { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 14px 0 6px; font-weight: 700; }
+  .barra .total { font-size: 18px; }
+  #t-carga { font-size: 13px; }
+  #t-carga td { vertical-align: middle; }
+  #t-carga input, #t-carga select { font-size: 13px; padding: 5px 7px; min-width: 0; border-radius: 8px; }
+  #t-carga input.f { width: 128px; } #t-carga input.h { width: 96px; } #t-carga input.d { width: 70px; } #t-carga input.m { width: 92px; text-align: right; }
+  #t-carga select.v { width: 210px; }
+  #t-carga td.tk { min-width: 190px; } #t-carga td.es { min-width: 170px; } #t-carga select.t { width: 108px; }
+  .mini { width: 54px; height: 72px; object-fit: cover; border-radius: 6px; border: 1px solid var(--borde); cursor: zoom-in; }
+  tr.descartada { opacity: .5; } tr.registrada { background: #eefaf1; } tr.conerror { background: #fdecee; }
+  .estado { font-size: 12px; font-weight: 800; white-space: nowrap; }
+  .chip.rojo { background: #fdecee; color: #b00020; } .chip.verde { background: #e6f6ea; color: var(--verde); } .chip.gris { background: #eee; color: #555; }
+  .lupa { position: fixed; inset: 0; background: rgba(0,0,0,.75); display: flex; align-items: center; justify-content: center; z-index: 10; cursor: zoom-out; }
+  .lupa img { max-width: 92vw; max-height: 92vh; border-radius: 10px; }
 </style>
 </head>
 <body>
@@ -54,6 +73,12 @@
     </div>
   </section>
 
+  <div class="pestanas oculto" id="pestanas">
+    <button class="activa" data-pestana="reportes">Reportes</button>
+    <button data-pestana="carga">Subir tickets</button>
+  </div>
+
+  <div id="v-reportes">
   <section class="panel oculto" id="p-filtros">
     <div class="filtros">
       <label>Desde<input id="desde" type="date"></label>
@@ -76,6 +101,31 @@
     <section class="panel"><h2>Por día y tienda</h2><table id="t-dia"></table></section>
     <section class="panel"><h2>Por vendedor</h2><table id="t-vend"></table></section>
     <section class="panel"><h2>Tickets por revisar</h2><p class="nota">Lo que puede hacer que el reporte no cuadre. En el Excel están completos en la hoja "Revisar".</p><table id="t-rev"></table></section>
+  </div>
+  </div>
+
+  <div id="v-carga" class="oculto">
+    <section class="panel">
+      <h2>Subir tickets por foto</h2>
+      <p class="nota" style="margin-top:-6px">La IA lee cada foto, tú revisas y corriges, y al final registras. Los tickets que ya estaban (por WhatsApp, la tablet o una carga anterior) se marcan y no se vuelven a registrar.</p>
+      <div class="filtros" style="margin-bottom:14px">
+        <label>Tienda<select id="c-tienda"><option value="">Elige la tienda…</option></select></label>
+      </div>
+      <div class="zona" id="c-zona">Arrastra aquí las fotos de los tickets o <u>haz clic para elegirlas</u><br><span class="nota">JPG o PNG · puedes elegir varias a la vez</span></div>
+      <input type="file" id="c-archivos" accept="image/*" multiple class="oculto">
+      <p class="error" id="e-carga"></p>
+    </section>
+    <section class="panel oculto" id="c-panel">
+      <div class="barra">
+        <span id="c-progreso"></span>
+        <span class="total" id="c-total"></span>
+        <span style="margin-left:auto;display:flex;gap:10px">
+          <button class="secundario" id="c-limpiar">Quitar todo</button>
+          <button class="primario" id="c-registrar" disabled>Registrar seleccionados</button>
+        </span>
+      </div>
+      <div style="overflow-x:auto"><table id="t-carga"></table></div>
+    </section>
   </div>
 </main>
 <script>
@@ -117,6 +167,9 @@
       try { sessionStorage.setItem('reportes-clave', clave); } catch (e) {}
       $('#p-clave').classList.add('oculto');
       $('#p-filtros').classList.remove('oculto');
+      $('#pestanas').classList.remove('oculto');
+      $('#c-tienda').innerHTML = '<option value="">Elige la tienda…</option>' + j.tiendas.map((t) => `<option>${esc(t)}</option>`).join('');
+      if (j.tiendas.length === 1) { $('#c-tienda').value = j.tiendas[0]; cambiarTienda(); }
       if (!$('#desde').value) { const [a, b] = rango('mes'); $('#desde').value = a; $('#hasta').value = b; }
       actualizarExcel();
       ver();
@@ -162,6 +215,180 @@
   $('#b-salir').addEventListener('click', () => { try { sessionStorage.removeItem('reportes-clave'); } catch (e) {} location.reload(); });
   ['#desde', '#hasta', '#tienda'].forEach((s) => $(s).addEventListener('change', actualizarExcel));
   document.querySelectorAll('[data-rango]').forEach((b) => b.addEventListener('click', () => { const [a, z] = rango(b.dataset.rango); $('#desde').value = a; $('#hasta').value = z; actualizarExcel(); ver(); }));
+
+  // ── Pestañas ──────────────────────────────────────────────────────────
+  document.querySelectorAll('[data-pestana]').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('[data-pestana]').forEach((x) => x.classList.toggle('activa', x === b));
+    $('#v-reportes').classList.toggle('oculto', b.dataset.pestana !== 'reportes');
+    $('#v-carga').classList.toggle('oculto', b.dataset.pestana !== 'carga');
+  }));
+
+  // ── Subir tickets ─────────────────────────────────────────────────────
+  const filas = []; // { id, archivo, foto, estado, leido, avisos, repetida, incluir, datos, error, folio }
+  let vendedores = [];
+  let siguienteId = 1;
+  const ACTIVOS = 2; // lecturas en paralelo
+
+  async function api(metodo, ruta, cuerpo) {
+    const r = await fetch(ruta, { method: metodo, headers: { 'Content-Type': 'application/json', 'X-Reportes-Llave': clave }, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.ok === false) throw new Error(j.error || 'Error ' + r.status);
+    return j;
+  }
+
+  async function cambiarTienda() {
+    const t = $('#c-tienda').value;
+    vendedores = [];
+    if (!t) return pintarCarga();
+    try { vendedores = (await api('GET', '/api/carga/vendedores?tienda=' + encodeURIComponent(t))).vendedores; }
+    catch (e) { $('#e-carga').textContent = e.message; }
+    // Si ya había fotos de otra tienda, se vuelven a revisar contra esta.
+    filas.filter((f) => f.estado !== 'registrada').forEach((f) => { f.estado = 'cola'; });
+    pintarCarga(); procesarCola();
+  }
+
+  // Achica la foto antes de subirla (más rápido y suficiente para leer el ticket).
+  function achicar(archivo) {
+    return new Promise((ok, mal) => {
+      const img = new Image();
+      img.onload = () => {
+        const max = 1600, k = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(img.src);
+        ok(c.toDataURL('image/jpeg', 0.85));
+      };
+      img.onerror = () => mal(new Error('No se pudo abrir la imagen'));
+      img.src = URL.createObjectURL(archivo);
+    });
+  }
+
+  function agregar(archivos) {
+    $('#e-carga').textContent = '';
+    if (!$('#c-tienda').value) { $('#e-carga').textContent = 'Primero elige la tienda.'; return; }
+    [...archivos].filter((a) => /^image\//.test(a.type)).forEach((archivo) => filas.push({ id: siguienteId++, archivo, estado: 'cola', incluir: false, datos: {} }));
+    pintarCarga(); procesarCola();
+  }
+
+  let enCurso = 0;
+  async function procesarCola() {
+    while (enCurso < ACTIVOS) {
+      const f = filas.find((x) => x.estado === 'cola');
+      if (!f || !$('#c-tienda').value) return;
+      f.estado = 'leyendo'; enCurso++; pintarCarga();
+      leer(f).finally(() => { enCurso--; pintarCarga(); procesarCola(); });
+    }
+  }
+
+  async function leer(f) {
+    try {
+      if (!f.foto) f.foto = await achicar(f.archivo);
+      const r = await api('POST', '/api/carga/leer', { tienda: $('#c-tienda').value, foto: f.foto });
+      const l = r.leido;
+      f.leido = l; f.avisos = r.avisos || []; f.repetida = r.repetida;
+      f.datos = { fecha: l.fecha || '', hora: l.hora || '', dcto: l.dcto || '', monto: l.monto || '', tipo: l.tipo === 'servicio' ? 'servicio' : 'mercancia', vendedor: r.vendedorSugerido || '' };
+      f.incluir = !!(l.esVoucher && !r.repetida && l.dcto && l.monto && l.fecha);
+      f.estado = !l.esVoucher ? 'noticket' : r.repetida ? 'repetida' : 'lista';
+    } catch (e) { f.estado = 'error'; f.error = e.message; }
+  }
+
+  const listo = (f) => f.incluir && f.estado === 'lista' && f.datos.dcto && Number(f.datos.monto) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(f.datos.fecha);
+
+  function pintarCarga() {
+    $('#c-panel').classList.toggle('oculto', !filas.length);
+    const leyendo = filas.filter((f) => f.estado === 'cola' || f.estado === 'leyendo').length;
+    const sel = filas.filter(listo);
+    const reg = filas.filter((f) => f.estado === 'registrada');
+    $('#c-progreso').textContent = `${filas.length} foto${filas.length === 1 ? '' : 's'}` + (leyendo ? ` · leyendo ${leyendo}…` : '') + (reg.length ? ` · ${reg.length} registrada${reg.length === 1 ? '' : 's'}` : '');
+    $('#c-total').textContent = sel.length ? `${sel.length} por registrar · ${dinero(sel.reduce((s, f) => s + Number(f.datos.monto), 0))}` : '';
+    $('#c-registrar').disabled = !sel.length || registrando;
+    const opVend = (actual) => '<option value="">— Sin vendedor —</option>' + vendedores.map((v) => `<option value="${esc(v.id)}"${v.id === actual ? ' selected' : ''}>${esc(v.nombre)}${v.puesto === 'Gerente' ? ' (gerente)' : ''}</option>`).join('');
+    $('#t-carga').innerHTML = '<tr><th></th><th>Foto</th><th>Fecha</th><th>Hora</th><th>Docto</th><th class="num">Monto</th><th>Tipo</th><th>Vendedor</th><th>Ticket</th><th>Estado</th><th></th></tr>' +
+      filas.map((f) => {
+        const d = f.datos, l = f.leido || {};
+        const editable = f.estado === 'lista';
+        const dis = editable ? '' : ' disabled';
+        let estado = '';
+        if (f.estado === 'cola') estado = '<span class="chip gris">En espera</span>';
+        else if (f.estado === 'leyendo') estado = '<span class="chip gris">Leyendo…</span>';
+        else if (f.estado === 'noticket') estado = '<span class="chip rojo">No es ticket de venta</span>';
+        else if (f.estado === 'repetida') estado = `<span class="chip gris">${esc(f.repetida.motivo)} · ${esc(f.repetida.id)}</span>`;
+        else if (f.estado === 'registrando') estado = '<span class="chip gris">Registrando…</span>';
+        else if (f.estado === 'registrada') estado = `<span class="chip verde">${f.yaEstaba ? 'Ya estaba' : 'Registrada'} · ${esc(f.folio)}</span>`;
+        else if (f.estado === 'error') estado = `<span class="chip rojo">${esc(f.error)}</span>` + (f.foto || f.archivo ? ` <button class="secundario" data-reintentar="${f.id}" style="padding:3px 9px;font-size:12px">Reintentar</button>` : '');
+        else estado = (f.avisos || []).map((a) => `<span class="chip">${esc(a)}</span>`).join('') || '<span class="chip verde">OK</span>';
+        const ticket = [l.term ? 'TERM ' + l.term : '', l.tda ? 'TDA ' + l.tda : '', l.vend ? 'VEND ' + l.vend : ''].filter(Boolean).join(' · ') +
+          (l.productos && l.productos.length ? '<br><span class="nota">' + esc(l.productos.map((p) => p.nombre || p.codigo).join(', ')) + '</span>' : '');
+        const cls = f.estado === 'registrada' ? 'registrada' : f.estado === 'error' ? 'conerror' : (f.estado === 'noticket' || f.estado === 'repetida') ? 'descartada' : '';
+        return `<tr class="${cls}" data-fila="${f.id}">
+          <td><input type="checkbox" data-c="incluir"${f.incluir && editable ? ' checked' : ''}${dis}></td>
+          <td>${f.foto ? `<img class="mini" src="${f.foto}" data-ver="${f.id}" alt="">` : ''}</td>
+          <td><input class="f" type="date" data-c="fecha" value="${esc(d.fecha || '')}"${dis}></td>
+          <td><input class="h" type="time" data-c="hora" value="${esc(d.hora || '')}"${dis}></td>
+          <td><input class="d" data-c="dcto" value="${esc(d.dcto || '')}"${dis}></td>
+          <td><input class="m" inputmode="decimal" data-c="monto" value="${esc(d.monto || '')}"${dis}></td>
+          <td><select class="t" data-c="tipo"${dis}><option value="mercancia"${d.tipo !== 'servicio' ? ' selected' : ''}>Mercancía</option><option value="servicio"${d.tipo === 'servicio' ? ' selected' : ''}>Servicio</option></select></td>
+          <td><select class="v" data-c="vendedor"${dis}>${opVend(d.vendedor)}</select></td>
+          <td class="nota tk">${ticket}</td>
+          <td class="es">${estado}</td>
+          <td>${f.estado !== 'registrada' && f.estado !== 'registrando' ? `<button class="secundario" data-quitar="${f.id}" style="padding:3px 9px;font-size:12px" title="Quitar">✕</button>` : ''}</td>
+        </tr>`;
+      }).join('');
+  }
+
+  $('#t-carga').addEventListener('input', (e) => {
+    const tr = e.target.closest('[data-fila]'); const c = e.target.dataset.c; if (!tr || !c) return;
+    const f = filas.find((x) => x.id === Number(tr.dataset.fila));
+    if (c === 'incluir') f.incluir = e.target.checked;
+    else { f.datos[c] = e.target.value.trim(); f.corregido = true; if (c === 'monto') f.datos.monto = e.target.value.replace(/[$,\s]/g, ''); }
+    // Solo se refrescan los totales para no perder el foco del campo.
+    const sel = filas.filter(listo);
+    $('#c-total').textContent = sel.length ? `${sel.length} por registrar · ${dinero(sel.reduce((s, x) => s + Number(x.datos.monto), 0))}` : '';
+    $('#c-registrar').disabled = !sel.length || registrando;
+  });
+  $('#t-carga').addEventListener('change', (e) => { if (e.target.dataset.c === 'vendedor' || e.target.dataset.c === 'tipo' || e.target.dataset.c === 'incluir') e.target.dispatchEvent(new Event('input', { bubbles: true })); });
+  $('#t-carga').addEventListener('click', (e) => {
+    const q = e.target.closest('[data-quitar]'), v = e.target.closest('[data-ver]'), r = e.target.closest('[data-reintentar]');
+    if (q) { const i = filas.findIndex((x) => x.id === Number(q.dataset.quitar)); if (i >= 0) filas.splice(i, 1); pintarCarga(); }
+    if (r) { const f = filas.find((x) => x.id === Number(r.dataset.reintentar)); if (f) { f.estado = f.leido && f.datos.dcto ? 'lista' : 'cola'; f.error = ''; pintarCarga(); procesarCola(); } }
+    if (v) { const f = filas.find((x) => x.id === Number(v.dataset.ver)); const d = document.createElement('div'); d.className = 'lupa'; d.innerHTML = `<img src="${f.foto}" alt="">`; d.onclick = () => d.remove(); document.body.appendChild(d); }
+  });
+
+  let registrando = false;
+  $('#c-registrar').addEventListener('click', async () => {
+    const pendientes = filas.filter(listo);
+    if (!pendientes.length) return;
+    const total = pendientes.reduce((s, f) => s + Number(f.datos.monto), 0);
+    const sinVend = pendientes.filter((f) => !f.datos.vendedor).length;
+    if (!confirm(`¿Registrar ${pendientes.length} ticket${pendientes.length === 1 ? '' : 's'} por ${dinero(total)} en ${$('#c-tienda').value}?` + (sinVend ? `\n\n${sinVend} sin vendedor: quedarán "por verificar".` : ''))) return;
+    registrando = true;
+    for (const f of pendientes) {
+      f.estado = 'registrando'; pintarCarga();
+      try {
+        const l = f.leido || {};
+        const r = await api('POST', '/api/carga/registrar', { tienda: $('#c-tienda').value, venta: Object.assign({}, f.datos, {
+          foto: f.foto, term: l.term, tda: l.tda, vend: l.vend, confianza: l.confianza, notas: l.notas, regalo: l.regalo, montoAMano: l.montoAMano, corregido: !!f.corregido,
+          productos: (l.productos || []).map((p) => [p.nombre, p.codigo ? '(' + p.codigo + ')' : '', p.cantidad > 1 ? 'x' + p.cantidad : ''].filter(Boolean).join(' ')).join(' · '),
+        }) });
+        f.estado = 'registrada'; f.folio = r.id; f.yaEstaba = !!r.repetida;
+      } catch (e) { f.estado = 'error'; f.error = e.message; }
+    }
+    registrando = false; pintarCarga();
+  });
+
+  $('#c-limpiar').addEventListener('click', () => {
+    if (filas.some((f) => listo(f)) && !confirm('Hay tickets sin registrar. ¿Quitar todo?')) return;
+    filas.length = 0; pintarCarga();
+  });
+  $('#c-tienda').addEventListener('change', cambiarTienda);
+  const zona = $('#c-zona');
+  zona.addEventListener('click', () => $('#c-archivos').click());
+  $('#c-archivos').addEventListener('change', (e) => { agregar(e.target.files); e.target.value = ''; });
+  zona.addEventListener('dragover', (e) => { e.preventDefault(); zona.classList.add('encima'); });
+  zona.addEventListener('dragleave', () => zona.classList.remove('encima'));
+  zona.addEventListener('drop', (e) => { e.preventDefault(); zona.classList.remove('encima'); agregar(e.dataTransfer.files); });
+  window.addEventListener('beforeunload', (e) => { if (filas.some((f) => listo(f) || f.estado === 'leyendo' || f.estado === 'registrando')) { e.preventDefault(); e.returnValue = ''; } });
+
   if (clave) entrar();
 })();
 </script>

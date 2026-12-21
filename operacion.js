@@ -45,7 +45,7 @@ module.exports = function montarOperacion(app, d) {
     } catch (e) { fallo(res, e); }
   });
 
-  const RUTAS_LIBRES = new Set(['/hora', '/version', '/config', '/erpnext/estado', '/tiendas', '/autorizar', '/dispositivo', '/bot/ventas', '/reportes/ventas', '/reportes/tiendas']);
+  const RUTAS_LIBRES = new Set(['/hora', '/version', '/config', '/erpnext/estado', '/tiendas', '/autorizar', '/dispositivo', '/bot/ventas', '/reportes/ventas', '/reportes/tiendas', '/carga/vendedores', '/carga/leer', '/carga/registrar']);
   async function verificarDispositivo(req, res, next) {
     if (!configurado() || RUTAS_LIBRES.has(req.path)) return next();
     const token = String(req.get('X-POS-Dispositivo') || req.query.d || '');
