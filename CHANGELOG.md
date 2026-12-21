@@ -2,6 +2,17 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.11.0] - 2026-12-21
+
+### Added
+- Inicio de sesión del gerente en la tablet: el botón de la esquina superior derecha (antes decía "se conectará en la siguiente fase") abre el inicio de sesión con el usuario de `/admin`. Con sesión, el saludo muestra su nombre y el botón abre su sesión (tiendas, cambiar tienda, ir a `/admin`, cerrar sesión).
+- Al entrar, la tablet se acomoda sola: si el gerente tiene una sola tienda y la tablet no está autorizada, se autoriza en ella sin PIN; si está en otra tienda, pregunta si se cambia; si tiene varias (o es admin), muestra solo sus tiendas para elegir.
+- Si entra con contraseña temporal, la tablet le pide cambiarla ahí mismo.
+- `POST /api/dispositivo` acepta la sesión (`X-POS-Sesion`) en lugar del PIN, solo para tiendas asignadas al usuario.
+
+### Changed
+- El PIN de los usuarios de `/admin` es de 4 dígitos (el teclado de la tablet es de 4).
+
 ## [0.10.0] - 2026-12-21
 
 ### Added

@@ -4,6 +4,18 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 21 de diciembre de 2026  ·  `v0.11.0`
+
+**Lo nuevo**
+
+- En la tablet, el botón de arriba a la derecha ahora es **Iniciar sesión**. El gerente entra con su usuario y la tablet queda en su tienda sin pedir PIN.
+- Si el gerente tiene varias tiendas, la tablet le muestra solo las suyas para escoger. Si la tablet estaba en otra tienda, pregunta antes de cambiarla.
+- Con la sesión abierta, la pantalla dice "¡Hola, (nombre)!" y desde su nombre puede cerrar sesión o ir a su PIN y contraseña.
+
+**Lo que cambió**
+
+- El PIN de cada usuario es de 4 números.
+
 ## 21 de diciembre de 2026  ·  `v0.10.0`
 
 **Lo nuevo**

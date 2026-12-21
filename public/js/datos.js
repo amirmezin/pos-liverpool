@@ -83,6 +83,21 @@
   // Tablet autorizada: { token, tienda } (se da de alta con PIN de gerente).
   const CLAVE_DISPOSITIVO = 'posLiverpool.dispositivo.v1';
   function leerDispositivo() { try { return JSON.parse(localStorage.getItem(CLAVE_DISPOSITIVO)) || null; } catch (e) { return null; } }
+  // Sesión del gerente o admin (la misma que usa /admin en este navegador).
+  const CLAVE_SESION = 'posLiverpool.sesion', CLAVE_SESION_U = 'posLiverpool.sesion.usuario';
+  function leerSesion() {
+    try {
+      const token = localStorage.getItem(CLAVE_SESION);
+      const usuario = JSON.parse(localStorage.getItem(CLAVE_SESION_U) || 'null');
+      return token ? { token, usuario } : null;
+    } catch (e) { return null; }
+  }
+  function guardarSesion(token, usuario) {
+    try {
+      if (token) localStorage.setItem(CLAVE_SESION, token); else localStorage.removeItem(CLAVE_SESION);
+      if (usuario) localStorage.setItem(CLAVE_SESION_U, JSON.stringify(usuario)); else localStorage.removeItem(CLAVE_SESION_U);
+    } catch (e) {}
+  }
   // fetch con la credencial de la tablet. Si el servidor dice que la tablet
   // ya no está autorizada, se borra la credencial y se pide darla de alta.
   async function apiFetch(url, opciones) {
@@ -90,6 +105,8 @@
     const disp = leerDispositivo();
     const headers = Object.assign({}, opciones.headers || {});
     if (disp && disp.token) headers['X-POS-Dispositivo'] = disp.token;
+    const ses = leerSesion();
+    if (ses && ses.token) headers['X-POS-Sesion'] = ses.token;
     if (opciones.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
     const r = await fetch(url, Object.assign({ cache: 'no-store' }, opciones, { headers }));
     if (r.status === 401) {
@@ -122,7 +139,43 @@
     ahora, fechaISO, horaTexto, lunesDe,
     async iniciar() {
       try { const c = await obtenerJSON('/api/config'); this.fuentePersonal = c.erpnext ? 'erpnext' : 'prueba'; } catch (e) { this.fuentePersonal = 'prueba'; }
+      if (this.fuentePersonal === 'erpnext' && leerSesion()) await this.refrescarSesion().catch(() => {});
       return this.fuentePersonal;
+    },
+
+    // ── Sesión de gerente / admin ──
+    sesion() { const s = leerSesion(); return s && s.usuario ? s.usuario : null; },
+    async iniciarSesion(usuario, clave) {
+      const r = await apiFetch('/api/sesion', { method: 'POST', body: JSON.stringify({ usuario, clave }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'No se pudo iniciar sesión');
+      guardarSesion(j.token, j.usuario);
+      return j.usuario;
+    },
+    // Confirma con el servidor que la sesión sigue viva (y trae sus tiendas al día).
+    async refrescarSesion() {
+      const r = await apiFetch('/api/sesion');
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 401) { guardarSesion(null, null); return null; }
+      if (!r.ok) throw new Error(j.error || 'Sin conexión');
+      const s = leerSesion(); guardarSesion(s && s.token, j.usuario);
+      return j.usuario;
+    },
+    async cambiarClave(actual, nueva) {
+      const r = await apiFetch('/api/sesion/clave', { method: 'POST', body: JSON.stringify({ actual, nueva }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'No se pudo cambiar la contraseña');
+      const u = Object.assign({}, this.sesion(), { cambiarClave: false });
+      guardarSesion(j.token, u);
+      return u;
+    },
+    cerrarSesion() { guardarSesion(null, null); },
+    // Tiendas que puede autorizar la sesión actual (admin: todas).
+    async tiendasDeSesion() {
+      const u = this.sesion();
+      if (!u) return [];
+      const todas = await this.tiendas();
+      return u.tiendas.includes('*') ? todas : todas.filter(t => u.tiendas.includes(t));
     },
     tienda: () => {
       const disp = leerDispositivo();
@@ -132,9 +185,10 @@
     },
     async tiendas() { return (await obtenerJSON('/api/tiendas')).tiendas || []; },
     elegirTienda(nombre) { localStorage.setItem(CLAVE_TIENDA, nombre); personalCache = null; },
-    // Da de alta esta tablet en una tienda con el PIN de un gerente.
+    // Da de alta esta tablet en una tienda con el PIN de un gerente, o sin
+    // PIN si hay sesión de gerente/admin con esa tienda asignada.
     async altaDispositivo(tienda, pin) {
-      const r = await apiFetch('/api/dispositivo', { method: 'POST', body: JSON.stringify({ tienda, pin, descripcion: (navigator.userAgent || '').slice(0, 120) }) });
+      const r = await apiFetch('/api/dispositivo', { method: 'POST', body: JSON.stringify({ tienda, pin: pin || undefined, descripcion: (navigator.userAgent || '').slice(0, 120) }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'No se pudo autorizar la tablet');
       localStorage.setItem(CLAVE_DISPOSITIVO, JSON.stringify({ token: j.token, tienda: j.tienda }));

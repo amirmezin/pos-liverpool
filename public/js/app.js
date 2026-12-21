@@ -156,6 +156,85 @@
     }));
   }
 
+  // ── Sesión del gerente (o admin) en la tablet ─────────────────────────
+  // El gerente entra con su usuario de /admin. Si la tablet aún no tiene
+  // tienda, se autoriza sola en la suya (o elige entre las suyas).
+  const primerNombre = (u) => String(u.nombre || '').split(' ')[0];
+  function botonSesion() {
+    if (Datos.fuentePersonal !== 'erpnext') return '';
+    const u = Datos.sesion();
+    return u
+      ? '<button type="button" class="pildora" id="b-sesion" style="border:none;cursor:pointer" aria-label="Sesión de ' + esc(u.nombre) + '"><span style="color:var(--acento-osc)">' + ico('usuario', 20) + '</span><span>' + esc(primerNombre(u)) + '</span></button>'
+      : '<button type="button" class="pildora" id="b-sesion" style="border:none;cursor:pointer" aria-label="Iniciar sesión de gerente"><span style="color:var(--acento-osc)">' + ico('usuario', 20) + '</span><span>Iniciar sesión</span></button>';
+  }
+  function activarBotonSesion() {
+    const b = $('#b-sesion');
+    if (b) b.addEventListener('click', () => Datos.sesion() ? modalSesion() : modalIniciarSesion());
+  }
+  function modalIniciarSesion() {
+    const v = abrirModal(encModal('usuario', 'Iniciar sesión', 'Gerentes y administradores') +
+      '<form id="f-ses" style="display:flex;flex-direction:column;gap:14px">' +
+      '<div class="grupo"><label class="etiqueta" for="s-usuario">Usuario</label><input id="s-usuario" class="campo" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>' +
+      '<div class="grupo"><label class="etiqueta" for="s-clave">Contraseña</label><input id="s-clave" class="campo" type="password" autocomplete="current-password" required></div>' +
+      '<div class="v-pie"><button type="button" class="btn sec" data-cerrar>Cancelar</button><button class="btn pri" id="s-ok">' + ico('usuario', 22) + 'Entrar</button></div></form>', 'chica');
+    $('#f-ses', v).addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const b = $('#s-ok', v); b.disabled = true;
+      try { const u = await Datos.iniciarSesion($('#s-usuario', v).value, $('#s-clave', v).value); cerrarModal(); despuesDeEntrar(u); }
+      catch (err) { aviso(err.message); b.disabled = false; }
+    });
+  }
+  function modalCambiarClave(alTerminar) {
+    const v = abrirModal(encModal('candado', 'Pon tu propia contraseña', 'Entraste con una contraseña temporal') +
+      '<form id="f-cc" style="display:flex;flex-direction:column;gap:14px">' +
+      '<div class="grupo"><label class="etiqueta" for="cc-a">Contraseña temporal</label><input id="cc-a" class="campo" type="password" autocomplete="current-password" required></div>' +
+      '<div class="grupo"><label class="etiqueta" for="cc-n">Contraseña nueva <small>mínimo 8</small></label><input id="cc-n" class="campo" type="password" autocomplete="new-password" minlength="8" required></div>' +
+      '<div class="grupo"><label class="etiqueta" for="cc-n2">Repite la contraseña nueva</label><input id="cc-n2" class="campo" type="password" autocomplete="new-password" minlength="8" required></div>' +
+      '<div class="v-pie"><button type="button" class="btn sec" id="cc-salir">Salir</button><button class="btn pri" id="cc-ok">Guardar</button></div></form>', 'chica');
+    $('#cc-salir', v).addEventListener('click', () => { Datos.cerrarSesion(); cerrarModal(); router(); });
+    $('#f-cc', v).addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if ($('#cc-n', v).value !== $('#cc-n2', v).value) return aviso('Las contraseñas no coinciden');
+      const b = $('#cc-ok', v); b.disabled = true;
+      try { await Datos.cambiarClave($('#cc-a', v).value, $('#cc-n', v).value); cerrarModal(); aviso('Contraseña guardada'); alTerminar(); }
+      catch (err) { aviso(err.message); b.disabled = false; }
+    });
+  }
+  function irA(hash) { if (location.hash === hash) router(); else location.hash = hash; }
+  async function despuesDeEntrar(u) {
+    if (u.cambiarClave) return modalCambiarClave(() => despuesDeEntrar(Datos.sesion()));
+    const actual = Datos.tienda();
+    const todas = u.tiendas.includes('*');
+    if (actual.elegida && (todas || u.tiendas.includes(actual.nombre))) { aviso('Hola, ' + primerNombre(u)); return router(); }
+    if (!todas && !u.tiendas.length) { aviso('No tienes tiendas asignadas. Pídeselo al administrador.'); return router(); }
+    if (!todas && u.tiendas.length === 1) {
+      const t = u.tiendas[0];
+      const autorizar = () => enviar(null, () => Datos.altaDispositivo(t), () => { aviso('Hola, ' + primerNombre(u) + ' · tablet en ' + t); irA('#/inicio'); });
+      if (!actual.elegida) return autorizar();
+      const v = abrirModal(encModal('bolsa', '¿Cambiar la tienda de esta tablet?', 'Esta tablet está en ' + actual.nombre) +
+        '<p style="margin:0;font-weight:600;color:var(--tinta-2)">Tu tienda es <b>' + esc(t) + '</b>. Si la cambias, la tablet registrará todo en ' + esc(t) + '.</p>' +
+        '<div class="v-pie"><button type="button" class="btn sec" data-cerrar>Dejarla así</button><button type="button" class="btn pri" id="ct-ok">Cambiar a ' + esc(t.replace(/^Liverpool /, '')) + '</button></div>', 'chica');
+      $('#ct-ok', v).addEventListener('click', () => { cerrarModal(); autorizar(); });
+      alCerrarModal = () => router();
+      return;
+    }
+    aviso('Hola, ' + primerNombre(u) + ' · elige la tienda de esta tablet');
+    irA('#/tienda');
+  }
+  function modalSesion() {
+    const u = Datos.sesion();
+    const todas = u.tiendas.includes('*');
+    const v = abrirModal(encModal('usuario', u.nombre, u.rol === 'Admin' ? 'Administrador' : 'Gerente') +
+      '<div class="grupo"><span class="etiqueta">' + (todas ? 'Acceso' : 'Tus tiendas') + '</span><p style="margin:0;font-weight:700;color:var(--tinta-2)">' + (todas ? 'Todas las tiendas' : (u.tiendas.map(esc).join(' · ') || 'Ninguna todavía')) + '</p></div>' +
+      '<div class="grupo"><span class="etiqueta">Esta tablet</span><p style="margin:0;font-weight:700;color:var(--tinta-2)">' + esc(Datos.tienda().nombre) + '</p></div>' +
+      '<div style="display:grid;gap:10px">' +
+      ((todas || u.tiendas.length > 1) ? '<a class="btn sec" href="#/tienda" data-cerrar style="text-decoration:none">' + ico('bolsa', 22) + 'Cambiar la tienda de esta tablet</a>' : '') +
+      '<a class="btn sec" href="/admin" style="text-decoration:none">' + ico('candado', 22) + (u.rol === 'Admin' ? 'Usuarios, PIN y contraseña' : 'Mi PIN y contraseña') + '</a>' +
+      '</div>' +
+      '<div class="v-pie"><button type="button" class="btn sec" data-cerrar>Cerrar</button><button type="button" class="btn mal" id="ses-salir">' + ico('salir', 22) + 'Cerrar sesión</button></div>', 'chica');
+    $('#ses-salir', v).addEventListener('click', () => { Datos.cerrarSesion(); cerrarModal(); aviso('Sesión cerrada'); router(); });
+  }
+
   // ── PANTALLA: Inicio ───────────────────────────────────────────────────
   function mosaico(o) {
     const tag = o.href ? 'a' : 'button';
@@ -163,8 +242,9 @@
       '<span class="ico">' + ico(o.icono, 38) + '</span><span><span class="tit">' + esc(o.titulo) + '</span><span class="sub" style="display:block">' + esc(o.sub) + '</span></span></' + tag + '>';
   }
   function pantallaInicio() {
-    app.innerHTML = encabezado('¡Hola!', Datos.tienda().nombre, {
-      derecha: '<span class="pildora"><span style="color:var(--acento-osc)">' + ico('reloj', 20) + '</span><span data-reloj>' + esc(relojTexto()) + '</span></span><button class="btn-icono redondo" id="b-salir" aria-label="Cerrar sesión">' + ico('salir', 22) + '</button>'
+    const u = Datos.sesion();
+    app.innerHTML = encabezado(u ? '¡Hola, ' + primerNombre(u) + '!' : '¡Hola!', Datos.tienda().nombre, {
+      derecha: '<span class="pildora"><span style="color:var(--acento-osc)">' + ico('reloj', 20) + '</span><span data-reloj>' + esc(relojTexto()) + '</span></span>' + botonSesion()
     }) + bandaPruebas() +
       '<main class="rejilla-inicio">' +
       mosaico({ href: '#/checkin', clase: 'primario alto', icono: 'checkin', titulo: 'Check in', sub: 'Registra tu llegada al turno' }) +
@@ -176,7 +256,7 @@
       mosaico({ href: '#/catalogo/productos', icono: 'etiqueta', titulo: 'Catálogo de productos', sub: 'Productos, precios y promociones' }) +
       '</main>' + pie();
     $('#b-cortesia').addEventListener('click', modalCortesia);
-    $('#b-salir').addEventListener('click', () => aviso('El inicio de sesión se conectará en la siguiente fase'));
+    activarBotonSesion();
   }
   function pie() {
     return '<footer class="pie"><span>Hogar y Spa · POS Liverpool · v' + esc(window.VERSION_APP || '') + (Datos.fuentePersonal === 'erpnext' ? ' · <a href="#/tienda">Cambiar tienda</a>' : '') + '</span><span><span class="punto ' + (navigator.onLine ? '' : 'off') + '"></span>' + (navigator.onLine ? 'En línea' : 'Sin conexión') + (Datos.pendientesDeSubir && Datos.pendientesDeSubir() ? ' · ' + Datos.pendientesDeSubir() + ' por subir' : '') + '</span></footer>';
@@ -877,17 +957,26 @@
 
   // ── PANTALLA: Elegir tienda / dar de alta la tablet ────────────────────
   async function pantallaTienda(primeraVez) {
-    let tiendas = [];
-    try { tiendas = await Datos.tiendas(); } catch (e) { aviso('No se pudieron leer las tiendas: ' + e.message); }
-    const actual = Datos.tienda();
     const conERP = Datos.fuentePersonal === 'erpnext';
-    app.innerHTML = encabezado(conERP && !actual.elegida ? 'Autorizar esta tablet' : '¿En qué tienda está esta tablet?', conERP ? 'Elige la tienda; un gerente autoriza con su PIN. Se hace una sola vez.' : 'Se elige una sola vez', { atras: actual.elegida && !primeraVez ? true : false, derecha: '' }) +
+    const u = conERP ? Datos.sesion() : null;
+    let tiendas = [];
+    try { tiendas = u ? await Datos.tiendasDeSesion() : await Datos.tiendas(); } catch (e) { aviso('No se pudieron leer las tiendas: ' + e.message); }
+    const actual = Datos.tienda();
+    const sub = !conERP ? 'Se elige una sola vez'
+      : u ? 'Sesión de ' + u.nombre + ': toca la tienda donde está esta tablet'
+      : 'Inicia sesión de gerente (arriba a la derecha) o elige la tienda y autoriza con PIN';
+    app.innerHTML = encabezado(conERP && !actual.elegida ? 'Autorizar esta tablet' : '¿En qué tienda está esta tablet?', sub, { atras: actual.elegida && !primeraVez ? true : false, derecha: botonSesion() }) +
       '<main class="rejilla-3" style="grid-template-rows:none;grid-auto-rows:minmax(84px,130px);align-content:start">' +
-      (tiendas.map(t => '<button type="button" class="mosaico ' + (actual.elegida && actual.nombre === t ? 'primario' : '') + '" data-tienda="' + esc(t) + '" style="min-height:0;flex-direction:row;align-items:center;justify-content:flex-start;gap:16px"><span class="ico" style="width:52px;height:52px">' + ico('bolsa', 28) + '</span><span class="tit">' + esc(t) + '</span></button>').join('') || '<div class="vacio">No hay tiendas Liverpool en ERPNext.</div>') +
+      (tiendas.map(t => '<button type="button" class="mosaico ' + (actual.elegida && actual.nombre === t ? 'primario' : '') + '" data-tienda="' + esc(t) + '" style="min-height:0;flex-direction:row;align-items:center;justify-content:flex-start;gap:16px"><span class="ico" style="width:52px;height:52px">' + ico('bolsa', 28) + '</span><span class="tit">' + esc(t) + '</span></button>').join('') || '<div class="vacio">' + (u ? 'No tienes tiendas asignadas. Pídeselo al administrador en /admin.' : 'No hay tiendas Liverpool en ERPNext.') + '</div>') +
       '</main>';
+    activarBotonSesion();
     $$('[data-tienda]').forEach(b => b.addEventListener('click', () => {
       const t = b.dataset.tienda;
       if (!conERP) { const ok = () => { Datos.elegirTienda(t); aviso('Tienda: ' + t); location.hash = '#/inicio'; router(); }; return (primeraVez || !actual.elegida) ? ok() : pedirPinGerente('Para cambiar la tienda de esta tablet', ok); }
+      if (u) {
+        if (actual.elegida && actual.nombre === t) return irA('#/inicio');
+        return enviar(null, () => Datos.altaDispositivo(t), () => { aviso('Tablet autorizada en ' + t); irA('#/inicio'); });
+      }
       pedirPinGerente('Autorizar esta tablet en ' + t, (pin) => enviar(null, () => Datos.altaDispositivo(t, pin), () => { aviso('Tablet autorizada en ' + t); location.hash = '#/inicio'; router(); }));
     }));
   }

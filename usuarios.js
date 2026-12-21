@@ -133,7 +133,7 @@ module.exports = function montarUsuarios(app, d) {
   // Regresa { id, nombre, usuario } si el PIN es de un usuario activo con
   // acceso a la tienda (los admin sirven en todas). null si no.
   async function porPIN(pin, tienda) {
-    if (!configurado() || !/^\d{4,6}$/.test(String(pin || ''))) return null;
+    if (!configurado() || !/^\d{4}$/.test(String(pin || ''))) return null;
     const candidatos = (await todos()).filter(u => Number(u.activo) && u.pin_hash && (u.rol === 'Admin' || !tienda || u.tiendas.includes(tienda)));
     for (const u of candidatos) if (await coincide(pin, u.pin_hash)) return { id: u.empleado || null, nombre: u.nombre, usuario: u.usuario };
     return null;
@@ -227,7 +227,7 @@ module.exports = function montarUsuarios(app, d) {
       if (!await coincide(String(b.clave || ''), u.clave_hash)) throw errorU(401, 'La contraseña no es correcta');
       const pin = String(b.pin || '').trim();
       if (!pin) { await guardar(u.name, { pin_hash: '', tiene_pin: 0 }); return res.json({ ok: true, tienePin: false }); }
-      if (!/^\d{4,6}$/.test(pin)) throw errorU(400, 'El PIN debe tener de 4 a 6 números');
+      if (!/^\d{4}$/.test(pin)) throw errorU(400, 'El PIN debe tener 4 números');
       if (/^(\d)\1+$/.test(pin) || '0123456789'.includes(pin) || '9876543210'.includes(pin)) throw errorU(400, 'Ese PIN es muy fácil de adivinar');
       for (const otro of (await todos()).filter(x => x.name !== u.name && x.pin_hash)) {
         if (await coincide(pin, otro.pin_hash)) throw errorU(409, 'Ese PIN ya lo usa otra persona. Elige otro.');

@@ -38,8 +38,18 @@ module.exports = function montarOperacion(app, d) {
     try {
       if (!configurado()) return res.json({ ok: true, token: 'demo', tienda: b.tienda || 'Tienda de prueba' });
       if (!b.tienda) throw errorUsuario(400, 'Falta la tienda');
-      const g = await validarPIN(b.pin, req.ip, b.tienda);
-      if (!g) throw errorUsuario(401, 'PIN incorrecto');
+      // Con sesión de gerente o admin (usuarios.js) no hace falta PIN, pero
+      // solo puede autorizar la tablet en una de sus tiendas.
+      let g = null;
+      const u = (!b.pin && d.usuarios) ? await d.usuarios.sesion(req).catch(() => null) : null;
+      if (u) {
+        const suyas = d.usuarios.tiendasDe(u);
+        if (suyas && !suyas.includes(b.tienda)) throw errorUsuario(403, 'No tienes asignada ' + b.tienda);
+        g = { id: u.empleado || null, nombre: u.nombre };
+      } else {
+        g = await validarPIN(b.pin, req.ip, b.tienda);
+        if (!g) throw errorUsuario(401, b.pin ? 'PIN incorrecto' : 'Tu sesión terminó. Vuelve a iniciar sesión.');
+      }
       const doc = (await erp('/api/resource/Dispositivo%20POS%20Liverpool', { method: 'POST', body: JSON.stringify({ tienda: b.tienda, activo: 1, autorizado_por: g.id, fecha_alta: fechaHoraMX(), descripcion: String(b.descripcion || '').slice(0, 140) }) })).data;
       res.json({ ok: true, token: doc.name + '.' + firmar(doc.name), tienda: b.tienda, autorizadoPor: g });
     } catch (e) { fallo(res, e); }

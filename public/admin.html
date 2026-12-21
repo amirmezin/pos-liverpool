@@ -143,7 +143,7 @@
           <h2>Mi PIN</h2>
           <p class="nota" id="pin-estado"></p>
           <form id="f-pin">
-            <label>PIN nuevo (4 a 6 números)<input id="p-pin" inputmode="numeric" pattern="\d{4,6}" maxlength="6" autocomplete="off"></label>
+            <label>PIN nuevo (4 números)<input id="p-pin" inputmode="numeric" pattern="\d{4}" maxlength="4" autocomplete="off"></label>
             <label>Tu contraseña<input id="p-clave" type="password" autocomplete="current-password" required></label>
             <div class="fila"><button class="primario">Guardar PIN</button><button type="button" class="suave" id="b-quitar-pin">Quitar mi PIN</button></div>
             <p class="error" id="p-error"></p>
@@ -388,7 +388,7 @@
       $('#p-error').innerHTML = `<span class="ok">${j.tienePin ? 'PIN guardado.' : 'PIN quitado.'}</span>`;
     } catch (e) { $('#p-error').textContent = e.message; }
   }
-  $('#f-pin').addEventListener('submit', (ev) => { ev.preventDefault(); const pin = $('#p-pin').value.trim(); if (!/^\d{4,6}$/.test(pin)) { $('#p-error').textContent = 'El PIN debe tener de 4 a 6 números'; return; } guardarPin(pin); });
+  $('#f-pin').addEventListener('submit', (ev) => { ev.preventDefault(); const pin = $('#p-pin').value.trim(); if (!/^\d{4}$/.test(pin)) { $('#p-error').textContent = 'El PIN debe tener 4 números'; return; } guardarPin(pin); });
   $('#b-quitar-pin').addEventListener('click', () => { if (!$('#p-clave').value) { $('#p-error').textContent = 'Escribe tu contraseña para quitar el PIN'; return; } guardarPin(''); });
   $('#f-clave').addEventListener('submit', async (ev) => {
     ev.preventDefault(); $('#k-error').textContent = '';
