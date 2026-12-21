@@ -4,6 +4,13 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 21 de diciembre de 2026  ·  `v0.16.0`
+
+- El check in tiene un botón para usar la cámara trasera o la frontal. La tablet recuerda cuál se eligió.
+- La foto de cada intento dice con qué cámara se tomó, para comparar cuál reconoce mejor.
+
+---
+
 ## 21 de diciembre de 2026  ·  `v0.15.0`
 
 - El recuadro de la cámara del check in ahora es vertical, igual que el óvalo para la cara.

@@ -13,6 +13,7 @@
     atras: '<path d="m15 18-6-6 6-6"/>',
     adelante: '<path d="m9 18 6-6-6-6"/>',
     cerrar: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    girar: '<path d="M20 11a8 8 0 0 0-14-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14 4.5l2-1.5"/><path d="M20 20v-4h-4"/>',
     camara: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3.5"/>',
     lupa: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
     personas: '<circle cx="9" cy="7" r="3.5"/><path d="M2 21v-1a6 6 0 0 1 9.5-4.9"/><circle cx="17" cy="11" r="3"/><path d="M13 21v-.5a4.5 4.5 0 0 1 9 0v.5"/>',

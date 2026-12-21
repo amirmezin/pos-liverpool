@@ -57,8 +57,13 @@
     try { return await cargando; } finally { cargando = null; }
   }
 
-  async function abrirCamara(video) {
-    const flujo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  // cual: 'user' (frontal) o 'environment' (trasera). La trasera se exige con
+  // exact: si la tablet no la tiene, falla en vez de abrir otra sin avisar.
+  async function abrirCamara(video, cual) {
+    const trasera = cual === 'environment';
+    const flujo = await navigator.mediaDevices.getUserMedia({ video: trasera
+      ? { facingMode: { exact: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+      : { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
     video.srcObject = flujo;
     await new Promise(r => { if (video.readyState >= 2) r(); else video.onloadeddata = () => r(); });
     return flujo;

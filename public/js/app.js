@@ -674,12 +674,41 @@
 
   async function modalCheckin(h, idxHoy) {
     const personal = idxHoy >= 0 ? h.filas.filter(f => f.turnos[idxHoy]).map(f => f.vendedor) : await Datos.vendedores();
-    let flujo = null, cancelado = false, base = [];
+    let flujo = null, cancelado = false, base = [], listo = false, cerrado = false, vuelta = 0;
+    // La cámara elegida se recuerda en esta tablet.
+    let camara = 'user';
+    try { if (localStorage.getItem('posLiverpool.camara') === 'environment') camara = 'environment'; } catch (e) { /* sin almacenamiento */ }
     const v = abrirModal(encModal('rostro', 'Check in', 'Mira a la cámara') +
-      '<div class="v-cols"><div class="col"><div class="camara grande vertical" style="height:340px"><video id="vid" autoplay playsinline muted style="transform:scaleX(-1)"></video><span class="marco"></span></div>' +
+      '<div class="v-cols"><div class="col"><div class="camara grande vertical" style="height:340px"><video id="vid" autoplay playsinline muted></video><span class="marco"></span><button type="button" class="cambiar-cam" id="b-camara" hidden>' + ico('girar', 20) + '<span></span></button></div>' +
       '<div id="estado" style="text-align:center;font-size:20px;font-weight:800;min-height:28px">Preparando cámara…</div></div>' +
       '<div class="sep"></div><div class="col" id="lado"></div></div>');
-    alCerrarModal = () => { cancelado = true; if (flujo) flujo.getTracks().forEach(t => t.stop()); };
+    const apagar = () => { if (flujo) flujo.getTracks().forEach(t => t.stop()); flujo = null; };
+    alCerrarModal = () => { cancelado = true; cerrado = true; apagar(); };
+    const verBotonCamara = (ver) => { const b = $('#b-camara', v); if (b) b.hidden = !ver; };
+    // Enciende la cámara elegida. Si no hay trasera, regresa a la frontal.
+    async function encender() {
+      apagar();
+      const vid = $('#vid', v);
+      let f;
+      try { f = await Rostro.abrirCamara(vid, camara); }
+      catch (e) {
+        if (camara !== 'environment') throw e;
+        console.warn('Cámara trasera:', e.name, e.message);
+        camara = 'user'; aviso('No se pudo abrir la cámara trasera; se usa la frontal');
+        f = await Rostro.abrirCamara(vid, camara);
+      }
+      if (cerrado) { f.getTracks().forEach(t => t.stop()); return; }
+      flujo = f;
+      vid.style.transform = camara === 'user' ? 'scaleX(-1)' : 'none'; // solo la frontal va en espejo
+      $('#b-camara span', v).textContent = camara === 'user' ? 'Usar trasera' : 'Usar frontal';
+      try { localStorage.setItem('posLiverpool.camara', camara); } catch (e) { /* sin almacenamiento */ }
+    }
+    $('#b-camara', v).addEventListener('click', async () => {
+      cancelado = true; vuelta++; verBotonCamara(false); estado('Cambiando de cámara…');
+      camara = camara === 'user' ? 'environment' : 'user';
+      try { await encender(); if (!cerrado && listo) reconocer(); }
+      catch (e) { console.error(e); estado('No se pudo abrir la cámara: revisa los permisos'); verBotonCamara(true); }
+    });
     const estado = (t) => { const e = $('#estado', v); if (e) e.textContent = t; };
     const lado = (html) => { const e = $('#lado', v); if (e) e.innerHTML = html; return e; };
     const opcionesSalida = (titulo) => {
@@ -709,7 +738,7 @@
     }
 
     function pasoManual(preseleccion) {
-      cancelado = true;
+      cancelado = true; verBotonCamara(false);
       elegirNombre('¿Quién eres?', personal, preseleccion, (empleado) => {
         const foto = flujo ? Rostro.foto($('#vid', v)) : '';
         const nombre = Datos.vendedor(empleado).nombre;
@@ -720,7 +749,7 @@
     }
 
     async function pasoRegistro() {
-      cancelado = true;
+      cancelado = true; verBotonCamara(false);
       const yaTienen = new Set(base.map(b => b.empleado));
       elegirNombre('¿Quién eres? (sin rostro registrado)', personal.filter(p => !yaTienen.has(p.id)), null, (empleado) => {
         const nombre = Datos.vendedor(empleado).nombre;
@@ -733,9 +762,9 @@
         $('#bm-sig', el).addEventListener('click', async () => {
           const imagenFirma = firma.imagen();
           lado('<div class="grupo"><span class="etiqueta">Registrando el rostro de ' + esc(nombre) + '</span><p style="margin:0;font-size:15px;font-weight:600;color:var(--gris)">Sigue las indicaciones debajo de la cámara. Se toman 5 muestras.</p><div class="barra" style="height:14px"><div id="prog" style="width:0%"></div></div></div>');
-          cancelado = false;
-          const muestras = await Rostro.capturarMuestras($('#vid', v), 5, (t, n) => { estado(t); const p = $('#prog', v); if (p) p.style.width = (n / 5 * 100) + '%'; }, () => cancelado);
-          if (!muestras) { if (!cancelado) { estado('No se pudieron tomar buenas muestras'); opcionesSalida('Revisa la luz e inténtalo de nuevo'); } return; }
+          cancelado = false; const mia = ++vuelta;
+          const muestras = await Rostro.capturarMuestras($('#vid', v), 5, (t, n) => { estado(t); const p = $('#prog', v); if (p) p.style.width = (n / 5 * 100) + '%'; }, () => cancelado || mia !== vuelta);
+          if (!muestras) { if (!cancelado && mia === vuelta) { verBotonCamara(true); estado('No se pudieron tomar buenas muestras'); opcionesSalida('Revisa la luz e inténtalo de nuevo'); } return; }
           const foto = Rostro.foto($('#vid', v));
           pedirPinGerente('Autorizar el registro del rostro de ' + nombre, (pin) => terminar((async () => {
             await Datos.guardarRostro({ empleado, plantilla: muestras, modelo: Rostro.modelo, firma: imagenFirma, avisoVersion: AVISO_VERSION, pin });
@@ -746,19 +775,19 @@
     }
 
     async function reconocer() {
-      cancelado = false;
-      lado('<div class="grupo"><span class="etiqueta">Párate frente a la tablet</span><p style="margin:0;font-size:15px;font-weight:600;color:var(--gris)">Mira de frente a la cámara, con buena luz y sin cubrebocas ni lentes oscuros. Te reconoce en un par de segundos.</p>' +
+      cancelado = false; const mia = ++vuelta; verBotonCamara(true);
+      lado('<div class="grupo"><span class="etiqueta">' + (camara === 'user' ? 'Párate frente a la tablet' : 'Cámara trasera: apunta a la persona') + '</span><p style="margin:0;font-size:15px;font-weight:600;color:var(--gris)">' + (camara === 'user' ? 'Mira de frente a la cámara, con buena luz y sin cubrebocas ni lentes oscuros. Te reconoce en un par de segundos.' : 'Otra persona sostiene la tablet y centra la cara en el óvalo, con buena luz y sin cubrebocas ni lentes oscuros.') + '</p>' +
         '<button type="button" class="accion" id="b-primera" style="box-shadow:none;border:2px solid var(--borde)"><span class="ico" style="background:var(--fondo);color:var(--acento)">' + ico('rostro', 24) + '</span><span><span class="tit">Es mi primera vez</span><span class="sub">Registrar mi rostro · autoriza el gerente</span></span></button>' +
         '<button type="button" class="accion" id="b-manual" style="box-shadow:none;border:2px solid var(--borde)"><span class="ico" style="background:var(--ambar-bg);color:var(--ambar)">' + ico('candado', 24) + '</span><span><span class="tit">No me reconoce</span><span class="sub">Registrar con autorización del gerente</span></span></button></div>');
       $('#b-primera', v).addEventListener('click', pasoRegistro);
       $('#b-manual', v).addEventListener('click', () => pasoManual());
-      const r = await Rostro.identificar($('#vid', v), base, estado, () => cancelado);
-      if (cancelado || r.estado === 'cancelado') return;
+      const r = await Rostro.identificar($('#vid', v), base, (t) => { if (mia === vuelta && !cancelado) estado(t); }, () => cancelado || mia !== vuelta);
+      if (cancelado || mia !== vuelta || r.estado === 'cancelado') return;
       // Cada intento queda en la bitácora con su foto (para revisar dudas).
       const fotoIntento = Rostro.foto($('#vid', v));
-      if (r.estado !== 'sin_registros') Datos.registrarIntento({ resultado: r.estado, empleado: r.estado === 'reconocido' ? r.empleado : null, similitud: r.similitud, foto: fotoIntento });
+      if (r.estado !== 'sin_registros') Datos.registrarIntento({ resultado: r.estado, empleado: r.estado === 'reconocido' ? r.empleado : null, similitud: r.similitud, foto: fotoIntento, camara });
       if (r.estado === 'reconocido') {
-        cancelado = true;
+        cancelado = true; verBotonCamara(false);
         const nombre = Datos.vendedor(r.empleado).nombre;
         estado('¡Hola, ' + nombre.split(' ')[0] + '! · parecido ' + Math.round(r.similitud * 100) + '%');
         const foto = fotoIntento;
@@ -774,11 +803,12 @@
     function cerrarModalDespues(promesa) { Promise.resolve(promesa).finally(() => cerrarModal()); }
 
     try {
-      flujo = await Rostro.abrirCamara($('#vid', v));
+      await encender();
       estado('Cargando reconocimiento facial…');
       const [, rostros] = await Promise.all([Rostro.cargar(), Datos.rostros()]);
       base = rostros.filter(x => personal.some(p => p.id === x.empleado));
-      if (!cancelado) reconocer();
+      listo = true;
+      if (!cerrado) reconocer();
     } catch (e) {
       console.error(e);
       estado(flujo ? 'No se pudo cargar el reconocimiento facial' : 'No se pudo abrir la cámara: revisa los permisos');

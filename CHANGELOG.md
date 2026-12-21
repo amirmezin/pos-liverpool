@@ -2,6 +2,15 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.16.0] - 2026-12-21
+
+### Added
+- Check in: botón para cambiar entre la cámara frontal y la trasera (la trasera se pide a 1080p). La tablet recuerda la elegida; si no hay trasera, regresa a la frontal y avisa. Sirve también para registrar rostros.
+- La foto de cada intento lleva en su nombre la cámara usada (`-frontal` / `-trasera`), para comparar el % entre ambas.
+
+### Fixed
+- Al volver rápido desde "Es mi primera vez" podían quedar dos reconocimientos corriendo a la vez.
+
 ## [0.15.0] - 2026-12-21
 
 ### Changed

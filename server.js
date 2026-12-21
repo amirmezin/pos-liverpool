@@ -264,7 +264,7 @@ app.post('/api/checkin/intento', async (req, res) => {
       fecha_hora: fechaHoraMX(), tienda: req.tienda || null, resultado, empleado: b.empleado || null,
       similitud: Number.isFinite(sim) ? sim : null, dispositivo: req.dispositivo || null,
     }) })).data;
-    if (b.foto) await subirFoto(b.foto, 'Intento Check in Liverpool', doc.name, `intento-${doc.name}.jpg`).catch(() => false);
+    if (b.foto) await subirFoto(b.foto, 'Intento Check in Liverpool', doc.name, `intento-${doc.name}-${b.camara === 'environment' ? 'trasera' : 'frontal'}.jpg`).catch(() => false);
     res.json({ ok: true });
   } catch (e) { errorERP(res, e); }
 });

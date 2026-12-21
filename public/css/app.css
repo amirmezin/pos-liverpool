@@ -412,3 +412,5 @@ main.panel{flex-grow:1;overflow-y:auto}
 /* Cámara del check in en vertical (3:4) con óvalo vertical para la cara */
 .camara.vertical{width:auto!important;aspect-ratio:3/4;max-width:100%;align-self:center}
 .camara.vertical .marco{inset:9% 15%;border-radius:50%}
+.cambiar-cam{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:0;border-radius:22px;background:rgba(0,0,0,.65);color:#fff;font:inherit;font-size:15px;font-weight:800;white-space:nowrap;cursor:pointer}
+.cambiar-cam[hidden]{display:none}
