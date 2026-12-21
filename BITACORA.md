@@ -4,6 +4,15 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 21 de diciembre de 2026  ·  `v0.17.0`
+
+- Se encontró por qué cualquier cara hacía check in: en la tablet, el motor de reconocimiento veía iguales todas las caras.
+- Se cambió por otro motor que no usa el chip gráfico de la tablet. En pruebas con 8 personas, ninguna cara ajena entró.
+- Hay que registrar de nuevo los rostros.
+- Pendiente: una foto de la persona registrada todavía puede pasar.
+
+---
+
 ## 21 de diciembre de 2026  ·  `v0.16.0`
 
 - El check in tiene un botón para usar la cámara trasera o la frontal. La tablet recuerda cuál se eligió.

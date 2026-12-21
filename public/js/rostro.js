@@ -1,58 +1,47 @@
 // ─────────────────────────────────────────────────────────────────────────
-// RECONOCIMIENTO FACIAL (en la tablet, con @vladmandic/human)
+// RECONOCIMIENTO FACIAL (en la tablet, con @vladmandic/face-api · red dlib)
 //
 // Todo el análisis corre en el navegador: la foto nunca sale para ser
 // "reconocida" en otro lado. Al servidor solo llega la plantilla numérica
 // (al registrar) y la foto de evidencia del check in.
 //
-// Precisión: se compara solo contra el personal de la tienda, con umbral +
-// margen contra el segundo más parecido, varios cuadros por decisión y
-// prueba de vida (anti-foto) en cada cuadro.
+// Corre en el procesador (WASM), NO en el chip gráfico. Con el motor
+// anterior (human + WebGL) la tablet daba la misma plantilla para cualquier
+// cara y todos salían como la misma persona. WASM da el mismo resultado en
+// cualquier equipo.
+//
+// OJO: no hay prueba de vida. Una foto de la persona registrada puede pasar;
+// para eso queda la foto de evidencia en cada intento.
 // ─────────────────────────────────────────────────────────────────────────
 (function () {
-  const VERSION_HUMAN = '3.3.6';
-  const BASE = '/vendor/human';
+  const MODELO = 'dlib-128'; // el servidor solo entrega plantillas de este modelo
+  const LARGO = 128;
   const AJUSTES = {
-    // Calibrado con los registros reales: las muestras de una misma persona
-    // dan 0.85–1.00 entre sí. Una cara distinta puede llegar a ~0.6.
-    umbral: 0.72,        // similitud mínima para aceptar a alguien (0..1)
-    zonaDuda: 0.62,      // entre esto y el umbral: "no estoy seguro" (sin sugerir nombre)
-    margen: 0.08,        // ventaja mínima sobre el segundo más parecido
+    // Parecido = 1 − distancia entre plantillas. Medido con 40 fotos de 8
+    // personas: la misma persona da 0.45–0.70 (fotos de días distintos) y
+    // dos personas distintas nunca pasaron de 0.37.
+    umbral: 0.50,        // parecido mínimo para aceptar a alguien
+    zonaDuda: 0.44,      // entre esto y el umbral: "no estoy seguro" (sin sugerir nombre)
+    margen: 0.06,        // ventaja mínima sobre el segundo más parecido
     cuadros: 5,          // cuadros buenos para decidir
-    caraMinima: 0.16,    // cara mínima = 16% del lado corto del video (~1 m de la tablet)
-    caraMaxima: 0.75,    // más grande: demasiado cerca, sale cortada
-    detMinima: 0.75,     // confianza mínima de detección
-    real: 0.5,           // anti-foto: probabilidad mínima de cara real
-    vivo: 0.5            // prueba de vida mínima
+    caraMinima: 0.16,    // cara mínima = 16% del lado corto del video
+    caraMaxima: 0.85,    // más grande: demasiado cerca, sale cortada
+    detMinima: 0.6       // confianza mínima de detección
   };
-  let human = null, cargando = null;
+  let faceapi = null, cargando = null, opciones = null;
 
   async function cargar() {
-    if (human) return human;
+    if (faceapi) return faceapi;
     if (cargando) return cargando;
     cargando = (async () => {
-      const mod = await import(BASE + '/dist/human.esm.js');
-      const Human = mod.Human || mod.default;
-      human = new Human({
-        modelBasePath: BASE + '/models/',
-        backend: 'webgl',
-        cacheSensitivity: 0,
-        face: {
-          enabled: true,
-          detector: { rotation: false, maxDetected: 1, minConfidence: 0.5, return: false },
-          mesh: { enabled: true },
-          iris: { enabled: false },
-          description: { enabled: true },
-          emotion: { enabled: false },
-          antispoof: { enabled: true },
-          liveness: { enabled: true }
-        },
-        body: { enabled: false }, hand: { enabled: false }, object: { enabled: false },
-        gesture: { enabled: false }, segmentation: { enabled: false }
-      });
-      await human.load();
-      await human.warmup();
-      return human;
+      const f = await import('/vendor/rostro/dist/face-api.esm.js');
+      f.tf.setWasmPaths('/vendor/rostro/wasm/');
+      if (!await f.tf.setBackend('wasm')) throw new Error('No se pudo iniciar el reconocimiento (WASM)');
+      await f.tf.ready();
+      await Promise.all(['tinyFaceDetector', 'faceLandmark68Net', 'faceRecognitionNet'].map(n => f.nets[n].loadFromUri('/vendor/rostro/model')));
+      opciones = new f.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.4 });
+      faceapi = f;
+      return f;
     })();
     try { return await cargando; } finally { cargando = null; }
   }
@@ -69,27 +58,41 @@
     return flujo;
   }
 
-  // Analiza un cuadro y dice si sirve para comparar.
-  async function analizar(video) {
-    const h = await cargar();
-    const res = await h.detect(video);
-    const caras = res.face || [];
-    if (!caras.length) return { ok: false, motivo: 'Acércate y mira a la cámara' };
-    if (caras.length > 1) return { ok: false, motivo: 'Solo una persona frente a la cámara' };
-    const c = caras[0];
-    // El tamaño se mide relativo al cuadro: así funciona igual con cámaras
-    // de 480p o de 720p (antes eran 150 px fijos y había que acercarse mucho).
-    const lado = Math.min(video.videoWidth || 640, video.videoHeight || 480);
-    const tam = Math.min(c.box[2], c.box[3]) / lado;
-    if (tam < AJUSTES.caraMinima) return { ok: false, motivo: 'Acércate un poco más' };
-    if (tam > AJUSTES.caraMaxima) return { ok: false, motivo: 'Aléjate un poco de la tablet' };
-    if ((c.boxScore || c.score) < AJUSTES.detMinima) return { ok: false, motivo: 'No te veo bien: mejora la luz o mira de frente' };
-    if (!c.embedding || !c.embedding.length) return { ok: false, motivo: 'Mira de frente a la cámara' };
-    const real = c.real == null ? 1 : c.real, vivo = c.live == null ? 1 : c.live;
-    return { ok: true, embedding: Array.from(c.embedding), real, vivo, tam };
+  // Congela un cuadro del video: detección y plantilla salen de la misma imagen.
+  const lienzo = document.createElement('canvas');
+  function congelar(video) {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    if (!vw || !vh) return null;
+    const k = Math.min(1, 1280 / Math.max(vw, vh));
+    lienzo.width = Math.round(vw * k); lienzo.height = Math.round(vh * k);
+    lienzo.getContext('2d').drawImage(video, 0, 0, lienzo.width, lienzo.height);
+    return lienzo;
   }
 
-  function similitud(a, b) { return human.match.similarity(a, b); }
+  // Analiza un cuadro y dice si sirve para comparar.
+  async function analizar(video) {
+    const f = await cargar();
+    const cuadro = congelar(video);
+    if (!cuadro) return { ok: false, motivo: 'Preparando cámara…' };
+    const caras = await f.detectAllFaces(cuadro, opciones).withFaceLandmarks().withFaceDescriptors();
+    if (!caras.length) return { ok: false, motivo: 'Acércate y mira a la cámara' };
+    // Si hay gente atrás, cuenta la cara más grande (la más cercana).
+    const c = caras.sort((a, b) => b.detection.box.area - a.detection.box.area)[0];
+    const tam = Math.min(c.detection.box.width, c.detection.box.height) / Math.min(cuadro.width, cuadro.height);
+    if (tam < AJUSTES.caraMinima) return { ok: false, motivo: 'Acércate un poco más' };
+    if (tam > AJUSTES.caraMaxima) return { ok: false, motivo: 'Aléjate un poco de la tablet' };
+    if (c.detection.score < AJUSTES.detMinima) return { ok: false, motivo: 'No te veo bien: mejora la luz o mira de frente' };
+    const embedding = Array.from(c.descriptor);
+    if (embedding.length !== LARGO || !embedding.every(Number.isFinite)) return { ok: false, motivo: 'Mira de frente a la cámara' };
+    return { ok: true, embedding, tam };
+  }
+
+  function similitud(a, b) {
+    if (!a || !b || a.length !== b.length) return 0;
+    let s = 0;
+    for (let i = 0; i < a.length; i++) s += (a[i] - b[i]) * (a[i] - b[i]);
+    return Math.max(0, 1 - Math.sqrt(s));
+  }
   // Persona más parecida y la segunda. El puntaje de cada persona es el
   // promedio de sus 3 muestras más parecidas (no la mejor sola): una cara
   // ajena puede pegarle por casualidad a una muestra, pero no a tres.
@@ -106,14 +109,14 @@
   // Identifica a alguien con varios cuadros seguidos. Llama a alAvanzar con
   // mensajes para la pantalla. Devuelve { estado, empleado, similitud }.
   async function identificar(video, base, alAvanzar, cancelado) {
+    base = base.filter(p => p.plantilla.length && p.plantilla.every(m => m.length === LARGO));
     const votos = [];
-    let intentos = 0, sinVida = 0;
+    let intentos = 0;
     while (votos.length < AJUSTES.cuadros && intentos < 60) {
       if (cancelado()) return { estado: 'cancelado' };
       intentos++;
       const a = await analizar(video);
       if (!a.ok) { alAvanzar(a.motivo); await espera(120); continue; }
-      if (a.real < AJUSTES.real || a.vivo < AJUSTES.vivo) { sinVida++; alAvanzar('Mira a la cámara y parpadea'); if (sinVida > 15) return { estado: 'sin_vida' }; await espera(120); continue; }
       if (!base.length) return { estado: 'sin_registros', embedding: a.embedding };
       votos.push(comparar(a.embedding, base));
       alAvanzar('Reconociendo… ' + Math.round(votos.length / AJUSTES.cuadros * 100) + '%');
@@ -150,9 +153,10 @@
       await espera(350);
       const a = await analizar(video);
       if (!a.ok) { alAvanzar(a.motivo, muestras.length); continue; }
-      if (a.real < AJUSTES.real || a.vivo < AJUSTES.vivo) { alAvanzar('Mira a la cámara y parpadea', muestras.length); continue; }
+      // Todas las muestras deben ser de la misma persona.
+      if (muestras.length && puntaje(a.embedding, muestras) < AJUSTES.umbral - 0.05) { alAvanzar('Que solo salga una persona, mirando de frente', muestras.length); continue; }
       // Evita guardar dos muestras casi idénticas (salvo que ya se insistió).
-      if (!flexible && repetidas < 6 && muestras.some(m => similitud(m, a.embedding) > 0.985)) { repetidas++; continue; }
+      if (!flexible && repetidas < 6 && muestras.some(m => similitud(m, a.embedding) > 0.9)) { repetidas++; continue; }
       muestras.push(a.embedding.map(x => Math.round(x * 10000) / 10000));
       desdePaso = Date.now(); repetidas = 0;
     }
@@ -168,5 +172,5 @@
   }
   function espera(ms) { return new Promise(r => setTimeout(r, ms)); }
 
-  window.Rostro = { AJUSTES, cargar, abrirCamara, identificar, capturarMuestras, foto, modelo: 'human-' + VERSION_HUMAN + '/faceres' };
+  window.Rostro = { AJUSTES, cargar, abrirCamara, identificar, capturarMuestras, foto, modelo: MODELO };
 })();

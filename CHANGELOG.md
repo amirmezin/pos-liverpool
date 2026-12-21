@@ -2,6 +2,19 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.17.0] - 2026-12-21
+
+### Fixed
+- Check in: cualquier cara entraba como la persona registrada. En la tablet, el motor anterior (human con WebGL) generaba la misma plantilla para todas las caras (hasta 100% de parecido con desconocidos), así que ningún umbral podía arreglarlo.
+
+### Changed
+- Motor de reconocimiento nuevo: `@vladmandic/face-api` (red dlib de 128 valores) en el procesador (WASM), no en el chip gráfico. Prueba en la app con 8 personas: 0 de 33 intentos ajenos aceptados (parecido máximo 0.39; se acepta desde 0.50).
+- Los rostros registrados con el motor anterior ya no sirven: aparecen como "Sin registrar" y hay que registrarlos de nuevo. El servidor rechaza plantillas de otro motor.
+- El registro exige que todas las muestras sean de la misma persona.
+
+### Removed
+- `@vladmandic/human`, con su prueba anti-foto, que dejaba pasar fotos (36 de 39 en la prueba). Una foto de la persona registrada puede pasar.
+
 ## [0.16.0] - 2026-12-21
 
 ### Added

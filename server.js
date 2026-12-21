@@ -237,6 +237,9 @@ async function personalDeTienda(tienda) {
   ]);
   return vend.concat(ger);
 }
+// Solo valen las plantillas del motor actual: las de otro motor no se pueden
+// comparar y la persona se registra de nuevo. Debe coincidir con rostro.js.
+const MODELO_ROSTRO = 'dlib-128';
 app.get('/api/rostros', async (req, res) => {
   const tienda = String(req.query.tienda || '').trim();
   if (!ERP_CONFIGURADO) return res.json({ modo: 'prueba', rostros: [] });
@@ -245,7 +248,7 @@ app.get('/api/rostros', async (req, res) => {
     const filas = await conCache('rostros:' + tienda, 30 * 1000, async () => {
       const ids = (await personalDeTienda(tienda)).map(p => p.name);
       if (!ids.length) return [];
-      return listaERP('Rostro Liverpool', ['empleado', 'plantilla'], [['activo', '=', 1], ['empleado', 'in', ids]]);
+      return listaERP('Rostro Liverpool', ['empleado', 'plantilla'], [['activo', '=', 1], ['modelo', '=', MODELO_ROSTRO], ['empleado', 'in', ids]]);
     });
     res.json({ modo: 'erpnext', rostros: filas.map(f => { let p = []; try { p = JSON.parse(f.plantilla || '[]'); } catch (e) {} return { empleado: f.empleado, plantilla: p }; }).filter(x => x.plantilla.length) });
   } catch (e) { errorERP(res, e); }
@@ -286,7 +289,7 @@ app.get('/api/admin/rostros', async (req, res) => {
     if (!await sesionConTienda(req, res, tienda)) return;
     const personal = await personalDeTienda(tienda);
     const ids = personal.map(p => p.name);
-    const rostros = ids.length ? await listaERP('Rostro Liverpool', ['empleado', 'activo', 'muestras', 'fecha_registro'], [['empleado', 'in', ids]]) : [];
+    const rostros = ids.length ? await listaERP('Rostro Liverpool', ['empleado', 'activo', 'modelo', 'muestras', 'fecha_registro'], [['empleado', 'in', ids]]) : [];
     const ultimos = ids.length ? await listaERP('Employee Checkin', ['employee', 'time', 'custom_metodo'], [['employee', 'in', ids], ['log_type', '=', 'IN']], { order_by: 'time desc', limit_page_length: '500' }) : [];
     const de = {}; rostros.forEach(r => { de[r.empleado] = r; });
     const ult = {}; ultimos.forEach(c => { if (!ult[c.employee]) ult[c.employee] = c; });
@@ -294,7 +297,7 @@ app.get('/api/admin/rostros', async (req, res) => {
       const r = de[p.name];
       const c = ult[p.name];
       return { id: p.name, nombre: p.employee_name || [p.first_name, p.last_name].filter(Boolean).join(' '), puesto: p.designation || '',
-        rostro: r && Number(r.activo) ? { fecha: r.fecha_registro || '', muestras: r.muestras || 0 } : null,
+        rostro: r && Number(r.activo) && r.modelo === MODELO_ROSTRO ? { fecha: r.fecha_registro || '', muestras: r.muestras || 0 } : null,
         ultimoCheckin: c ? { fecha: String(c.time).slice(0, 16), metodo: c.custom_metodo || '' } : null };
     }) });
   } catch (e) { errorERP(res, e); }
@@ -321,6 +324,7 @@ app.post('/api/rostros', async (req, res) => {
     const g = await validarPIN(b.pin, req.ip, req.tienda || b.tienda);
     if (!g) return res.status(401).json({ error: 'PIN incorrecto' });
     if (!b.empleado || !Array.isArray(b.plantilla) || b.plantilla.length < 3) return res.status(400).json({ error: 'Faltan muestras del rostro' });
+    if (b.modelo !== MODELO_ROSTRO || !b.plantilla.every(m => Array.isArray(m) && m.length === 128 && m.every(Number.isFinite))) return res.status(400).json({ error: 'La app de la tablet está desactualizada: ciérrala, vuelve a abrirla y registra el rostro otra vez' });
     if (!b.firma) return res.status(400).json({ error: 'Falta la firma del consentimiento' });
     const doc = {
       empleado: b.empleado, activo: 1, autorizado_por: g.id === 'demo' ? null : g.id,
@@ -414,9 +418,10 @@ app.get('/entorno.js', sinCache, (req, res) => {
 
 // Librería de reconocimiento facial servida desde este mismo servidor (sin
 // depender de un CDN externo en la tienda).
-const DIR_HUMAN = path.join(__dirname, 'node_modules', '@vladmandic', 'human');
-app.use('/vendor/human/dist', express.static(path.join(DIR_HUMAN, 'dist'), { maxAge: '7d' }));
-app.use('/vendor/human/models', express.static(path.join(DIR_HUMAN, 'models'), { maxAge: '30d' }));
+const DIR_ROSTRO = path.join(__dirname, 'node_modules', '@vladmandic', 'face-api');
+app.use('/vendor/rostro/dist', express.static(path.join(DIR_ROSTRO, 'dist'), { maxAge: '7d' }));
+app.use('/vendor/rostro/model', express.static(path.join(DIR_ROSTRO, 'model'), { maxAge: '30d' }));
+app.use('/vendor/rostro/wasm', express.static(path.join(__dirname, 'node_modules', '@tensorflow', 'tfjs-backend-wasm', 'dist'), { maxAge: '30d' }));
 
 app.use(express.static(path.join(__dirname, 'public'), {
   setHeaders: (res, ruta) => {
