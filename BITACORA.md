@@ -4,6 +4,12 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 21 de diciembre de 2026  ·  `v0.14.1`
+
+**Lo que se arregló**
+
+- Check in: cuando el sistema no estaba seguro de quién era, sugería el nombre de la persona más parecida, y con el PIN del gerente se registraba aunque fuera otra cara. Ya no sugiere nombre, y ahora pide un parecido mucho mayor para reconocer a alguien.
+
 ## 21 de diciembre de 2026  ·  `v0.14.0`
 
 **Lo nuevo**

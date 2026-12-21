@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.14.1] - 2026-12-21
+
+### Fixed
+- Check in: una cara no registrada podía quedar a un paso de registrarse como otra persona. Si el parecido caía en la zona de duda, la pantalla "¿Quién eres?" ya traía preseleccionado al empleado más parecido y bastaba el PIN del gerente. Ahora la duda no sugiere ningún nombre.
+- Umbrales recalibrados con las plantillas reales (misma persona: 0.85–1.00 entre muestras): se acepta desde 0.72 (antes 0.58), duda entre 0.62 y 0.72, margen contra el segundo más parecido 0.08. El mensaje de "No te reconozco" muestra el % de parecido para poder calibrar.
+
 ## [0.14.0] - 2026-12-21
 
 ### Added

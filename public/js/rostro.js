@@ -13,8 +13,11 @@
   const VERSION_HUMAN = '3.3.6';
   const BASE = '/vendor/human';
   const AJUSTES = {
-    umbral: 0.58,        // similitud mínima para aceptar a alguien (0..1)
-    margen: 0.06,        // ventaja mínima sobre el segundo más parecido
+    // Calibrado con los registros reales: las muestras de una misma persona
+    // dan 0.85–1.00 entre sí. Una cara distinta puede llegar a ~0.6.
+    umbral: 0.72,        // similitud mínima para aceptar a alguien (0..1)
+    zonaDuda: 0.62,      // entre esto y el umbral: "no estoy seguro" (sin sugerir nombre)
+    margen: 0.08,        // ventaja mínima sobre el segundo más parecido
     cuadros: 5,          // cuadros buenos para decidir
     caraMinima: 0.16,    // cara mínima = 16% del lado corto del video (~1 m de la tablet)
     caraMaxima: 0.75,    // más grande: demasiado cerca, sale cortada
@@ -114,7 +117,8 @@
     const seg = prom(lista.map(v => (v.segundo ? v.segundo.sim : 0)));
     const mayoria = lista.length >= Math.ceil(AJUSTES.cuadros * 0.8);
     if (mayoria && sim >= AJUSTES.umbral && sim - seg >= AJUSTES.margen) return { estado: 'reconocido', empleado, similitud: Number(sim.toFixed(3)) };
-    if (sim >= AJUSTES.umbral - 0.08) return { estado: 'dudoso', empleado, similitud: Number(sim.toFixed(3)) };
+    // En la duda no se dice a quién se parece: así nadie confirma un nombre ajeno.
+    if (sim >= AJUSTES.zonaDuda) return { estado: 'dudoso', similitud: Number(sim.toFixed(3)) };
     return { estado: 'desconocido', similitud: Number(sim.toFixed(3)) };
   }
 

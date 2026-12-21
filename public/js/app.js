@@ -764,8 +764,8 @@
         return;
       }
       const textos = { sin_registros: 'Aún no hay rostros registrados en esta tienda', dudoso: 'No estoy seguro de quién eres', desconocido: 'No te reconozco', sin_cara: 'No logro verte bien', sin_vida: 'No pude confirmar que eres tú (prueba de vida)' };
-      estado(textos[r.estado] || 'No te reconozco');
-      if (r.estado === 'dudoso') { pasoManual(r.empleado); return; }
+      estado((textos[r.estado] || 'No te reconozco') + (r.similitud != null ? ' · parecido ' + Math.round(r.similitud * 100) + '%' : ''));
+      if (r.estado === 'dudoso') { pasoManual(); return; }
       opcionesSalida(r.estado === 'sin_registros' ? 'Registra tu rostro la primera vez' : '¿Qué hacemos?');
     }
     function cerrarModalDespues(promesa) { Promise.resolve(promesa).finally(() => cerrarModal()); }
