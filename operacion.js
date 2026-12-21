@@ -38,7 +38,7 @@ module.exports = function montarOperacion(app, d) {
     try {
       if (!configurado()) return res.json({ ok: true, token: 'demo', tienda: b.tienda || 'Tienda de prueba' });
       if (!b.tienda) throw errorUsuario(400, 'Falta la tienda');
-      const g = await validarPIN(b.pin, req.ip);
+      const g = await validarPIN(b.pin, req.ip, b.tienda);
       if (!g) throw errorUsuario(401, 'PIN incorrecto');
       const doc = (await erp('/api/resource/Dispositivo%20POS%20Liverpool', { method: 'POST', body: JSON.stringify({ tienda: b.tienda, activo: 1, autorizado_por: g.id, fecha_alta: fechaHoraMX(), descripcion: String(b.descripcion || '').slice(0, 140) }) })).data;
       res.json({ ok: true, token: doc.name + '.' + firmar(doc.name), tienda: b.tienda, autorizadoPor: g });
@@ -47,7 +47,8 @@ module.exports = function montarOperacion(app, d) {
 
   const RUTAS_LIBRES = new Set(['/hora', '/version', '/config', '/erpnext/estado', '/tiendas', '/autorizar', '/dispositivo', '/bot/ventas', '/reportes/ventas', '/reportes/tiendas', '/carga/vendedores', '/carga/leer', '/carga/registrar']);
   async function verificarDispositivo(req, res, next) {
-    if (!configurado() || RUTAS_LIBRES.has(req.path)) return next();
+    // /sesion y /admin/* usan sesión de usuario (usuarios.js), no la tablet.
+    if (!configurado() || RUTAS_LIBRES.has(req.path) || req.path === '/sesion' || req.path.startsWith('/sesion/') || req.path.startsWith('/admin/')) return next();
     const token = String(req.get('X-POS-Dispositivo') || req.query.d || '');
     const [id, firma] = token.split('.');
     if (!id || !firma || firmar(id) !== firma) return res.status(401).json({ error: 'Esta tablet no está autorizada', codigo: 'dispositivo' });
@@ -170,7 +171,7 @@ module.exports = function montarOperacion(app, d) {
     const b = req.body || {};
     if (!configurado()) return res.status(400).json({ error: 'ERPNext no está configurado' });
     try {
-      const g = await validarPIN(b.pin, req.ip);
+      const g = await validarPIN(b.pin, req.ip, req.tienda);
       if (!g) throw errorUsuario(401, 'PIN incorrecto');
       if (!b.codigo || !(Number(b.cantidad) > 0) || !String(b.motivo || '').trim()) throw errorUsuario(400, 'Faltan datos de la baja');
       const nota = `Baja desde el POS · ${req.tienda} · Motivo: ${String(b.motivo).slice(0, 200)} · Autorizó: ${g.nombre}`;
@@ -269,7 +270,7 @@ module.exports = function montarOperacion(app, d) {
   });
   app.post('/api/ventas/:id/cancelar', async (req, res) => {
     try {
-      const g = await validarPIN(req.body.pin, req.ip);
+      const g = await validarPIN(req.body.pin, req.ip, req.tienda);
       if (!g) throw errorUsuario(401, 'PIN incorrecto');
       const v = await ventaDeTienda(req.params.id, req.tienda);
       if (v.estado === 'Cancelada') return res.json({ ok: true, yaCancelada: true });

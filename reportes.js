@@ -46,28 +46,35 @@ module.exports = function montarReportes(app, d) {
     if (ok.length !== firma.length || !crypto.timingSafeEqual(Buffer.from(ok), Buffer.from(firma))) return null;
     try { const x = JSON.parse(Buffer.from(cuerpo, 'base64url').toString()); return x.vence > Date.now() ? x : null; } catch (e) { return null; }
   }
-  // Regresa { tiendaFija } (tablet: solo su tienda) o { todas: true } (compu); null si no hay permiso.
-  function permiso(req) {
+  // Regresa { tiendaFija } (tablet: solo su tienda), { tiendas: [...] }
+  // (gerente con sesión: solo las suyas) o { todas: true } (compu o admin);
+  // null si no hay permiso.
+  async function permiso(req) {
     if (llaveCompu(req.query.llave)) return { todas: true, quien: 'Compu (clave de reportes)' };
     const t = leerToken(req.query.token);
     if (t) return { tiendaFija: t.tienda, quien: t.gerente };
+    if (d.usuarios && req.query.sesion) {
+      const u = await d.usuarios.sesion(req).catch(() => null);
+      if (u) return u.rol === 'Admin' ? { todas: true, quien: u.nombre } : { tiendas: u.tiendas, quien: u.nombre };
+    }
     return null;
   }
 
   app.post('/api/reportes/token', async (req, res) => {
     try {
       if (!req.tienda) return res.status(401).json({ error: 'Esta tablet no está autorizada' });
-      const g = await validarPIN(req.body && req.body.pin, req.ip);
+      const g = await validarPIN(req.body && req.body.pin, req.ip, req.tienda);
       if (!g) return res.status(401).json({ error: 'PIN incorrecto' });
       res.json({ ok: true, token: firmar({ tienda: req.tienda, gerente: g.nombre, vence: Date.now() + 30 * 60 * 1000 }), gerente: g, tienda: req.tienda });
     } catch (e) { res.status(e.estado || 500).json({ error: e.message }); }
   });
 
   app.get('/api/reportes/tiendas', async (req, res) => {
-    const p = permiso(req);
+    const p = await permiso(req);
     if (!p) return res.status(401).json({ error: 'Clave incorrecta' });
     try {
       if (p.tiendaFija) return res.json({ tiendas: [p.tiendaFija] });
+      if (p.tiendas) return res.json({ tiendas: p.tiendas.slice().sort() });
       const t = await conCache('tiendas', 5 * 60 * 1000, () => listaERP('Branch', ['name'], [['name', 'like', 'Liverpool %']]));
       res.json({ tiendas: t.map(x => x.name).sort() });
     } catch (e) { res.status(502).json({ error: e.message }); }
@@ -77,7 +84,8 @@ module.exports = function montarReportes(app, d) {
   let conCamposTicket = null; // se descubre la primera vez
   async function leerVentas(desde, hasta, tienda) {
     const filtros = [['fecha', '>=', desde], ['fecha', '<=', hasta]];
-    if (tienda) filtros.push(['tienda', '=', tienda]);
+    if (Array.isArray(tienda)) filtros.push(['tienda', 'in', tienda.length ? tienda : ['—']]);
+    else if (tienda) filtros.push(['tienda', '=', tienda]);
     const hijos = ['vendedores.empleado as vend_emp', 'vendedores.porcentaje as vend_pct'];
     const pedir = (extra) => listaERP('Venta Liverpool', CAMPOS_BASE.concat(extra, hijos), filtros, { order_by: 'fecha asc, hora asc', limit_page_length: '100000' });
     let filas;
@@ -264,21 +272,26 @@ module.exports = function montarReportes(app, d) {
 
   // ── Endpoint ──────────────────────────────────────────────────────────
   app.get('/api/reportes/ventas', async (req, res) => {
-    const p = permiso(req);
+    const p = await permiso(req);
     if (!p) return res.status(401).json({ error: 'Clave o PIN vencido. Vuelve a entrar.' });
     if (!d.ERP_CONFIGURADO) return res.status(400).json({ error: 'ERPNext no está configurado' });
     const fecha = (x) => /^\d{4}-\d{2}-\d{2}$/.test(String(x || '')) ? String(x) : '';
     const hasta = fecha(req.query.hasta) || hoyMX();
     const desde = fecha(req.query.desde) || hasta.slice(0, 8) + '01';
     if (desde > hasta) return res.status(400).json({ error: 'La fecha inicial es mayor que la final' });
-    const tienda = p.tiendaFija || String(req.query.tienda || '').trim();
+    let tienda = p.tiendaFija || String(req.query.tienda || '').trim();
+    if (p.tiendas) {
+      if (tienda && !p.tiendas.includes(tienda)) return res.status(403).json({ error: 'No tienes asignada esa tienda' });
+      if (!tienda) tienda = p.tiendas.length === 1 ? p.tiendas[0] : p.tiendas.slice();
+    }
     try {
       const datos = armar(await leerVentas(desde, hasta, tienda));
-      const filtros = { desde, hasta, tienda };
-      console.log(`[reportes] ${p.quien}: ${desde}..${hasta} ${tienda || 'todas'} → ${datos.activas.length} tickets, ${req.query.formato || 'json'}`);
+      const etiqueta = Array.isArray(tienda) ? tienda.join(', ') : tienda;
+      const filtros = { desde, hasta, tienda: etiqueta };
+      console.log(`[reportes] ${p.quien}: ${desde}..${hasta} ${etiqueta || 'todas'} → ${datos.activas.length} tickets, ${req.query.formato || 'json'}`);
       if (req.query.formato === 'xlsx') {
         const buf = await excel(datos, filtros);
-        const nombre = `Ventas Liverpool ${tienda ? tienda.replace(/^Liverpool /, '') + ' ' : ''}${desde} a ${hasta}.xlsx`;
+        const nombre = `Ventas Liverpool ${tienda && !Array.isArray(tienda) ? tienda.replace(/^Liverpool /, '') + ' ' : ''}${desde} a ${hasta}.xlsx`;
         res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         res.set('Content-Disposition', `attachment; filename="ventas.xlsx"; filename*=UTF-8''${encodeURIComponent(nombre)}`);
         return res.send(Buffer.from(buf));

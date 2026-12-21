@@ -31,6 +31,7 @@ app.use('/api', sinCache);
 // Solo las tablets autorizadas (dadas de alta con PIN de gerente) pueden
 // leer personal y rostros o registrar operaciones. Ver operacion.js.
 let verificador = null;
+let usuarios = null; // se monta más abajo (usuarios.js)
 app.use('/api', (req, res, next) => (verificador ? verificador(req, res, next) : next()));
 
 // Hora del servidor: las pantallas muestran la hora real del negocio aunque
@@ -97,6 +98,15 @@ function listaERP(doctype, campos, filtros, extra = {}) {
   const q = new URLSearchParams({ fields: JSON.stringify(campos), filters: JSON.stringify(filtros || []), limit_page_length: '1000', ...extra });
   return erp(`/api/resource/${encodeURIComponent(doctype)}?${q}`).then(j => j.data || []);
 }
+// Gerentes que aparecen en una tienda: los usuarios Gerente asignados a ella
+// en la pantalla Admin. Mientras no haya usuarios dados de alta, todos los
+// empleados con puesto "Gerente Liverpool" (regla anterior).
+async function gerentesERP(tienda, campos) {
+  const ids = usuarios ? await usuarios.gerentesDeTienda(tienda) : null;
+  if (!ids) return listaERP('Employee', campos, [['status', '=', 'Active'], ['designation', '=', 'Gerente Liverpool']]);
+  if (!ids.length) return [];
+  return listaERP('Employee', campos, [['status', '=', 'Active'], ['name', 'in', ids]]);
+}
 function iniciales(nombre) {
   const p = String(nombre || '').trim().split(/\s+/).filter(Boolean);
   return ((p[0] || '?')[0] + (p[1] ? p[1][0] : '')).toUpperCase();
@@ -126,7 +136,7 @@ app.get('/api/vendedores', async (req, res) => {
       const campos = ['name', 'employee_name', 'first_name', 'last_name', 'designation', 'branch'];
       const [vend, ger] = await Promise.all([
         listaERP('Employee', campos, [['status', '=', 'Active'], ['designation', '=', 'Vendedor Liverpool'], ['branch', '=', tienda]]),
-        listaERP('Employee', campos, [['status', '=', 'Active'], ['designation', '=', 'Gerente Liverpool']]),
+        gerentesERP(tienda, campos),
       ]);
       return vend.concat(ger);
     });
@@ -140,9 +150,12 @@ app.get('/api/vendedores', async (req, res) => {
 });
 
 // ── Autorización de gerente ──────────────────────────────────────────────
-// Los PIN viven en Railway, en la variable PINES_GERENTES:
-//   HR-EMP-00108=1234,HR-EMP-00153=5678
-// (id de empleado de ERPNext = PIN). Sin ERPNext, el PIN de prueba es 1234.
+// El PIN de cada gerente o admin se define en /admin (usuarios.js) y solo
+// sirve en las tiendas que tiene asignadas. Mientras se migra, sigue valiendo
+// la variable PINES_GERENTES de Railway (HR-EMP-00108=1234,…), sin límite de
+// tienda, pero solo para empleados que todavía no tienen usuario en /admin.
+// Cuando todos tengan usuario y PIN, se puede borrar la variable.
+// Sin ERPNext, el PIN de prueba es 1234.
 function leerPines() {
   const mapa = {};
   String(process.env.PINES_GERENTES || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean).forEach(par => {
@@ -161,12 +174,14 @@ function anotarFalloPIN(ip) {
   if (!r || Date.now() - r.desde > 5 * 60 * 1000) intentosPIN.set(ip, { n: 1, desde: Date.now() });
   else r.n++;
 }
-async function validarPIN(pin, ip) {
+async function validarPIN(pin, ip, tienda) {
   if (pinBloqueado(ip)) { const e = new Error('Demasiados intentos. Espera 5 minutos.'); e.estado = 429; throw e; }
   pin = String(pin || '').trim();
   if (!ERP_CONFIGURADO) { if (pin === '1234') return { id: 'demo', nombre: 'Gerente de prueba' }; anotarFalloPIN(ip); return null; }
+  const deUsuario = usuarios ? await usuarios.porPIN(pin, tienda) : null;
+  if (deUsuario) { intentosPIN.delete(ip); return deUsuario; }
   const id = leerPines()[pin];
-  if (!id) { anotarFalloPIN(ip); return null; }
+  if (!id || (usuarios && await usuarios.tieneUsuario(id))) { anotarFalloPIN(ip); return null; }
   intentosPIN.delete(ip);
   try {
     const e = (await erp(`/api/resource/Employee/${encodeURIComponent(id)}`)).data;
@@ -175,7 +190,7 @@ async function validarPIN(pin, ip) {
 }
 app.post('/api/autorizar', async (req, res) => {
   try {
-    const g = await validarPIN(req.body && req.body.pin, req.ip);
+    const g = await validarPIN(req.body && req.body.pin, req.ip, req.tienda || (req.body && req.body.tienda));
     if (!g) return res.status(401).json({ ok: false, error: 'PIN incorrecto' });
     res.json({ ok: true, gerente: g });
   } catch (e) { res.status(e.estado || 500).json({ ok: false, error: e.message }); }
@@ -186,7 +201,7 @@ async function personalDeTienda(tienda) {
   const campos = ['name', 'first_name', 'last_name', 'employee_name', 'designation'];
   const [vend, ger] = await Promise.all([
     listaERP('Employee', campos, [['status', '=', 'Active'], ['designation', '=', 'Vendedor Liverpool'], ['branch', '=', tienda]]),
-    listaERP('Employee', campos, [['status', '=', 'Active'], ['designation', '=', 'Gerente Liverpool']]),
+    gerentesERP(tienda, campos),
   ]);
   return vend.concat(ger);
 }
@@ -207,7 +222,7 @@ app.post('/api/rostros', async (req, res) => {
   const b = req.body || {};
   if (!ERP_CONFIGURADO) return res.status(400).json({ error: 'ERPNext no está configurado' });
   try {
-    const g = await validarPIN(b.pin, req.ip);
+    const g = await validarPIN(b.pin, req.ip, req.tienda || b.tienda);
     if (!g) return res.status(401).json({ error: 'PIN incorrecto' });
     if (!b.empleado || !Array.isArray(b.plantilla) || b.plantilla.length < 3) return res.status(400).json({ error: 'Faltan muestras del rostro' });
     if (!b.firma) return res.status(400).json({ error: 'Falta la firma del consentimiento' });
@@ -260,7 +275,7 @@ app.post('/api/checkin', async (req, res) => {
     if (!b.empleado || !b.tienda) return res.status(400).json({ error: 'Faltan datos del check in' });
     let gerente = null;
     if (b.metodo !== 'facial') {
-      gerente = await validarPIN(b.pin, req.ip);
+      gerente = await validarPIN(b.pin, req.ip, req.tienda || b.tienda);
       if (!gerente) return res.status(401).json({ error: 'PIN incorrecto' });
     } else if (!(Number(b.similitud) > 0)) return res.status(400).json({ error: 'Falta la similitud facial' });
     const hoy = fechaHoraMX().slice(0, 10);
@@ -280,10 +295,13 @@ app.post('/api/checkin', async (req, res) => {
   } catch (e) { e.estado === 429 ? res.status(429).json({ error: e.message }) : errorERP(res, e); }
 });
 
+// Usuarios (gerentes y admin), sus tiendas y su PIN.
+usuarios = require('./usuarios')(app, { erp, listaERP, cache, fechaHoraMX, ERP_CONFIGURADO });
+
 // Ventas, cortesías, inventario y tablets autorizadas.
 const operacion = require('./operacion')(app, { erp, listaERP, conCache, cache, fechaHoraMX, validarPIN, subirFoto, errorERP, ERP_CONFIGURADO, ERP_URL: ERP.url, ERP_AUTH: `token ${ERP.llave}:${ERP.secreto}` });
 const voucher = require('./voucher')(app, { erp, listaERP, conCache, fechaHoraMX, subirFoto, errorERP, ERP_CONFIGURADO });
-const reportes = require('./reportes')(app, { erp, listaERP, conCache, fechaHoraMX, validarPIN, ERP_CONFIGURADO });
+const reportes = require('./reportes')(app, { erp, listaERP, conCache, fechaHoraMX, validarPIN, ERP_CONFIGURADO, usuarios });
 require('./carga')(app, { erp, listaERP, conCache, fechaHoraMX, subirFoto, llaveCompu: reportes.llaveCompu, leerConIA: voucher.leerConIA, aVenta: voucher.aVenta });
 verificador = operacion.verificarDispositivo;
 
@@ -308,6 +326,7 @@ app.use(express.static(path.join(__dirname, 'public'), {
   },
 }));
 app.get('/reportes', sinCache, (req, res) => res.sendFile(path.join(__dirname, 'public', 'reportes.html')));
+app.get('/admin', sinCache, (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')));
 app.get('*', sinCache, (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 
 app.listen(PORT, () => console.log(`POS Liverpool v${PAQUETE.version} (${ENTORNO}) en puerto ${PORT}`));

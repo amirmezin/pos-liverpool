@@ -4,6 +4,19 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 21 de diciembre de 2026  ·  `v0.10.0`
+
+**Lo nuevo**
+
+- Página **/admin** para dar de alta a los gerentes y administradores del POS y asignarle a cada gerente sus tiendas. Se entra con usuario y contraseña.
+- Cada usuario nuevo recibe una contraseña temporal y la cambia por una suya al entrar la primera vez.
+- Cada gerente pone su propio PIN desde "Mi cuenta". Ese PIN solo funciona en las tablets de sus tiendas.
+- Los gerentes también pueden ver en /reportes las ventas de sus tiendas con su usuario.
+
+**Lo que cambió**
+
+- Los PIN ya no se capturan en Railway. La variable PINES_GERENTES sigue sirviendo solo para quien todavía no tiene usuario; cuando todos tengan, se borra.
+
 ## 21 de diciembre de 2026  ·  `v0.9.0`
 
 **Lo nuevo**

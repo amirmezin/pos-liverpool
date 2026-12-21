@@ -16,13 +16,20 @@ Node 22). Variables en Railway:
 | Variable | Para qué |
 |---|---|
 | `ERPNEXT_URL`, `ERPNEXT_API_KEY`, `ERPNEXT_API_SECRET` | Conexión con ERPNext (usuario con rol *POS Liverpool API*) |
-| `PINES_GERENTES` | PIN de cada gerente: `HR-EMP-00108=1234,HR-EMP-00153=5678` |
+| `ADMIN_CLAVE_INICIAL` | Clave (mínimo 8) para crear el primer administrador en `/admin`. Solo sirve mientras no exista ninguno; después se puede borrar |
+| `PINES_GERENTES` | **Transitorio.** PIN por empleado (`HR-EMP-00108=1234,…`) para quien aún no tiene usuario en `/admin`. Se puede borrar cuando todos los gerentes tengan usuario y PIN |
 | `POS_SECRETO` | Opcional: llave para firmar las credenciales de las tablets (si no está, se deriva de `ERPNEXT_API_SECRET`; cambiarla obliga a re-autorizar todas las tablets) |
 | `ENTORNO` | Opcional: `pruebas` en el servicio de pruebas |
 | `ANTHROPIC_API_KEY` | Lectura del voucher con IA (la misma llave del bot). Sin ella, la venta se captura a mano |
 | `ANTHROPIC_MODELO` | Opcional, por defecto `claude-sonnet-4-6` |
 | `BOT_LLAVE` | Llave que usa el bot de WhatsApp para registrar ventas (mínimo 16 caracteres; en el bot va en `POS_LIVERPOOL_LLAVE`) |
 | `REPORTES_LLAVE` | Clave para abrir `/reportes` desde la compu, para ver reportes y subir tickets por foto (mínimo 8 caracteres) |
+
+## Usuarios y tiendas (`/admin`)
+
+- **Admin**: ve todas las tiendas, da de alta gerentes y administradores, les asigna tiendas, genera contraseñas temporales y da de baja.
+- **Gerente**: entra con usuario y contraseña, pone su PIN y ve los reportes de sus tiendas. Su PIN solo autoriza en las tablets de sus tiendas, y en esas tablets aparece como gerente.
+- Contraseñas y PIN se guardan como hash (scrypt); ERPNext nunca ve el texto. 5 intentos fallidos bloquean 10 minutos. Cambiar la contraseña o dar de baja cierra las sesiones abiertas.
 
 ## Estructura
 
@@ -59,6 +66,7 @@ Para empezar de cero: en la consola del navegador, `Datos.reiniciarDemo()`.
 
 | Documento | Para qué |
 |---|---|
+| Usuario POS Liverpool (+ *Usuario POS Liverpool Tienda*) | Usuarios de `/admin`: gerentes y administradores, sus tiendas, y el hash de su contraseña y PIN. Se administran desde `/admin`, no a mano |
 | Dispositivo POS Liverpool | Tablets autorizadas (desmarcar *Activo* bloquea una tablet) |
 | Venta Liverpool | Ventas registradas (con vendedores y artículos) |
 | Cortesia Liverpool | Cortesías (vendedor e insumos usados; el campo *tipo* ya no se usa) |

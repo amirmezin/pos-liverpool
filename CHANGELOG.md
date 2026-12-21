@@ -2,6 +2,20 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.10.0] - 2026-12-21
+
+### Added
+- Inicio de sesión con usuario y contraseña (`usuarios.js`) y página `/admin` para administrarlos. Los usuarios viven en ERPNext en *Usuario POS Liverpool* (con la tabla hija *Usuario POS Liverpool Tienda*); contraseña y PIN solo como hash scrypt.
+- Roles: **Admin** (todas las tiendas, administra usuarios) y **Gerente** (solo sus tiendas). Alta con contraseña temporal que se cambia al primer ingreso; reinicio de contraseña; quitar PIN; baja (cierra sus sesiones).
+- Primer administrador desde `/admin` con la variable `ADMIN_CLAVE_INICIAL`.
+- "Mi cuenta": cada usuario pone o quita su PIN (4–6 dígitos, único, sin secuencias obvias) y cambia su contraseña.
+- `/reportes` acepta la sesión de `/admin`: el gerente ve solo sus tiendas; el admin, todas. La clave `REPORTES_LLAVE` sigue funcionando.
+
+### Changed
+- El PIN de gerente se valida contra los usuarios de `/admin` y **solo vale en las tiendas asignadas** (los admin, en todas). `validarPIN` recibe la tienda de la tablet.
+- `PINES_GERENTES` queda como transitorio: solo vale para empleados que todavía no tienen usuario.
+- En la tablet, los gerentes que aparecen en cada tienda son los usuarios Gerente asignados a ella (mientras no haya usuarios, sigue la regla anterior: todos los "Gerente Liverpool").
+
 ## [0.9.0] - 2026-12-21
 
 ### Added

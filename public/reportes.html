@@ -71,6 +71,7 @@
       <button class="primario" id="b-entrar">Entrar</button>
       <span class="error" id="e-clave"></span>
     </div>
+    <p class="nota" style="margin:12px 0 0">¿Eres gerente o administrador? <a href="/admin">Entra con tu usuario</a> y vuelve a esta página.</p>
   </section>
 
   <div class="pestanas oculto" id="pestanas">
@@ -135,8 +136,10 @@
   const dinero = (n) => '$' + (Number(n) || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
   const sumar = (f, dias) => { const d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() + dias); return d.toISOString().slice(0, 10); };
-  let clave = '';
-  try { clave = sessionStorage.getItem('reportes-clave') || ''; } catch (e) {}
+  let clave = '', sesion = '';
+  try { clave = sessionStorage.getItem('reportes-clave') || ''; sesion = localStorage.getItem('posLiverpool.sesion') || ''; } catch (e) {}
+  // Acceso: la clave de reportes (compu) o la sesión de /admin (gerente o admin).
+  const acceso = () => clave ? { llave: clave } : { sesion };
 
   function rango(tipo) {
     const h = hoy();
@@ -147,12 +150,12 @@
     if (tipo === 'mes-pasado') { const ini = sumar(h.slice(0, 8) + '01', -1).slice(0, 8) + '01'; return [ini, sumar(h.slice(0, 8) + '01', -1)]; }
   }
   function url(formato) {
-    const p = new URLSearchParams({ llave: clave, desde: $('#desde').value, hasta: $('#hasta').value, formato });
+    const p = new URLSearchParams({ ...acceso(), desde: $('#desde').value, hasta: $('#hasta').value, formato });
     if ($('#tienda').value) p.set('tienda', $('#tienda').value);
     return '/api/reportes/ventas?' + p.toString();
   }
   function actualizarExcel() {
-    const ok = clave && $('#desde').value && $('#hasta').value;
+    const ok = (clave || sesion) && $('#desde').value && $('#hasta').value;
     $('#b-excel').setAttribute('aria-disabled', ok ? 'false' : 'true');
     $('#b-excel').href = ok ? url('xlsx') : '#';
   }
@@ -160,12 +163,14 @@
   async function entrar() {
     $('#e-clave').textContent = '';
     try {
-      const r = await fetch('/api/reportes/tiendas?llave=' + encodeURIComponent(clave));
+      const r = await fetch('/api/reportes/tiendas?' + new URLSearchParams(acceso()));
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || 'No se pudo entrar');
       $('#tienda').innerHTML = '<option value="">Todas</option>' + j.tiendas.map((t) => `<option>${esc(t)}</option>`).join('');
-      try { sessionStorage.setItem('reportes-clave', clave); } catch (e) {}
+      if (clave) try { sessionStorage.setItem('reportes-clave', clave); } catch (e) {}
       $('#p-clave').classList.add('oculto');
+      // "Subir tickets" usa la clave de reportes; con sesión de usuario solo se ven reportes.
+      document.querySelectorAll('[data-pestana="carga"]').forEach((b) => b.classList.toggle('oculto', !clave));
       $('#p-filtros').classList.remove('oculto');
       $('#pestanas').classList.remove('oculto');
       $('#c-tienda').innerHTML = '<option value="">Elige la tienda…</option>' + j.tiendas.map((t) => `<option>${esc(t)}</option>`).join('');
@@ -173,7 +178,7 @@
       if (!$('#desde').value) { const [a, b] = rango('mes'); $('#desde').value = a; $('#hasta').value = b; }
       actualizarExcel();
       ver();
-    } catch (e) { $('#e-clave').textContent = e.message; clave = ''; }
+    } catch (e) { if (clave) $('#e-clave').textContent = e.message; clave = ''; sesion = ''; }
   }
 
   async function ver() {
@@ -212,7 +217,7 @@
   $('#b-entrar').addEventListener('click', () => { clave = $('#clave').value.trim(); if (clave) entrar(); });
   $('#clave').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#b-entrar').click(); });
   $('#b-ver').addEventListener('click', ver);
-  $('#b-salir').addEventListener('click', () => { try { sessionStorage.removeItem('reportes-clave'); } catch (e) {} location.reload(); });
+  $('#b-salir').addEventListener('click', () => { try { sessionStorage.removeItem('reportes-clave'); localStorage.removeItem('posLiverpool.sesion'); } catch (e) {} location.reload(); });
   ['#desde', '#hasta', '#tienda'].forEach((s) => $(s).addEventListener('change', actualizarExcel));
   document.querySelectorAll('[data-rango]').forEach((b) => b.addEventListener('click', () => { const [a, z] = rango(b.dataset.rango); $('#desde').value = a; $('#hasta').value = z; actualizarExcel(); ver(); }));
 
@@ -389,7 +394,7 @@
   zona.addEventListener('drop', (e) => { e.preventDefault(); zona.classList.remove('encima'); agregar(e.dataTransfer.files); });
   window.addEventListener('beforeunload', (e) => { if (filas.some((f) => listo(f) || f.estado === 'leyendo' || f.estado === 'registrando')) { e.preventDefault(); e.returnValue = ''; } });
 
-  if (clave) entrar();
+  if (clave || sesion) entrar();
 })();
 </script>
 </body>

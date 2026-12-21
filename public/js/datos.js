@@ -199,7 +199,8 @@
     // Devuelve el gerente que autoriza, o null si el PIN no es válido.
     async pinGerenteValido(pin) {
       try {
-        const r = await apiFetch('/api/autorizar', { method: 'POST', body: JSON.stringify({ pin }) });
+        const t = this.tienda(); // el PIN solo vale para gerentes de esta tienda
+        const r = await apiFetch('/api/autorizar', { method: 'POST', body: JSON.stringify({ pin, tienda: t && t.elegida ? t.nombre : undefined }) });
         const j = await r.json().catch(() => ({}));
         if (r.status === 429) throw new Error(j.error);
         return j.ok ? j.gerente : null;
