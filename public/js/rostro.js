@@ -85,9 +85,15 @@
   }
 
   function similitud(a, b) { return human.match.similarity(a, b); }
-  // Persona más parecida y la segunda, comparando contra todas sus muestras.
+  // Persona más parecida y la segunda. El puntaje de cada persona es el
+  // promedio de sus 3 muestras más parecidas (no la mejor sola): una cara
+  // ajena puede pegarle por casualidad a una muestra, pero no a tres.
+  function puntaje(embedding, plantilla) {
+    const s = plantilla.map(m => similitud(embedding, m)).sort((x, y) => y - x).slice(0, 3);
+    return s.reduce((a, x) => a + x, 0) / s.length;
+  }
   function comparar(embedding, base) {
-    const puntajes = base.map(p => ({ empleado: p.empleado, sim: Math.max.apply(null, p.plantilla.map(m => similitud(embedding, m))) }))
+    const puntajes = base.map(p => ({ empleado: p.empleado, sim: puntaje(embedding, p.plantilla) }))
       .sort((x, y) => y.sim - x.sim);
     return { mejor: puntajes[0] || null, segundo: puntajes[1] || null };
   }

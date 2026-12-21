@@ -120,6 +120,7 @@
   <div class="oculto" id="v-portal">
     <nav class="pestanas" id="pestanas">
       <button data-p="usuarios" class="solo-admin">Usuarios</button>
+      <button data-p="rostros">Rostros y check in</button>
       <button data-p="cuenta">Mi cuenta</button>
       <a href="/reportes">Reportes de ventas →</a>
     </nav>
@@ -135,6 +136,16 @@
         <p class="nota">Toca un usuario para cambiar sus tiendas, su rol o darlo de baja.</p>
         <div class="scroll"><table id="t-usuarios"></table></div>
         <p class="error" id="u-error"></p>
+      </section>
+    </div>
+
+    <div id="p-rostros" class="oculto">
+      <section class="panel">
+        <div class="fila" style="justify-content:space-between;margin-bottom:6px"><h2>Rostros registrados</h2>
+          <label style="flex-direction:row;align-items:center;gap:8px;margin:0">Tienda <select id="r-tienda" style="width:auto"></select></label></div>
+        <p class="nota">Quién ya registró su cara para el check in y su último check in. Si alguien no es reconocido bien o se registró con otra cara, borra su rostro: la próxima vez la tablet le pedirá registrarse de nuevo (con PIN del gerente).</p>
+        <div class="scroll"><table id="t-rostros"></table></div>
+        <p class="error" id="r-error"></p>
       </section>
     </div>
 

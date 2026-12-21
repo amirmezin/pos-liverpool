@@ -82,7 +82,8 @@
     document.querySelectorAll('#pestanas button').forEach((b) => b.classList.toggle('sel', b.dataset.p === p));
     $('#p-usuarios').classList.toggle('oculto', p !== 'usuarios');
     $('#p-cuenta').classList.toggle('oculto', p !== 'cuenta');
-    if (p === 'usuarios') cargarUsuarios(); else pintarCuenta();
+    $('#p-rostros').classList.toggle('oculto', p !== 'rostros');
+    if (p === 'usuarios') cargarUsuarios(); else if (p === 'rostros') abrirRostros(); else pintarCuenta();
   }
   document.querySelectorAll('#pestanas button').forEach((b) => b.addEventListener('click', () => abrir(b.dataset.p)));
 
@@ -182,6 +183,38 @@
   });
   $('#d-cerrar').addEventListener('click', () => $('#dlg').close());
   $('#b-nuevo').addEventListener('click', () => editar(null));
+
+  // ── Rostros y check in ──
+  async function abrirRostros() {
+    const sel = $('#r-tienda');
+    if (!sel.options.length) {
+      let ts = [];
+      try { ts = yo.rol === 'Admin' ? ((await (await fetch('/api/tiendas')).json()).tiendas || []).map((x) => x.nombre || x) : yo.tiendas.slice(); } catch (e) { $('#r-error').textContent = e.message; }
+      sel.innerHTML = ts.sort().map((t) => `<option value="${esc(t)}">${esc(corta(t))}</option>`).join('');
+      sel.addEventListener('change', cargarRostros);
+    }
+    cargarRostros();
+  }
+  async function cargarRostros() {
+    const tienda = $('#r-tienda').value;
+    $('#r-error').textContent = '';
+    if (!tienda) { $('#t-rostros').innerHTML = '<tr><td class="nota">No tienes tiendas asignadas.</td></tr>'; return; }
+    $('#t-rostros').innerHTML = '<tr><td class="nota">Cargando…</td></tr>';
+    try {
+      const j = await api('/api/admin/rostros?tienda=' + encodeURIComponent(tienda));
+      $('#t-rostros').innerHTML = '<tr><th>Nombre</th><th>Puesto</th><th>Rostro</th><th>Último check in</th><th></th></tr>' +
+        (j.personas.map((p) => `<tr><td><b>${esc(p.nombre)}</b></td><td>${esc(p.puesto)}</td>
+          <td>${p.rostro ? `<span class="chip verde">Registrado</span> <span class="nota">${esc(String(p.rostro.fecha).slice(0, 16))}</span>` : '<span class="chip ambar">Sin registrar</span>'}</td>
+          <td>${p.ultimoCheckin ? esc(p.ultimoCheckin.fecha) + ' <span class="nota">· ' + esc(p.ultimoCheckin.metodo) + '</span>' : '—'}</td>
+          <td>${p.rostro ? `<button type="button" class="suave" data-borrar="${esc(p.id)}" data-nombre="${esc(p.nombre)}">Borrar rostro</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="nota">No hay personal en esta tienda.</td></tr>');
+      document.querySelectorAll('[data-borrar]').forEach((b) => b.addEventListener('click', async () => {
+        if (b.dataset.confirmar !== '1') { b.dataset.confirmar = '1'; b.textContent = '¿Seguro? Toca otra vez'; b.classList.add('secundario'); return; }
+        b.disabled = true;
+        try { await post('/api/admin/rostros/borrar', { tienda, empleado: b.dataset.borrar }); cargarRostros(); }
+        catch (e) { $('#r-error').textContent = e.message; b.disabled = false; }
+      }));
+    } catch (e) { $('#r-error').textContent = e.message; $('#t-rostros').innerHTML = ''; }
+  }
 
   // ── Mi cuenta ──
   function pintarCuenta() {

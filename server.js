@@ -250,6 +250,70 @@ app.get('/api/rostros', async (req, res) => {
     res.json({ modo: 'erpnext', rostros: filas.map(f => { let p = []; try { p = JSON.parse(f.plantilla || '[]'); } catch (e) {} return { empleado: f.empleado, plantilla: p }; }).filter(x => x.plantilla.length) });
   } catch (e) { errorERP(res, e); }
 });
+// Bitácora de intentos de check in con la cara (reconocidos, repetidos y
+// no reconocidos), con la foto adjunta, para revisar quién intentó qué.
+const RESULTADOS_INTENTO = { reconocido: 'Reconocido', repetido: 'Ya tenía check in', dudoso: 'No estoy seguro', desconocido: 'No reconocido', sin_vida: 'Sin prueba de vida', sin_cara: 'Sin cara' };
+app.post('/api/checkin/intento', async (req, res) => {
+  const b = req.body || {};
+  if (!ERP_CONFIGURADO) return res.json({ ok: true });
+  try {
+    const resultado = RESULTADOS_INTENTO[b.resultado];
+    if (!resultado) return res.status(400).json({ error: 'Resultado inválido' });
+    const sim = Number(b.similitud);
+    const doc = (await erp('/api/resource/Intento%20Check%20in%20Liverpool', { method: 'POST', body: JSON.stringify({
+      fecha_hora: fechaHoraMX(), tienda: req.tienda || null, resultado, empleado: b.empleado || null,
+      similitud: Number.isFinite(sim) ? sim : null, dispositivo: req.dispositivo || null,
+    }) })).data;
+    if (b.foto) await subirFoto(b.foto, 'Intento Check in Liverpool', doc.name, `intento-${doc.name}.jpg`).catch(() => false);
+    res.json({ ok: true });
+  } catch (e) { errorERP(res, e); }
+});
+
+// ── Rostros desde /admin: quién ya registró su cara y borrarla ──────────
+// Admin ve todas las tiendas; gerente, solo las suyas. Borrar elimina la
+// plantilla (dato biométrico) y la persona vuelve a registrarse en la tablet.
+async function sesionConTienda(req, res, tienda) {
+  const u = usuarios ? await usuarios.sesion(req).catch(() => null) : null;
+  if (!u) { res.status(401).json({ error: 'Tu sesión terminó. Vuelve a entrar.', codigo: 'sesion' }); return null; }
+  if (u.rol !== 'Admin' && !u.tiendas.includes(tienda)) { res.status(403).json({ error: 'No tienes asignada ' + tienda }); return null; }
+  return u;
+}
+app.get('/api/admin/rostros', async (req, res) => {
+  const tienda = String(req.query.tienda || '').trim();
+  if (!ERP_CONFIGURADO) return res.status(400).json({ error: 'ERPNext no está configurado' });
+  if (!tienda) return res.status(400).json({ error: 'Falta la tienda' });
+  try {
+    if (!await sesionConTienda(req, res, tienda)) return;
+    const personal = await personalDeTienda(tienda);
+    const ids = personal.map(p => p.name);
+    const rostros = ids.length ? await listaERP('Rostro Liverpool', ['empleado', 'activo', 'muestras', 'fecha_registro'], [['empleado', 'in', ids]]) : [];
+    const ultimos = ids.length ? await listaERP('Employee Checkin', ['employee', 'time', 'custom_metodo'], [['employee', 'in', ids], ['log_type', '=', 'IN']], { order_by: 'time desc', limit_page_length: '500' }) : [];
+    const de = {}; rostros.forEach(r => { de[r.empleado] = r; });
+    const ult = {}; ultimos.forEach(c => { if (!ult[c.employee]) ult[c.employee] = c; });
+    res.json({ tienda, personas: personal.map(p => {
+      const r = de[p.name];
+      const c = ult[p.name];
+      return { id: p.name, nombre: p.employee_name || [p.first_name, p.last_name].filter(Boolean).join(' '), puesto: p.designation || '',
+        rostro: r && Number(r.activo) ? { fecha: r.fecha_registro || '', muestras: r.muestras || 0 } : null,
+        ultimoCheckin: c ? { fecha: String(c.time).slice(0, 16), metodo: c.custom_metodo || '' } : null };
+    }) });
+  } catch (e) { errorERP(res, e); }
+});
+app.post('/api/admin/rostros/borrar', async (req, res) => {
+  const b = req.body || {};
+  const tienda = String(b.tienda || '').trim();
+  if (!ERP_CONFIGURADO) return res.status(400).json({ error: 'ERPNext no está configurado' });
+  try {
+    if (!await sesionConTienda(req, res, tienda)) return;
+    if (!(await personalDeTienda(tienda)).some(p => p.name === b.empleado)) return res.status(400).json({ error: 'Esa persona no es de ' + tienda });
+    try {
+      await erp(`/api/resource/Rostro%20Liverpool/${encodeURIComponent(b.empleado)}`, { method: 'PUT', body: JSON.stringify({ activo: 0, plantilla: '[]', muestras: 0 }) });
+    } catch (e) { if (e.estado !== 404) throw e; }
+    [...cache.keys()].filter(k => k.startsWith('rostros:')).forEach(k => cache.delete(k));
+    res.json({ ok: true });
+  } catch (e) { errorERP(res, e); }
+});
+
 app.post('/api/rostros', async (req, res) => {
   const b = req.body || {};
   if (!ERP_CONFIGURADO) return res.status(400).json({ error: 'ERPNext no está configurado' });

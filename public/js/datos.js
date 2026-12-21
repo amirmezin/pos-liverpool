@@ -481,6 +481,12 @@
     catch (e) { if (e.sinRed || e.estado >= 500) { encolar('cortesia', datos); return { ok: true, enCola: true }; } throw e; }
   };
 
+  // Bitácora de intentos de check in con la cara (no bloquea si falla).
+  D.registrarIntento = function (x) {
+    if (!enERP() || !navigator.onLine) return;
+    pedir('/api/checkin/intento', 'POST', x).catch((e) => console.warn('Intento de check in:', e.message));
+  };
+
   // ── Permiso con contraseña (gerente o admin) para desbloquear ──
   // Dura 15 minutos y es solo para la tienda de esta tablet.
   let permiso = null;

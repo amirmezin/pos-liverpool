@@ -676,7 +676,7 @@
     const personal = idxHoy >= 0 ? h.filas.filter(f => f.turnos[idxHoy]).map(f => f.vendedor) : await Datos.vendedores();
     let flujo = null, cancelado = false, base = [];
     const v = abrirModal(encModal('rostro', 'Check in', 'Mira a la cámara') +
-      '<div class="v-cols"><div class="col"><div class="camara grande" style="height:340px"><video id="vid" autoplay playsinline muted style="transform:scaleX(-1)"></video><span class="marco" style="inset:34px 110px;border-radius:50%"></span></div>' +
+      '<div class="v-cols"><div class="col"><div class="camara grande vertical" style="height:340px"><video id="vid" autoplay playsinline muted style="transform:scaleX(-1)"></video><span class="marco"></span></div>' +
       '<div id="estado" style="text-align:center;font-size:20px;font-weight:800;min-height:28px">Preparando cámara…</div></div>' +
       '<div class="sep"></div><div class="col" id="lado"></div></div>');
     alCerrarModal = () => { cancelado = true; if (flujo) flujo.getTracks().forEach(t => t.stop()); };
@@ -703,7 +703,7 @@
     }
 
     async function terminar(promesa, mensajeOk) {
-      try { const r = await promesa; aviso(r.repetido ? 'Ya tenías check in hoy a las ' + r.hora : mensajeOk(r)); }
+      try { const r = await promesa; aviso(r.repetido ? 'Ya tenías check in hoy a las ' + r.hora + ' (no se registró otro)' : mensajeOk(r)); }
       catch (e) { aviso(e.message); }
       router();
     }
@@ -754,13 +754,16 @@
       $('#b-manual', v).addEventListener('click', () => pasoManual());
       const r = await Rostro.identificar($('#vid', v), base, estado, () => cancelado);
       if (cancelado || r.estado === 'cancelado') return;
+      // Cada intento queda en la bitácora con su foto (para revisar dudas).
+      const fotoIntento = Rostro.foto($('#vid', v));
+      if (r.estado !== 'sin_registros') Datos.registrarIntento({ resultado: r.estado, empleado: r.estado === 'reconocido' ? r.empleado : null, similitud: r.similitud, foto: fotoIntento });
       if (r.estado === 'reconocido') {
         cancelado = true;
         const nombre = Datos.vendedor(r.empleado).nombre;
-        estado('¡Hola, ' + nombre.split(' ')[0] + '!');
-        const foto = Rostro.foto($('#vid', v));
+        estado('¡Hola, ' + nombre.split(' ')[0] + '! · parecido ' + Math.round(r.similitud * 100) + '%');
+        const foto = fotoIntento;
         lado('<div class="grupo" style="align-items:center;text-align:center;padding-top:40px"><span class="v-ico" style="width:80px;height:80px;background:var(--verde-bg);color:var(--verde)">' + ico('palomita', 40, 3) + '</span><span style="font-size:26px;font-weight:800">' + esc(nombre) + '</span><span style="color:var(--gris);font-weight:700">Registrando tu llegada…</span></div>');
-        cerrarModalDespues(terminar(Datos.registrarCheckin({ empleado: r.empleado, metodo: 'facial', similitud: r.similitud, foto }), (x) => '¡Listo, ' + nombre.split(' ')[0] + '! Llegada registrada a las ' + x.hora));
+        cerrarModalDespues(terminar(Datos.registrarCheckin({ empleado: r.empleado, metodo: 'facial', similitud: r.similitud, foto }), (x) => '¡Listo, ' + nombre.split(' ')[0] + '! Llegada registrada a las ' + x.hora + ' · parecido ' + Math.round(r.similitud * 100) + '%'));
         return;
       }
       const textos = { sin_registros: 'Aún no hay rostros registrados en esta tienda', dudoso: 'No estoy seguro de quién eres', desconocido: 'No te reconozco', sin_cara: 'No logro verte bien', sin_vida: 'No pude confirmar que eres tú (prueba de vida)' };

@@ -2,6 +2,17 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.15.0] - 2026-12-21
+
+### Changed
+- Check in: la cámara y el óvalo de la cara ahora son verticales (3:4), como se para una persona frente a la tablet. En la tablet parada la cámara es más grande.
+- Reconocimiento más estricto: el parecido de cada persona es el promedio de sus 3 muestras más parecidas (antes bastaba con una sola). Una cara ajena puede parecerse por casualidad a una muestra, pero no a tres.
+- Al reconocer se muestra el % de parecido. Si la persona ya tenía check in ese día, se aclara que no se registró otro.
+
+### Added
+- Bitácora de intentos de check in con la cara (DocType `Intento Check in Liverpool`): fecha, tienda, resultado (reconocido, repetido, dudoso, desconocido, sin vida, sin cara), empleado, % de parecido y foto. Sirve para revisar si alguien entró con otra cara.
+- /admin → pestaña "Rostros y check in": por tienda, quién ya registró su cara, cuándo, y su último check in. Botón "Borrar rostro" (pide confirmar) para que la persona se registre de nuevo. El gerente solo ve sus tiendas.
+
 ## [0.14.1] - 2026-12-21
 
 ### Fixed

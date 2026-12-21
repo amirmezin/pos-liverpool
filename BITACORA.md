@@ -4,6 +4,15 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 21 de diciembre de 2026  ·  `v0.15.0`
+
+- El recuadro de la cámara del check in ahora es vertical, igual que el óvalo para la cara.
+- El reconocimiento es más exigente: compara contra las 3 fotos más parecidas de cada persona, no solo contra la mejor.
+- Cada intento de check in con la cara queda guardado en ERPNext ("Intento Check in Liverpool") con foto y % de parecido.
+- En /admin hay una pestaña "Rostros y check in" para ver quién ya registró su cara y borrarla si hay que registrarla de nuevo.
+
+---
+
 ## 21 de diciembre de 2026  ·  `v0.14.1`
 
 **Lo que se arregló**

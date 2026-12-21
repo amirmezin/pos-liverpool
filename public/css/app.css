@@ -397,7 +397,7 @@ main.panel{flex-grow:1;overflow-y:auto}
   .op{min-height:46px;font-size:15px;padding:6px 10px}
   .btn{height:50px;font-size:16px}
   .camara{height:200px!important}
-  .ventana .camara.grande{height:300px!important}
+  .ventana .camara.grande{height:420px!important}
   .firma{min-height:160px!important}
   .lista-scroll{max-height:240px}
   .pie{font-size:12px}
@@ -408,3 +408,7 @@ main.panel{flex-grow:1;overflow-y:auto}
 .h-celda.descanso{color:var(--gris)}
 .h-celda:focus-visible{outline:2px solid var(--acento)}
 .precio-cita{font-size:18px;font-weight:800;color:var(--acento-osc)}
+
+/* Cámara del check in en vertical (3:4) con óvalo vertical para la cara */
+.camara.vertical{width:auto!important;aspect-ratio:3/4;max-width:100%;align-self:center}
+.camara.vertical .marco{inset:9% 15%;border-radius:50%}
