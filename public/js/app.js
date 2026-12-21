@@ -928,7 +928,7 @@
   }
   function imagenArticulo(a, tam) {
     return a.imagen
-      ? '<img src="' + esc(Datos.urlImagen(a.imagen)) + '" alt="' + esc(a.nombre) + '" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'sin-foto\',innerHTML:this.dataset.ico}))" data-ico="' + esc(ico(iconoDeGrupo(a.grupo, a.nombre), tam || 56, 1.5)) + '">'
+      ? '<img src="' + esc(Datos.urlImagen(a.imagen)) + '" alt="' + esc(a.nombre) + '" loading="lazy" data-ico="' + esc(ico(iconoDeGrupo(a.grupo, a.nombre), tam || 56, 1.5)) + '">'
       : '<span class="sin-foto">' + ico(iconoDeGrupo(a.grupo, a.nombre), tam || 56, 1.5) + '</span>';
   }
 
@@ -1008,6 +1008,15 @@
   new MutationObserver(programarAjuste).observe(app, { childList: true });
   new MutationObserver(programarAjuste).observe(raizModal, { childList: true, subtree: true });
   window.addEventListener('resize', programarAjuste);
+
+  // Foto de artículo que no carga → su ícono. (Escucha global en vez de
+  // onerror en línea: la política CSP no permite JavaScript dentro del HTML.)
+  document.addEventListener('error', (e) => {
+    const img = e.target;
+    if (!img || img.tagName !== 'IMG' || !img.dataset.ico) return;
+    const s = document.createElement('span'); s.className = 'sin-foto'; s.innerHTML = img.dataset.ico;
+    img.replaceWith(s);
+  }, true);
 
   // ── Navegación ─────────────────────────────────────────────────────────
   async function router() {

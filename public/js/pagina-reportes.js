@@ -1,0 +1,267 @@
+// Script de la página reportes (separado del HTML para la política de seguridad CSP).
+(function () {
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const dinero = (n) => '$' + (Number(n) || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+  const sumar = (f, dias) => { const d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() + dias); return d.toISOString().slice(0, 10); };
+  let clave = '', sesion = '';
+  try { clave = sessionStorage.getItem('reportes-clave') || ''; sesion = localStorage.getItem('posLiverpool.sesion') || ''; } catch (e) {}
+  // Acceso: la clave de reportes (compu) o la sesión de /admin (gerente o admin).
+  const acceso = () => clave ? { llave: clave } : { sesion };
+
+  function rango(tipo) {
+    const h = hoy();
+    if (tipo === 'hoy') return [h, h];
+    if (tipo === 'ayer') return [sumar(h, -1), sumar(h, -1)];
+    if (tipo === 'semana') { const dow = (new Date(h + 'T12:00:00').getDay() + 6) % 7; return [sumar(h, -dow), h]; }
+    if (tipo === 'mes') return [h.slice(0, 8) + '01', h];
+    if (tipo === 'mes-pasado') { const ini = sumar(h.slice(0, 8) + '01', -1).slice(0, 8) + '01'; return [ini, sumar(h.slice(0, 8) + '01', -1)]; }
+  }
+  function url(formato) {
+    const p = new URLSearchParams({ ...acceso(), desde: $('#desde').value, hasta: $('#hasta').value, formato });
+    if ($('#tienda').value) p.set('tienda', $('#tienda').value);
+    return '/api/reportes/ventas?' + p.toString();
+  }
+  function actualizarExcel() {
+    const ok = (clave || sesion) && $('#desde').value && $('#hasta').value;
+    $('#b-excel').setAttribute('aria-disabled', ok ? 'false' : 'true');
+    $('#b-excel').href = ok ? url('xlsx') : '#';
+  }
+
+  async function entrar() {
+    $('#e-clave').textContent = '';
+    try {
+      const r = await fetch('/api/reportes/tiendas?' + new URLSearchParams(acceso()));
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'No se pudo entrar');
+      $('#tienda').innerHTML = '<option value="">Todas</option>' + j.tiendas.map((t) => `<option>${esc(t)}</option>`).join('');
+      if (clave) try { sessionStorage.setItem('reportes-clave', clave); } catch (e) {}
+      $('#p-clave').classList.add('oculto');
+      // "Subir tickets" usa la clave de reportes; con sesión de usuario solo se ven reportes.
+      document.querySelectorAll('[data-pestana="carga"]').forEach((b) => b.classList.toggle('oculto', !clave));
+      $('#p-filtros').classList.remove('oculto');
+      $('#pestanas').classList.remove('oculto');
+      $('#c-tienda').innerHTML = '<option value="">Elige la tienda…</option>' + j.tiendas.map((t) => `<option>${esc(t)}</option>`).join('');
+      if (j.tiendas.length === 1) { $('#c-tienda').value = j.tiendas[0]; cambiarTienda(); }
+      if (!$('#desde').value) { const [a, b] = rango('mes'); $('#desde').value = a; $('#hasta').value = b; }
+      actualizarExcel();
+      ver();
+    } catch (e) { if (clave) $('#e-clave').textContent = e.message; clave = ''; sesion = ''; }
+  }
+
+  async function ver() {
+    $('#e-reporte').textContent = '';
+    $('#b-ver').disabled = true; $('#b-ver').textContent = 'Cargando…';
+    try {
+      const r = await fetch(url('json'));
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'No se pudo generar el reporte');
+      pintar(j);
+    } catch (e) { $('#e-reporte').textContent = e.message; $('#resultado').classList.add('oculto'); }
+    finally { $('#b-ver').disabled = false; $('#b-ver').textContent = 'Ver reporte'; }
+  }
+
+  function pintar(j) {
+    const s = j.resumen;
+    const c = (t, v, aviso) => `<div class="cifra${aviso ? ' aviso' : ''}"><span>${t}</span><b>${v}</b></div>`;
+    $('#cifras').innerHTML = c('Venta total', dinero(s.total)) + c('Tickets', s.tickets) + c('Mercancía', dinero(s.mercancia)) +
+      c('Servicio', dinero(s.servicio)) + c('Ticket promedio', dinero(s.promedio)) +
+      c('Por revisar', s.porRevisar, s.porRevisar > 0) + c('Docto repetido', s.repetidos, s.repetidos > 0) +
+      c('Canceladas (no suman)', s.canceladas + (s.canceladas ? ' · ' + dinero(s.montoCanceladas) : ''));
+    $('#nota-campos').textContent = j.camposTicket ? '' : 'Aviso: Venta Liverpool todavía no tiene los campos del ticket (TERM, VEND, productos, confianza). El reporte funciona, pero sin esas columnas.';
+    const tot = j.porDia.reduce((a, x) => ({ t: a.t + x.tickets, m: a.m + x.mercancia, s: a.s + x.servicio, x: a.x + x.total }), { t: 0, m: 0, s: 0, x: 0 });
+    $('#t-dia').innerHTML = '<tr><th>Fecha</th><th>Tienda</th><th class="num">Tickets</th><th class="num">Mercancía</th><th class="num">Servicio</th><th class="num">Total</th></tr>' +
+      (j.porDia.map((x) => `<tr><td>${esc(x.fecha)}</td><td>${esc(x.tienda)}</td><td class="num">${x.tickets}</td><td class="num">${dinero(x.mercancia)}</td><td class="num">${dinero(x.servicio)}</td><td class="num">${dinero(x.total)}</td></tr>`).join('') ||
+        '<tr><td colspan="6" class="nota">Sin ventas en este periodo.</td></tr>') +
+      `<tr class="total"><td>Total</td><td></td><td class="num">${tot.t}</td><td class="num">${dinero(tot.m)}</td><td class="num">${dinero(tot.s)}</td><td class="num">${dinero(tot.x)}</td></tr>`;
+    $('#t-vend').innerHTML = '<tr><th>Vendedor</th><th class="num">Tickets</th><th class="num">Monto</th></tr>' +
+      (j.porVendedor.map((x) => `<tr><td>${esc(x.vendedor)}</td><td class="num">${Math.round(x.tickets * 100) / 100}</td><td class="num">${dinero(x.monto)}</td></tr>`).join('') || '<tr><td colspan="3" class="nota">—</td></tr>');
+    $('#t-rev').innerHTML = '<tr><th>Folio</th><th>Fecha</th><th>Tienda</th><th>Docto</th><th class="num">Monto</th><th>Qué revisar</th></tr>' +
+      (j.revisar.slice(0, 200).map((x) => `<tr><td>${esc(x.folio)}</td><td>${esc(x.fecha)}</td><td>${esc(x.tienda)}</td><td>${esc(x.dcto)}</td><td class="num">${dinero(x.monto)}</td><td>${x.revisar.map((p) => `<span class="chip">${esc(p)}</span>`).join('')}</td></tr>`).join('') ||
+        '<tr><td colspan="6" class="nota">Nada que revisar. 👌</td></tr>');
+    $('#resultado').classList.remove('oculto');
+  }
+
+  $('#b-entrar').addEventListener('click', () => { clave = $('#clave').value.trim(); if (clave) entrar(); });
+  $('#clave').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#b-entrar').click(); });
+  $('#b-ver').addEventListener('click', ver);
+  $('#b-salir').addEventListener('click', () => { try { sessionStorage.removeItem('reportes-clave'); localStorage.removeItem('posLiverpool.sesion'); } catch (e) {} location.reload(); });
+  ['#desde', '#hasta', '#tienda'].forEach((s) => $(s).addEventListener('change', actualizarExcel));
+  document.querySelectorAll('[data-rango]').forEach((b) => b.addEventListener('click', () => { const [a, z] = rango(b.dataset.rango); $('#desde').value = a; $('#hasta').value = z; actualizarExcel(); ver(); }));
+
+  // ── Pestañas ──────────────────────────────────────────────────────────
+  document.querySelectorAll('[data-pestana]').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('[data-pestana]').forEach((x) => x.classList.toggle('activa', x === b));
+    $('#v-reportes').classList.toggle('oculto', b.dataset.pestana !== 'reportes');
+    $('#v-carga').classList.toggle('oculto', b.dataset.pestana !== 'carga');
+  }));
+
+  // ── Subir tickets ─────────────────────────────────────────────────────
+  const filas = []; // { id, archivo, foto, estado, leido, avisos, repetida, incluir, datos, error, folio }
+  let vendedores = [];
+  let siguienteId = 1;
+  const ACTIVOS = 2; // lecturas en paralelo
+
+  async function api(metodo, ruta, cuerpo) {
+    const r = await fetch(ruta, { method: metodo, headers: { 'Content-Type': 'application/json', 'X-Reportes-Llave': clave }, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.ok === false) throw new Error(j.error || 'Error ' + r.status);
+    return j;
+  }
+
+  async function cambiarTienda() {
+    const t = $('#c-tienda').value;
+    vendedores = [];
+    if (!t) return pintarCarga();
+    try { vendedores = (await api('GET', '/api/carga/vendedores?tienda=' + encodeURIComponent(t))).vendedores; }
+    catch (e) { $('#e-carga').textContent = e.message; }
+    // Si ya había fotos de otra tienda, se vuelven a revisar contra esta.
+    filas.filter((f) => f.estado !== 'registrada').forEach((f) => { f.estado = 'cola'; });
+    pintarCarga(); procesarCola();
+  }
+
+  // Achica la foto antes de subirla (más rápido y suficiente para leer el ticket).
+  function achicar(archivo) {
+    return new Promise((ok, mal) => {
+      const img = new Image();
+      img.onload = () => {
+        const max = 1600, k = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(img.src);
+        ok(c.toDataURL('image/jpeg', 0.85));
+      };
+      img.onerror = () => mal(new Error('No se pudo abrir la imagen'));
+      img.src = URL.createObjectURL(archivo);
+    });
+  }
+
+  function agregar(archivos) {
+    $('#e-carga').textContent = '';
+    if (!$('#c-tienda').value) { $('#e-carga').textContent = 'Primero elige la tienda.'; return; }
+    [...archivos].filter((a) => /^image\//.test(a.type)).forEach((archivo) => filas.push({ id: siguienteId++, archivo, estado: 'cola', incluir: false, datos: {} }));
+    pintarCarga(); procesarCola();
+  }
+
+  let enCurso = 0;
+  async function procesarCola() {
+    while (enCurso < ACTIVOS) {
+      const f = filas.find((x) => x.estado === 'cola');
+      if (!f || !$('#c-tienda').value) return;
+      f.estado = 'leyendo'; enCurso++; pintarCarga();
+      leer(f).finally(() => { enCurso--; pintarCarga(); procesarCola(); });
+    }
+  }
+
+  async function leer(f) {
+    try {
+      if (!f.foto) f.foto = await achicar(f.archivo);
+      const r = await api('POST', '/api/carga/leer', { tienda: $('#c-tienda').value, foto: f.foto });
+      const l = r.leido;
+      f.leido = l; f.avisos = r.avisos || []; f.repetida = r.repetida;
+      f.datos = { fecha: l.fecha || '', hora: l.hora || '', dcto: l.dcto || '', monto: l.monto || '', tipo: l.tipo === 'servicio' ? 'servicio' : 'mercancia', vendedor: r.vendedorSugerido || '' };
+      f.incluir = !!(l.esVoucher && !r.repetida && l.dcto && l.monto && l.fecha);
+      f.estado = !l.esVoucher ? 'noticket' : r.repetida ? 'repetida' : 'lista';
+    } catch (e) { f.estado = 'error'; f.error = e.message; }
+  }
+
+  const listo = (f) => f.incluir && f.estado === 'lista' && f.datos.dcto && Number(f.datos.monto) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(f.datos.fecha);
+
+  function pintarCarga() {
+    $('#c-panel').classList.toggle('oculto', !filas.length);
+    const leyendo = filas.filter((f) => f.estado === 'cola' || f.estado === 'leyendo').length;
+    const sel = filas.filter(listo);
+    const reg = filas.filter((f) => f.estado === 'registrada');
+    $('#c-progreso').textContent = `${filas.length} foto${filas.length === 1 ? '' : 's'}` + (leyendo ? ` · leyendo ${leyendo}…` : '') + (reg.length ? ` · ${reg.length} registrada${reg.length === 1 ? '' : 's'}` : '');
+    $('#c-total').textContent = sel.length ? `${sel.length} por registrar · ${dinero(sel.reduce((s, f) => s + Number(f.datos.monto), 0))}` : '';
+    $('#c-registrar').disabled = !sel.length || registrando;
+    const opVend = (actual) => '<option value="">— Sin vendedor —</option>' + vendedores.map((v) => `<option value="${esc(v.id)}"${v.id === actual ? ' selected' : ''}>${esc(v.nombre)}${v.puesto === 'Gerente' ? ' (gerente)' : ''}</option>`).join('');
+    $('#t-carga').innerHTML = '<tr><th></th><th>Foto</th><th>Fecha</th><th>Hora</th><th>Docto</th><th class="num">Monto</th><th>Tipo</th><th>Vendedor</th><th>Ticket</th><th>Estado</th><th></th></tr>' +
+      filas.map((f) => {
+        const d = f.datos, l = f.leido || {};
+        const editable = f.estado === 'lista';
+        const dis = editable ? '' : ' disabled';
+        let estado = '';
+        if (f.estado === 'cola') estado = '<span class="chip gris">En espera</span>';
+        else if (f.estado === 'leyendo') estado = '<span class="chip gris">Leyendo…</span>';
+        else if (f.estado === 'noticket') estado = '<span class="chip rojo">No es ticket de venta</span>';
+        else if (f.estado === 'repetida') estado = `<span class="chip gris">${esc(f.repetida.motivo)} · ${esc(f.repetida.id)}</span>`;
+        else if (f.estado === 'registrando') estado = '<span class="chip gris">Registrando…</span>';
+        else if (f.estado === 'registrada') estado = `<span class="chip verde">${f.yaEstaba ? 'Ya estaba' : 'Registrada'} · ${esc(f.folio)}</span>`;
+        else if (f.estado === 'error') estado = `<span class="chip rojo">${esc(f.error)}</span>` + (f.foto || f.archivo ? ` <button class="secundario" data-reintentar="${f.id}" style="padding:3px 9px;font-size:12px">Reintentar</button>` : '');
+        else estado = (f.avisos || []).map((a) => `<span class="chip">${esc(a)}</span>`).join('') || '<span class="chip verde">OK</span>';
+        const ticket = [l.term ? 'TERM ' + l.term : '', l.tda ? 'TDA ' + l.tda : '', l.vend ? 'VEND ' + l.vend : ''].filter(Boolean).join(' · ') +
+          (l.productos && l.productos.length ? '<br><span class="nota">' + esc(l.productos.map((p) => p.nombre || p.codigo).join(', ')) + '</span>' : '');
+        const cls = f.estado === 'registrada' ? 'registrada' : f.estado === 'error' ? 'conerror' : (f.estado === 'noticket' || f.estado === 'repetida') ? 'descartada' : '';
+        return `<tr class="${cls}" data-fila="${f.id}">
+          <td><input type="checkbox" data-c="incluir"${f.incluir && editable ? ' checked' : ''}${dis}></td>
+          <td>${f.foto ? `<img class="mini" src="${f.foto}" data-ver="${f.id}" alt="">` : ''}</td>
+          <td><input class="f" type="date" data-c="fecha" value="${esc(d.fecha || '')}"${dis}></td>
+          <td><input class="h" type="time" data-c="hora" value="${esc(d.hora || '')}"${dis}></td>
+          <td><input class="d" data-c="dcto" value="${esc(d.dcto || '')}"${dis}></td>
+          <td><input class="m" inputmode="decimal" data-c="monto" value="${esc(d.monto || '')}"${dis}></td>
+          <td><select class="t" data-c="tipo"${dis}><option value="mercancia"${d.tipo !== 'servicio' ? ' selected' : ''}>Mercancía</option><option value="servicio"${d.tipo === 'servicio' ? ' selected' : ''}>Servicio</option></select></td>
+          <td><select class="v" data-c="vendedor"${dis}>${opVend(d.vendedor)}</select></td>
+          <td class="nota tk">${ticket}</td>
+          <td class="es">${estado}</td>
+          <td>${f.estado !== 'registrada' && f.estado !== 'registrando' ? `<button class="secundario" data-quitar="${f.id}" style="padding:3px 9px;font-size:12px" title="Quitar">✕</button>` : ''}</td>
+        </tr>`;
+      }).join('');
+  }
+
+  $('#t-carga').addEventListener('input', (e) => {
+    const tr = e.target.closest('[data-fila]'); const c = e.target.dataset.c; if (!tr || !c) return;
+    const f = filas.find((x) => x.id === Number(tr.dataset.fila));
+    if (c === 'incluir') f.incluir = e.target.checked;
+    else { f.datos[c] = e.target.value.trim(); f.corregido = true; if (c === 'monto') f.datos.monto = e.target.value.replace(/[$,\s]/g, ''); }
+    // Solo se refrescan los totales para no perder el foco del campo.
+    const sel = filas.filter(listo);
+    $('#c-total').textContent = sel.length ? `${sel.length} por registrar · ${dinero(sel.reduce((s, x) => s + Number(x.datos.monto), 0))}` : '';
+    $('#c-registrar').disabled = !sel.length || registrando;
+  });
+  $('#t-carga').addEventListener('change', (e) => { if (e.target.dataset.c === 'vendedor' || e.target.dataset.c === 'tipo' || e.target.dataset.c === 'incluir') e.target.dispatchEvent(new Event('input', { bubbles: true })); });
+  $('#t-carga').addEventListener('click', (e) => {
+    const q = e.target.closest('[data-quitar]'), v = e.target.closest('[data-ver]'), r = e.target.closest('[data-reintentar]');
+    if (q) { const i = filas.findIndex((x) => x.id === Number(q.dataset.quitar)); if (i >= 0) filas.splice(i, 1); pintarCarga(); }
+    if (r) { const f = filas.find((x) => x.id === Number(r.dataset.reintentar)); if (f) { f.estado = f.leido && f.datos.dcto ? 'lista' : 'cola'; f.error = ''; pintarCarga(); procesarCola(); } }
+    if (v) { const f = filas.find((x) => x.id === Number(v.dataset.ver)); const d = document.createElement('div'); d.className = 'lupa'; d.innerHTML = `<img src="${f.foto}" alt="">`; d.onclick = () => d.remove(); document.body.appendChild(d); }
+  });
+
+  let registrando = false;
+  $('#c-registrar').addEventListener('click', async () => {
+    const pendientes = filas.filter(listo);
+    if (!pendientes.length) return;
+    const total = pendientes.reduce((s, f) => s + Number(f.datos.monto), 0);
+    const sinVend = pendientes.filter((f) => !f.datos.vendedor).length;
+    if (!confirm(`¿Registrar ${pendientes.length} ticket${pendientes.length === 1 ? '' : 's'} por ${dinero(total)} en ${$('#c-tienda').value}?` + (sinVend ? `\n\n${sinVend} sin vendedor: quedarán "por verificar".` : ''))) return;
+    registrando = true;
+    for (const f of pendientes) {
+      f.estado = 'registrando'; pintarCarga();
+      try {
+        const l = f.leido || {};
+        const r = await api('POST', '/api/carga/registrar', { tienda: $('#c-tienda').value, venta: Object.assign({}, f.datos, {
+          foto: f.foto, term: l.term, tda: l.tda, vend: l.vend, confianza: l.confianza, notas: l.notas, regalo: l.regalo, montoAMano: l.montoAMano, corregido: !!f.corregido,
+          productos: (l.productos || []).map((p) => [p.nombre, p.codigo ? '(' + p.codigo + ')' : '', p.cantidad > 1 ? 'x' + p.cantidad : ''].filter(Boolean).join(' ')).join(' · '),
+        }) });
+        f.estado = 'registrada'; f.folio = r.id; f.yaEstaba = !!r.repetida;
+      } catch (e) { f.estado = 'error'; f.error = e.message; }
+    }
+    registrando = false; pintarCarga();
+  });
+
+  $('#c-limpiar').addEventListener('click', () => {
+    if (filas.some((f) => listo(f)) && !confirm('Hay tickets sin registrar. ¿Quitar todo?')) return;
+    filas.length = 0; pintarCarga();
+  });
+  $('#c-tienda').addEventListener('change', cambiarTienda);
+  const zona = $('#c-zona');
+  zona.addEventListener('click', () => $('#c-archivos').click());
+  $('#c-archivos').addEventListener('change', (e) => { agregar(e.target.files); e.target.value = ''; });
+  zona.addEventListener('dragover', (e) => { e.preventDefault(); zona.classList.add('encima'); });
+  zona.addEventListener('dragleave', () => zona.classList.remove('encima'));
+  zona.addEventListener('drop', (e) => { e.preventDefault(); zona.classList.remove('encima'); agregar(e.dataTransfer.files); });
+  window.addEventListener('beforeunload', (e) => { if (filas.some((f) => listo(f) || f.estado === 'leyendo' || f.estado === 'registrando')) { e.preventDefault(); e.returnValue = ''; } });
+
+  if (clave || sesion) entrar();
+})();

@@ -4,6 +4,13 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 21 de diciembre de 2026  ·  `v0.12.0`
+
+**Lo nuevo**
+
+- Protección contra código inyectado (CSP): el navegador solo ejecuta el código del propio POS. Si alguien lograra meter un script en algún texto, no correría, y así no podría robar la sesión de un gerente.
+- La letra del POS (Nunito) ya viene del propio POS y no de Google: la pantalla aparece más rápido y no depende de otro servicio.
+
 ## 21 de diciembre de 2026  ·  `v0.11.1`
 
 **Lo que se mejoró (diagnóstico de calidad)**

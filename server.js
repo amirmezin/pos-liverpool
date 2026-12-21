@@ -19,8 +19,25 @@ function detectarEntorno() {
 }
 const ENTORNO = detectarEntorno();
 
-// Encabezados de seguridad para todas las respuestas (sin CSP por ahora: la
-// página usa scripts en línea y Google Fonts).
+// Encabezados de seguridad para todas las respuestas.
+// CSP: solo se ejecuta JavaScript servido por el propio POS (nada en línea ni
+// de otros dominios); fuentes propias; fotos de la cámara como blob/data.
+// 'wasm-unsafe-eval' lo necesita el motor de reconocimiento facial.
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self'",
+  "connect-src 'self' data: blob:", // la librería de rostros carga su imagen de calentamiento como data:
+  "media-src 'self' blob:",
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
 app.disable('x-powered-by');
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -28,6 +45,7 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
   if (ENTORNO !== 'local') res.setHeader('Strict-Transport-Security', 'max-age=15552000');
+  res.setHeader('Content-Security-Policy', CSP);
   next();
 });
 // Comprime JS, CSS, HTML y JSON (la librería de rostros pesa varios MB).
@@ -338,6 +356,8 @@ app.use(express.static(path.join(__dirname, 'public'), {
     // no cambió el servidor responde 304 sin volver a mandar el archivo.
     if (ruta.endsWith('.html') || ruta.endsWith('.js') || ruta.endsWith('.css')) {
       res.setHeader('Cache-Control', 'no-cache');
+    } else if (ruta.endsWith('.woff2')) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     }
   },
 }));

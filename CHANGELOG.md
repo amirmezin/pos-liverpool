@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.12.0] - 2026-12-21
+
+### Added
+- Política de seguridad de contenido (CSP) en todas las respuestas: solo corre JavaScript servido por el propio POS (nada en línea ni de otros dominios), sin `<object>`, sin incrustar el POS en otra página (`frame-ancestors 'none'`). Permite `wasm-unsafe-eval` y `connect-src data:/blob:`, que necesita la librería de rostros.
+- Fuente Nunito servida desde el POS (`public/fonts`, variable, latin + latin-ext, licencia OFL) en lugar de Google Fonts; caché de un año.
+
+### Changed
+- Los scripts de `/admin` y `/reportes` pasan a `public/js/pagina-admin.js` y `public/js/pagina-reportes.js` (antes en línea).
+- La foto de artículo que no carga se cambia por su ícono con un escucha global, no con `onerror` en línea.
+
 ## [0.11.1] - 2026-12-21
 
 Diagnóstico de calidad web (Lighthouse 12 en local, tablet 800×1280) y correcciones.
