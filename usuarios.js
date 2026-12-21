@@ -112,7 +112,7 @@ module.exports = function montarUsuarios(app, d) {
   // ── Sesión actual ───────────────────────────────────────────────────
   async function sesion(req) {
     const t = leerToken(req.get('X-POS-Sesion') || req.query.sesion);
-    if (!t) return null;
+    if (!t || t.tipo) return null; // un permiso de 15 min no sirve como sesión
     const u = (await todos()).find(x => x.name === t.id);
     if (!u || !Number(u.activo) || (u.sello || '') !== t.sello) return null;
     return u;
@@ -237,6 +237,35 @@ module.exports = function montarUsuarios(app, d) {
     } catch (e) { falla(res, e); }
   });
 
+  // ── Autorización con contraseña en la tablet ────────────────────────
+  // Para desbloquear horarios o inventario: un gerente de la tienda (o un
+  // admin) escribe su usuario y contraseña. Se entrega un permiso firmado de
+  // 15 minutos, solo para esa tienda.
+  const MIN_PERMISO = 15;
+  app.post('/api/autorizar-clave', async (req, res) => {
+    const b = req.body || {};
+    const usuario = normUsuario(b.usuario);
+    const llave = 'clave:' + req.ip + ':' + usuario;
+    try {
+      if (!configurado()) throw errorU(400, 'ERPNext no está configurado');
+      revisarIntentos(llave);
+      const u = (await todos()).find(x => x.usuario === usuario);
+      const ok = u && Number(u.activo) && await coincide(String(b.clave || ''), u.clave_hash);
+      if (!ok) { anotarFallo(llave); throw errorU(401, 'Usuario o contraseña incorrectos'); }
+      intentos.delete(llave);
+      if (u.rol !== 'Admin' && !u.tiendas.includes(req.tienda)) throw errorU(403, 'No tienes asignada ' + req.tienda);
+      res.json({ ok: true, nombre: u.nombre, token: firmar({ tipo: 'permiso', id: u.name, sello: u.sello || '', tienda: req.tienda, vence: Date.now() + MIN_PERMISO * 60 * 1000 }) });
+    } catch (e) { falla(res, e); }
+  });
+  // Lee el permiso del encabezado X-POS-Autoriza. Regresa { id, nombre } o null.
+  async function permisoClave(req) {
+    const t = leerToken(req.get('X-POS-Autoriza'));
+    if (!t || t.tipo !== 'permiso' || t.tienda !== req.tienda) return null;
+    const u = (await todos()).find(x => x.name === t.id);
+    if (!u || !Number(u.activo) || (u.sello || '') !== t.sello) return null;
+    return { id: u.empleado || null, nombre: u.nombre, usuario: u.usuario };
+  }
+
   // ── Rutas: administración ───────────────────────────────────────────
   app.get('/api/admin/usuarios', conSesion(true), async (req, res) => {
     try { res.json({ usuarios: (await todos()).map(publico) }); } catch (e) { falla(res, e); }
@@ -313,5 +342,5 @@ module.exports = function montarUsuarios(app, d) {
     } catch (e) { falla(res, e); }
   });
 
-  return { porPIN, tieneUsuario, gerentesDeTienda, sesion, tiendasDe, RUTAS: ['/admin/estado', '/admin/inicial', '/sesion', '/sesion/clave', '/sesion/pin', '/admin/usuarios', '/admin/empleados'] };
+  return { porPIN, permisoClave, tieneUsuario, gerentesDeTienda, sesion, tiendasDe, RUTAS: ['/admin/estado', '/admin/inicial', '/sesion', '/sesion/clave', '/sesion/pin', '/admin/usuarios', '/admin/empleados'] };
 };

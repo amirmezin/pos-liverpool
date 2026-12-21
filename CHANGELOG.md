@@ -2,6 +2,20 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.14.0] - 2026-12-21
+
+### Added
+- **Horarios** (`horarios.js`, *Horario Liverpool*): en Check in, "Definir/Cambiar horario" pide usuario y contraseña de un gerente de la tienda o de un admin y abre el editor semanal (entrada/salida o descanso por persona y día, aplicar a varios días, copiar la semana anterior). Al guardar queda **bloqueado**; para cambiarlo se pide de nuevo la contraseña. El horario de Check in ya sale de ERPNext.
+- **Inventario bloqueado** (*Inventario Liverpool*): al terminar un conteo se muestra un resumen de diferencias para **confirmar**; al confirmar se ajusta y el inventario queda bloqueado. Un nuevo conteo pide contraseña de gerente o admin (el servidor responde 423 sin ella). La pantalla de inventario muestra el candado y la fecha del último conteo.
+- `POST /api/autorizar-clave`: usuario + contraseña → permiso de 15 min solo para la tienda de la tablet (encabezado `X-POS-Autoriza`). Un permiso no sirve como sesión.
+- Agenda: lista de servicios Liverpool con **precio** (precio de lista de ERPNext) y **vendedor o facialista** en lista desplegable. La cita guarda servicio, precio y vendedor.
+- Catálogo: los artículos muestran su precio de lista.
+
+### Changed
+- Agenda: ya no se pide ni guarda teléfono del cliente.
+- Check in: el tamaño mínimo de cara es relativo al video (16% del lado corto) en vez de 150 px fijos, con aviso "Aléjate" si está demasiado cerca.
+- Registro de rostro: no se atora en una postura (después de 8 s toma la cara como venga), tope de 60 s y basta con 3 muestras buenas.
+
 ## [0.13.0] - 2026-12-21
 
 ### Added

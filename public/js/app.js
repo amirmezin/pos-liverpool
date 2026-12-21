@@ -235,6 +235,26 @@
     $('#ses-salir', v).addEventListener('click', () => { Datos.cerrarSesion(); cerrarModal(); aviso('Sesión cerrada'); router(); });
   }
 
+  // ── Desbloquear con contraseña de gerente o admin ──────────────────────
+  // Para horarios e inventario. El permiso dura 15 minutos en esta tablet.
+  function pedirClave(motivo, alAutorizar) {
+    if (Datos.permiso()) return alAutorizar(Datos.permiso());
+    const u = Datos.sesion && Datos.sesion();
+    const v = abrirModal(encModal('candado', 'Contraseña de gerente', motivo) +
+      '<form id="f-clave" style="display:flex;flex-direction:column;gap:14px">' +
+      '<div class="grupo"><label class="etiqueta" for="k-u">Usuario</label><input id="k-u" class="campo" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>' +
+      '<div class="grupo"><label class="etiqueta" for="k-c">Contraseña</label><input id="k-c" class="campo" type="password" autocomplete="current-password" required></div>' +
+      '<p style="margin:0;font-size:14px;font-weight:600;color:var(--gris)">' + (Datos.fuentePersonal !== 'erpnext' ? 'Modo prueba: cualquier usuario y contraseña.' : 'Solo un gerente de esta tienda o un administrador.') + '</p>' +
+      '<div class="v-pie"><button type="button" class="btn sec" data-cerrar>Cancelar</button><button class="btn pri" id="k-ok">' + ico('candado', 22) + 'Desbloquear</button></div></form>', 'chica');
+    if (u) $('#k-u', v).value = u.usuario;
+    $('#f-clave', v).addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const b = $('#k-ok', v); b.disabled = true;
+      try { const p = await Datos.autorizarConClave($('#k-u', v).value, $('#k-c', v).value); cerrarModal(); aviso('Desbloqueado por ' + p.nombre); alAutorizar(p); }
+      catch (err) { aviso(err.message); b.disabled = false; }
+    });
+  }
+
   // ── PANTALLA: Inicio ───────────────────────────────────────────────────
   function mosaico(o) {
     const tag = o.href ? 'a' : 'button';
@@ -559,7 +579,7 @@
     const rango = h.dias[0].num + ' – ' + h.dias[6].num + ' ' + new Date(h.dias[6].fecha + 'T12:00:00').toLocaleDateString('es-MX', { month: 'short' });
     app.innerHTML = encabezado('Check in', Datos.tienda().nombre, { atras: true }) + bandaPruebas() +
       '<main class="cuerpo"><section class="panel crece" style="overflow-y:auto">' +
-      '<div class="fila-sb" style="align-items:center"><div><h2>Horario de la semana</h2><p class="nota">' + esc(rango) + (h.filas.some(f => f.turnos.some(t => t && t.sinHorario)) ? ' · los horarios se conectarán con Asistencia' : '') + '</p></div><div style="display:flex;gap:8px"><button class="btn-icono redondo" style="background:var(--fondo);color:var(--acento-osc)" id="b-ant" aria-label="Semana anterior">' + ico('atras', 22, 2.2) + '</button><button class="btn-icono redondo" style="background:var(--fondo);color:var(--acento-osc)" id="b-sig" aria-label="Semana siguiente">' + ico('adelante', 22, 2.2) + '</button></div></div>' +
+      '<div class="fila-sb" style="align-items:center"><div><h2>Horario de la semana</h2><p class="nota">' + esc(rango) + (Datos.fuentePersonal === 'erpnext' ? (h.existe ? ' · ' + ico('candado', 14) + ' Bloqueado' + (h.guardadoPor ? ' · lo definió ' + esc(h.guardadoPor) : '') : ' · aún sin horario') : '') + '</p></div><div style="display:flex;gap:8px">' + (Datos.fuentePersonal === 'erpnext' ? '<button type="button" class="pildora" id="b-horarios" style="border:none;cursor:pointer;background:var(--fondo)"><span style="color:var(--acento-osc)">' + ico('candado', 18) + '</span><span>' + (h.existe ? 'Cambiar horario' : 'Definir horario') + '</span></button>' : '') + '<button class="btn-icono redondo" style="background:var(--fondo);color:var(--acento-osc)" id="b-ant" aria-label="Semana anterior">' + ico('atras', 22, 2.2) + '</button><button class="btn-icono redondo" style="background:var(--fondo);color:var(--acento-osc)" id="b-sig" aria-label="Semana siguiente">' + ico('adelante', 22, 2.2) + '</button></div></div>' +
       '<div class="horario"><span style="font-size:13px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--gris);align-self:end;padding:0 4px 8px">Vendedor</span>' +
       h.dias.map(d => '<span class="dia-cab ' + (d.fecha === hoy ? 'hoy' : '') + '"><b>' + d.nombre + '</b><span>' + d.num + '</span></span>').join('') +
       h.filas.filter(f => f.vendedor.rol !== 'gerente').map(f => '<span class="persona" style="padding:6px 4px">' + avatar(f.vendedor) + '<span class="nom-horario" title="' + esc(f.vendedor.nombre) + '">' + esc(f.vendedor.corto || f.vendedor.nombre) + '</span></span>' +
@@ -582,6 +602,68 @@
     $('#b-ant').addEventListener('click', () => mover(-7));
     $('#b-sig').addEventListener('click', () => mover(7));
     $('#b-check').addEventListener('click', () => modalCheckin(h, idxHoy));
+    const bh = $('#b-horarios');
+    if (bh) bh.addEventListener('click', () => pedirClave(h.existe ? 'El horario de esta semana está bloqueado. Escribe tu contraseña para cambiarlo.' : 'Para definir el horario de la semana', () => { semanaEdicion = h.semana; irA('#/horarios'); }));
+  }
+
+  // ── PANTALLA: Editar horario de la semana (gerente o admin) ────────────
+  let semanaEdicion = null;
+  async function pantallaHorarios() {
+    if (!Datos.permiso() || !semanaEdicion) { aviso('Primero escribe la contraseña de gerente'); return irA('#/checkin'); }
+    const semana = semanaEdicion;
+    const [h, guardado] = await Promise.all([Datos.horarioSemana(semana), Datos.horariosDe(semana)]);
+    const turnos = {}; // 'emp:dia' → { entrada, salida } | { descanso: true }
+    (guardado.turnos || []).forEach(t => { turnos[t.empleado + ':' + t.dia] = t.descanso ? { descanso: true } : { entrada: t.entrada, salida: t.salida }; });
+    const personas = h.filas.map(f => f.vendedor);
+    const rango = h.dias[0].num + ' – ' + h.dias[6].num + ' ' + new Date(h.dias[6].fecha + 'T12:00:00').toLocaleDateString('es-MX', { month: 'short' });
+    app.innerHTML = encabezado('Horario de la semana', rango + ' · ' + Datos.tienda().nombre, { atras: '#/checkin', derecha: '<button class="btn pri" id="h-guardar" style="flex:none;height:48px">' + ico('candado', 20) + 'Guardar y bloquear</button>' }) +
+      '<main class="cuerpo"><section class="panel crece" style="overflow-y:auto">' +
+      '<div class="fila-sb" style="align-items:center"><p class="nota" style="margin:0">Toca un día para poner entrada y salida, o marcar descanso. Desbloqueado por ' + esc(Datos.permiso().nombre) + '.</p>' +
+      (!guardado.existe && guardado.anterior && guardado.anterior.turnos.length ? '<button type="button" class="pildora" id="h-copiar" style="border:none;cursor:pointer;background:var(--fondo)">' + ico('calendario', 18) + 'Copiar semana del ' + esc(guardado.anterior.semana.slice(8, 10) + '/' + guardado.anterior.semana.slice(5, 7)) + '</button>' : '') + '</div>' +
+      '<div class="horario" id="h-grid"></div></section></main>';
+    const celda = (p, i) => {
+      const t = turnos[p.id + ':' + i];
+      if (!t) return '<button type="button" class="celda h-celda" data-p="' + esc(p.id) + '" data-d="' + i + '" style="color:var(--gris)">+</button>';
+      if (t.descanso) return '<button type="button" class="celda h-celda descanso" data-p="' + esc(p.id) + '" data-d="' + i + '">Descanso</button>';
+      return '<button type="button" class="celda h-celda" data-p="' + esc(p.id) + '" data-d="' + i + '">' + esc(t.entrada) + '<small>' + esc(t.salida) + '</small></button>';
+    };
+    function pintar() {
+      $('#h-grid').innerHTML = '<span style="font-size:13px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--gris);align-self:end;padding:0 4px 8px">Persona</span>' +
+        h.dias.map(d => '<span class="dia-cab"><b>' + d.nombre + '</b><span>' + d.num + '</span></span>').join('') +
+        personas.map(p => '<span class="persona" style="padding:6px 4px">' + avatar(p) + '<span class="nom-horario" title="' + esc(p.nombre) + '">' + esc(p.corto || p.nombre) + (p.rol === 'gerente' ? ' <small style="color:var(--gris)">(gerente)</small>' : '') + '</span></span>' + h.dias.map((d, i) => celda(p, i)).join('')).join('');
+      $$('.h-celda').forEach(b => b.addEventListener('click', () => editarCelda(personas.find(p => p.id === b.dataset.p), Number(b.dataset.d))));
+    }
+    function editarCelda(p, dia) {
+      const horas = []; for (let m = 7 * 60; m <= 23 * 60; m += 30) horas.push(String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'));
+      const t = turnos[p.id + ':' + dia] || {};
+      const prev = Object.keys(turnos).filter(k => k.startsWith(p.id + ':')).map(k => turnos[k]).find(x => x.entrada) || { entrada: '11:00', salida: '20:00' };
+      const v = abrirModal(encModal('reloj', p.nombre, 'Turno del ' + h.dias[dia].nombre.toLowerCase() + ' ' + h.dias[dia].num) +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div class="grupo"><label class="etiqueta" for="t-e">Entrada</label><select id="t-e" class="campo">' + horas.map(x => '<option>' + x + '</option>').join('') + '</select></div>' +
+        '<div class="grupo"><label class="etiqueta" for="t-s">Salida</label><select id="t-s" class="campo">' + horas.map(x => '<option>' + x + '</option>').join('') + '</select></div></div>' +
+        '<div class="grupo"><span class="etiqueta">Aplicar a <small>Puedes elegir varios días</small></span><div id="t-dias">' + opcionesHTML(h.dias.map((d, i) => ({ valor: String(i), texto: d.nombre })), { cols: 7, centro: true }) + '</div></div>' +
+        '<div class="v-pie"><button type="button" class="btn sec" id="t-quitar">Quitar</button><button type="button" class="btn sec" id="t-desc">Descanso</button><button type="button" class="btn pri" id="t-ok">' + ico('palomita', 22, 2.6) + 'Poner turno</button></div>', 'chica');
+      $('#t-e', v).value = t.entrada || prev.entrada; $('#t-s', v).value = t.salida || prev.salida;
+      const getDias = activarOpciones($('#t-dias', v), true, () => {});
+      const b0 = $('#t-dias [data-valor="' + dia + '"]', v); if (b0) b0.click();
+      const aplicar = (valor) => {
+        const ds = getDias(); if (!ds.length) return aviso('Elige al menos un día');
+        if (valor && valor.entrada && valor.salida <= valor.entrada) return aviso('La salida debe ser después de la entrada');
+        ds.forEach(x => { const k = p.id + ':' + x; if (valor) turnos[k] = valor; else delete turnos[k]; });
+        cerrarModal(); pintar();
+      };
+      $('#t-ok', v).addEventListener('click', () => aplicar({ entrada: $('#t-e', v).value, salida: $('#t-s', v).value }));
+      $('#t-desc', v).addEventListener('click', () => aplicar({ descanso: true }));
+      $('#t-quitar', v).addEventListener('click', () => aplicar(null));
+    }
+    pintar();
+    const bc = $('#h-copiar');
+    if (bc) bc.addEventListener('click', () => { guardado.anterior.turnos.forEach(t => { turnos[t.empleado + ':' + t.dia] = t.descanso ? { descanso: true } : { entrada: t.entrada, salida: t.salida }; }); bc.remove(); pintar(); aviso('Se copió el horario; revísalo y guarda'); });
+    $('#h-guardar').addEventListener('click', () => {
+      const lista = Object.keys(turnos).map(k => { const [empleado, d] = k.split(':'); const t = turnos[k]; return Object.assign({ empleado, dia: Number(d) }, t); });
+      if (!lista.length) return aviso('Pon al menos un turno');
+      if (!Datos.permiso()) { aviso('Pasaron más de 15 minutos: vuelve a escribir la contraseña'); return pedirClave('Para guardar el horario', () => $('#h-guardar').click()); }
+      enviar($('#h-guardar'), () => Datos.guardarHorarios(semana, lista), (r) => { aviso('Horario guardado y bloqueado · ' + r.turnos + ' turnos'); semanaVista = semana; irA('#/checkin'); });
+    });
   }
 
   // ── VENTANA: Check in con reconocimiento facial ────────────────────────
@@ -714,7 +796,7 @@
     const [h, citas, sinCita] = await Promise.all([Datos.horarioSemana(hoy), Datos.citasDe(dia), Datos.facialesSinCitaDe(dia)]);
     const cuenta = (e) => citas.filter(c => estadoDe(c) === e).length;
     const textoDia = fechaLarga(new Date(dia + 'T12:00:00'));
-    const etqs = (c) => [c.servicio, c.dcto ? 'Dcto ' + c.dcto : '', c.facialNum ? 'Facial ' + c.facialNum + (c.facialTotal ? ' de ' + c.facialTotal : '') : '',
+    const etqs = (c) => [c.servicio ? c.servicio + (c.precio ? ' · ' + dinero(c.precio) : '') : '', c.vendedorId && !c.realizado ? 'Atiende ' + ((Datos.vendedor(c.vendedorId) || {}).nombre || '') : '', c.dcto ? 'Dcto ' + c.dcto : '', c.facialNum ? 'Facial ' + c.facialNum + (c.facialTotal ? ' de ' + c.facialTotal : '') : '',
       c.realizado ? ((Datos.vendedor(c.realizado.facialistaId) || {}).nombre || '') + (c.realizado.lugar ? ' · ' + c.realizado.lugar : '') : '']
       .filter(Boolean).map(t => '<span class="etq">' + esc(t) + '</span>').join('');
     app.innerHTML = encabezado('Agenda de faciales', 'Floww Liverpool · ' + Datos.tienda().nombre, {
@@ -741,7 +823,7 @@
   }
 
   function modalAccionesCita(c, e) {
-    const sub = c.hora + ' · ' + fechaLarga(new Date(c.fecha + 'T12:00:00')) + (c.telefono ? ' · Tel. ' + c.telefono : '');
+    const sub = c.hora + ' · ' + fechaLarga(new Date(c.fecha + 'T12:00:00')) + (c.servicio ? ' · ' + c.servicio : '') + (c.precio ? ' · ' + dinero(c.precio) : '');
     const v = abrirModal(encModal('calendario', c.cliente, sub) +
       (c.notas ? '<p style="margin:0;font-weight:600;color:var(--tinta-2)">' + esc(c.notas) + '</p>' : '') +
       '<div style="display:grid;gap:10px">' +
@@ -760,28 +842,36 @@
   }
 
   // Alta o cambio de una cita.
-  function modalCita(c, fechaInicial) {
+  async function modalCita(c, fechaInicial) {
+    let servicios = [], personal = [];
+    try { [servicios, personal] = await Promise.all([Datos.serviciosAgenda(), Datos.vendedores()]); } catch (e) { aviso('No se pudo leer el catálogo: ' + e.message); }
+    const grupos = {}; servicios.forEach(s => { (grupos[s.grupo || 'Servicios'] = grupos[s.grupo || 'Servicios'] || []).push(s); });
     const horas = []; for (let m = 9 * 60; m <= 21 * 60; m += 15) horas.push(String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'));
     const horaSel = c ? c.hora : '';
     const v = abrirModal(encModal('calendario', c ? 'Cambiar cita' : 'Nueva cita', c ? c.cliente : 'Agenda un facial en ' + Datos.tienda().nombre) +
       '<form id="f-cita" class="v-cols"><div class="col">' +
       '<div class="grupo"><label class="etiqueta" for="ci-cli">Nombre del cliente</label><input id="ci-cli" class="campo" required maxlength="120" autocomplete="off" placeholder="Nombre completo"></div>' +
-      '<div class="grupo"><label class="etiqueta" for="ci-tel">Teléfono <small>Opcional</small></label><input id="ci-tel" class="campo" inputmode="tel" maxlength="20" autocomplete="off" placeholder="10 dígitos"></div>' +
+      '<div class="grupo"><label class="etiqueta" for="ci-vend">Vendedor o facialista <small>Opcional</small></label><select id="ci-vend" class="campo"><option value="">Sin asignar</option>' + personal.map(p => '<option value="' + esc(p.id) + '">' + esc(p.nombre) + (p.rol === 'gerente' ? ' (gerente)' : '') + '</option>').join('') + '</select></div>' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div class="grupo"><label class="etiqueta" for="ci-fecha">Fecha</label><input id="ci-fecha" class="campo" type="date" required></div>' +
       '<div class="grupo"><label class="etiqueta" for="ci-hora">Hora</label><select id="ci-hora" class="campo" required><option value="">Elige…</option>' + horas.map(x => '<option' + (x === horaSel ? ' selected' : '') + '>' + x + '</option>').join('') + (horaSel && !horas.includes(horaSel) ? '<option selected>' + esc(horaSel) + '</option>' : '') + '</select></div></div>' +
       '</div><div class="sep"></div><div class="col">' +
-      '<div class="grupo"><label class="etiqueta" for="ci-srv">Servicio o paquete <small>Opcional</small></label><input id="ci-srv" class="campo" maxlength="140" autocomplete="off" placeholder="Ej. Facial Hidratación Profunda 50 min"></div>' +
+      '<div class="grupo"><label class="etiqueta" for="ci-srv">Servicio o paquete <span class="precio-cita" id="ci-precio"></span></label><select id="ci-srv" class="campo"><option value="">Elige el servicio…</option>' +
+        Object.keys(grupos).map(g => '<optgroup label="' + esc(g) + '">' + grupos[g].map(s => '<option value="' + esc(s.codigo) + '">' + esc(s.nombre) + (s.precio ? ' — ' + dinero(s.precio) : '') + '</option>').join('') + '</optgroup>').join('') +
+        (c && c.servicio && !c.servicioCodigo ? '<option value="" selected>' + esc(c.servicio) + '</option>' : '') + '</select></div>' +
       '<div class="grupo"><span class="etiqueta">Paquete <small>Si ya lo compró</small></span><div style="display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:10px"><input id="ci-dcto" class="campo" inputmode="numeric" maxlength="30" placeholder="Dcto" aria-label="Número de documento de la venta"><input id="ci-num" class="campo" inputmode="numeric" maxlength="2" placeholder="Facial #" aria-label="Número de facial"><input id="ci-tot" class="campo" inputmode="numeric" maxlength="2" placeholder="De" aria-label="Total de faciales"></div></div>' +
       '<div class="grupo"><label class="etiqueta" for="ci-notas">Notas <small>Opcional</small></label><input id="ci-notas" class="campo" maxlength="500" autocomplete="off"></div>' +
       '</div></form>' +
       '<div class="v-pie"><button type="button" class="btn sec" data-cerrar>Cancelar</button><button type="submit" form="f-cita" class="btn pri" id="ci-ok">' + ico('palomita', 22, 2.6) + (c ? 'Guardar cambios' : 'Agendar cita') + '</button></div>');
-    const val = { 'ci-cli': c && c.cliente, 'ci-tel': c && c.telefono, 'ci-fecha': (c && c.fecha) || fechaInicial || Datos.fechaISO(), 'ci-srv': c && c.servicio, 'ci-dcto': c && c.dcto, 'ci-num': c && c.facialNum, 'ci-tot': c && c.facialTotal, 'ci-notas': c && c.notas };
+    const val = { 'ci-cli': c && c.cliente, 'ci-vend': c && c.vendedorId, 'ci-fecha': (c && c.fecha) || fechaInicial || Datos.fechaISO(), 'ci-srv': c && c.servicioCodigo, 'ci-dcto': c && c.dcto, 'ci-num': c && c.facialNum, 'ci-tot': c && c.facialTotal, 'ci-notas': c && c.notas };
     Object.keys(val).forEach(k => { if (val[k] != null) $('#' + k, v).value = val[k]; });
     $('#ci-fecha', v).min = Datos.fechaISO();
+    const verPrecio = () => { const s = servicios.find(x => x.codigo === $('#ci-srv', v).value); $('#ci-precio', v).textContent = s && s.precio ? dinero(s.precio) : ''; };
+    $('#ci-srv', v).addEventListener('change', verPrecio); verPrecio();
     $('#f-cita', v).addEventListener('submit', (ev) => {
       ev.preventDefault();
-      const datos = { id: c ? c.id : undefined, cliente: $('#ci-cli', v).value.trim(), telefono: $('#ci-tel', v).value.trim(), fecha: $('#ci-fecha', v).value, hora: $('#ci-hora', v).value,
-        servicio: $('#ci-srv', v).value.trim(), dcto: $('#ci-dcto', v).value.trim(), facialNum: $('#ci-num', v).value.trim(), facialTotal: $('#ci-tot', v).value.trim(), notas: $('#ci-notas', v).value.trim() };
+      const srv = servicios.find(x => x.codigo === $('#ci-srv', v).value);
+      const datos = { id: c ? c.id : undefined, cliente: $('#ci-cli', v).value.trim(), vendedor: $('#ci-vend', v).value || null, fecha: $('#ci-fecha', v).value, hora: $('#ci-hora', v).value,
+        servicioCodigo: srv ? srv.codigo : '', servicio: srv ? srv.nombre : (c && !c.servicioCodigo ? c.servicio : ''), precio: srv ? srv.precio : null, dcto: $('#ci-dcto', v).value.trim(), facialNum: $('#ci-num', v).value.trim(), facialTotal: $('#ci-tot', v).value.trim(), notas: $('#ci-notas', v).value.trim() };
       if (!datos.cliente || !datos.fecha || !datos.hora) return aviso('Faltan cliente, fecha u hora');
       enviar($('#ci-ok', v), () => Datos.guardarCita(datos), () => {
         cerrarModal();
@@ -841,9 +931,14 @@
   }
 
   // ── PANTALLA: Inventario ───────────────────────────────────────────────
-  function pantallaInventario() {
-    const ult = Datos.ultimoConteo();
-    app.innerHTML = encabezado('Inventario', Datos.tienda().nombre, { atras: true, derecha: ult ? '<span class="pildora"><span style="color:var(--acento-osc)">' + ico('reloj', 20) + '</span>Último conteo: ' + esc(ult) + '</span>' : undefined }) + bandaPruebas() +
+  let estadoInv = null;
+  async function pantallaInventario() {
+    try { estadoInv = await Datos.estadoInventario(); } catch (e) { estadoInv = null; }
+    const ult = Datos.fuentePersonal === 'erpnext'
+      ? (estadoInv && estadoInv.ultimoConteo ? String(estadoInv.ultimoConteo).slice(0, 16) : null)
+      : Datos.ultimoConteo();
+    const pill = (estadoInv && estadoInv.bloqueado ? ico('candado', 20) + 'Bloqueado · ' : ico('reloj', 20)) + (ult ? 'Último conteo: ' + esc(ult) : 'Sin conteo todavía');
+    app.innerHTML = encabezado('Inventario', Datos.tienda().nombre, { atras: true, derecha: '<span class="pildora"><span style="color:var(--acento-osc);display:flex;align-items:center;gap:6px">' + pill + '</span></span>' }) + bandaPruebas() +
       '<main class="rejilla-3">' +
       mosaico({ href: '#/existencias/insumos', icono: 'matraz', titulo: 'Existencias insumos', sub: 'Lo que hay para cabina y servicios' }) +
       mosaico({ href: '#/existencias/mercancia', icono: 'caja', titulo: 'Existencias mercancía', sub: 'Producto para venta en la isla' }) +
@@ -864,7 +959,11 @@
       '<div class="opciones" id="g-c" style="grid-template-columns:repeat(2,minmax(0,1fr))">' + ops.map(o => '<button type="button" class="op" style="min-height:84px;gap:14px" data-valor="' + o[0] + '"><span class="v-ico">' + ico(o[1], 28) + '</span><span style="display:flex;flex-direction:column"><span style="font-size:18px;font-weight:800">' + NOMBRE_TIPO[o[0]] + '</span><span style="font-size:13px;font-weight:600;color:var(--gris)">' + o[2] + '</span></span></button>').join('') + '</div>' +
       '<div class="v-pie"><button class="btn sec" data-cerrar>Cancelar</button><button class="btn pri" id="b-ok" disabled>Empezar conteo</button></div>', 'chica');
     const get = activarOpciones($('#g-c', v), false, (t) => { $('#b-ok', v).disabled = false; $('#b-ok', v).textContent = 'Empezar conteo de ' + NOMBRE_TIPO[t].toLowerCase(); });
-    $('#b-ok', v).addEventListener('click', () => { cerrarModal(); location.hash = '#/conteo/' + get(); });
+    $('#b-ok', v).addEventListener('click', () => {
+      const ir = () => { cerrarModal(); location.hash = '#/conteo/' + get(); };
+      if (estadoInv && estadoInv.bloqueado) return pedirClave('El inventario está bloqueado desde el último conteo. Escribe tu contraseña para contar de nuevo.', ir);
+      ir();
+    });
   }
 
   // Buscador de artículos reutilizable: input + resultados; al tocar uno
@@ -916,7 +1015,18 @@
     $('#b-ok').addEventListener('click', () => {
       const conteos = filas.map((f, i) => ({ codigo: f.codigo, contado: valores[i], zona: f.t === 'merma' ? 'merma' : 'tienda', tipoOrigen: f.t })).filter(c => c.contado != null && String(c.contado).trim() !== '').map(c => Object.assign(c, { contado: Number(c.contado) }));
       if (!conteos.length) return aviso('Escribe al menos una cantidad');
-      enviar($('#b-ok'), () => Datos.registrarConteo(tipo, conteos), (r) => { aviso(r && r.ajustes != null ? 'Conteo guardado · ' + r.ajustes + ' ajustes' : 'Conteo guardado'); location.hash = '#/inventario'; });
+      // Confirmación: se muestran las diferencias antes de ajustar y bloquear.
+      const difs = filas.map((f, i) => ({ f, c: valores[i] })).filter(x => x.c != null && String(x.c).trim() !== '' && Number(x.c) !== Number(x.f.cantidad));
+      const v = abrirModal(encModal('portapapeles', 'Confirmar conteo', conteos.length + ' artículos contados · ' + difs.length + ' con diferencia') +
+        '<div class="lista-scroll" style="max-height:300px">' + (difs.map(x => { const d = Number(x.c) - Number(x.f.cantidad); return '<div class="fila-sb" style="padding:8px 4px;border-bottom:1px solid var(--borde)"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700">' + esc(x.f.nombre) + '</span><span style="flex-shrink:0;font-weight:800;color:' + (d < 0 ? 'var(--rojo)' : 'var(--verde)') + '">' + x.f.cantidad + ' → ' + Number(x.c) + ' (' + (d > 0 ? '+' : '') + d + ')</span></div>'; }).join('') || '<p class="nota">Todo coincide con lo que hay en el sistema.</p>') + '</div>' +
+        '<p style="margin:0;font-weight:600;color:var(--tinta-2)">Al confirmar se ajusta el inventario y queda <b>bloqueado</b>: para volver a contar se pedirá la contraseña de un gerente o administrador.</p>' +
+        '<div class="v-pie"><button type="button" class="btn sec" data-cerrar>Seguir contando</button><button type="button" class="btn pri" id="c-ok">' + ico('candado', 22) + 'Confirmar y bloquear</button></div>', 'chica');
+      const listo = (r) => { cerrarModal(); Datos.olvidarPermiso(); aviso((r && r.ajustes != null ? 'Conteo confirmado · ' + r.ajustes + ' ajustes' : 'Conteo confirmado') + ' · inventario bloqueado'); location.hash = '#/inventario'; };
+      const mandar = () => Datos.registrarConteo(tipo, conteos).then(listo).catch((e) => {
+        if (e.codigo === 'clave') { cerrarModal(); return pedirClave('El inventario está bloqueado. Escribe tu contraseña para confirmar el conteo.', mandar); }
+        aviso(e.message); const b = $('#c-ok'); if (b) b.disabled = false;
+      });
+      $('#c-ok', v).addEventListener('click', () => { $('#c-ok', v).disabled = true; mandar(); });
     });
   }
 
@@ -1090,8 +1200,9 @@
       if (r === 'tienda') await pantallaTienda(false);
       else if (r === 'ventas') await pantallaVentas();
       else if (r === 'checkin') await pantallaCheckin();
+      else if (r === 'horarios') await pantallaHorarios();
       else if (r === 'floww') await pantallaFloww();
-      else if (r === 'inventario') pantallaInventario();
+      else if (r === 'inventario') await pantallaInventario();
       else if (r === 'existencias' && NOMBRE_TIPO[partes[1]]) await pantallaExistencias(partes[1]);
       else if (r === 'conteo' && NOMBRE_TIPO[partes[1]]) await pantallaConteo(partes[1]);
       else if (r === 'catalogo' && (partes[1] === 'servicios' || partes[1] === 'productos')) await pantallaCatalogo(partes[1]);

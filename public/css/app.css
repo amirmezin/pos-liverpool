@@ -402,3 +402,9 @@ main.panel{flex-grow:1;overflow-y:auto}
   .lista-scroll{max-height:240px}
   .pie{font-size:12px}
 }
+
+/* Editor de horarios */
+.h-celda{font:inherit;font-size:14px;font-weight:800;color:var(--tinta);cursor:pointer;width:100%}
+.h-celda.descanso{color:var(--gris)}
+.h-celda:focus-visible{outline:2px solid var(--acento)}
+.precio-cita{font-size:18px;font-weight:800;color:var(--acento-osc)}

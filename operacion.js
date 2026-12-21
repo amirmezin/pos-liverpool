@@ -104,7 +104,7 @@ module.exports = function montarOperacion(app, d) {
     else filtros.push(['is_stock_item', '=', 1], ['is_sales_item', '=', 1], ['item_group', '!=', GRUPO_INSUMOS]);
     const extra = { limit_page_length: String(limite || 40), order_by: 'item_name asc' };
     if (q) extra.or_filters = JSON.stringify([['item_name', 'like', `%${q}%`], ['name', 'like', `%${q}%`], ['item_group', 'like', `%${q}%`]]);
-    return listaERP('Item', ['name', 'item_name', 'item_group', 'stock_uom', 'image'], filtros, extra);
+    return listaERP('Item', ['name', 'item_name', 'item_group', 'stock_uom', 'image', 'standard_rate'], filtros, extra);
   }
   app.get('/api/articulos', async (req, res) => {
     if (!configurado()) return res.json({ articulos: [] });
@@ -116,7 +116,7 @@ module.exports = function montarOperacion(app, d) {
       if (tipo !== 'servicio' && filas.length) {
         (await existenciasDe([almacen(req.tienda)], filas.map(f => f.name))).forEach(b => { stock[b.item_code] = b.actual_qty; });
       }
-      res.json({ articulos: filas.map(f => ({ codigo: f.name, nombre: f.item_name || f.name, grupo: f.item_group, unidad: f.stock_uom, imagen: f.image ? '/api/imagen?ruta=' + enc(f.image) : null, existencia: tipo === 'servicio' ? null : (stock[f.name] || 0) })) });
+      res.json({ articulos: filas.map(f => ({ codigo: f.name, nombre: f.item_name || f.name, grupo: f.item_group, unidad: f.stock_uom, imagen: f.image ? '/api/imagen?ruta=' + enc(f.image) : null, precio: Number(f.standard_rate) || null, existencia: tipo === 'servicio' ? null : (stock[f.name] || 0) })) });
     } catch (e) { fallo(res, e); }
   });
 
@@ -136,10 +136,27 @@ module.exports = function montarOperacion(app, d) {
   });
 
   // ── Conteo: ajusta la diferencia contra lo que dice ERPNext ────────────
+  // Bloqueo del inventario: después de confirmar un conteo, el siguiente
+  // necesita la contraseña de un gerente de la tienda o de un admin.
+  const DT_INV = '/api/resource/' + enc('Inventario Liverpool');
+  async function estadoInventario(tienda) {
+    try { return (await erp(`${DT_INV}/${enc(tienda)}`)).data; } catch (e) { if (e.estado === 404) return null; throw e; }
+  }
+  app.get('/api/inventario/estado', async (req, res) => {
+    if (!configurado()) return res.json({ bloqueado: false });
+    try {
+      const x = await estadoInventario(req.tienda);
+      res.json({ bloqueado: !!(x && Number(x.bloqueado)), ultimoConteo: x ? x.ultimo_conteo : null, confirmadoPor: x ? x.confirmado_por : null });
+    } catch (e) { fallo(res, e); }
+  });
+
   app.post('/api/conteo', async (req, res) => {
     const b = req.body || {};
     if (!configurado()) return res.status(400).json({ error: 'ERPNext no está configurado' });
     try {
+      const estado = await estadoInventario(req.tienda);
+      const quien = d.usuarios ? await d.usuarios.permisoClave(req) : null;
+      if (estado && Number(estado.bloqueado) && !quien) return res.status(423).json({ error: 'El inventario está bloqueado. Un gerente o administrador debe escribir su contraseña.', codigo: 'clave' });
       const lineas = (b.conteos || []).filter(c => c && c.codigo && c.contado !== '' && c.contado != null && !isNaN(Number(c.contado)) && Number(c.contado) >= 0);
       if (!lineas.length) throw errorUsuario(400, 'No hay cantidades contadas');
       const resultado = { entradas: [], ajustes: 0 };
@@ -160,7 +177,14 @@ module.exports = function montarOperacion(app, d) {
         if (bajan.length) resultado.entradas.push(await moverInventario('Material Issue', bajan, nota));
         resultado.ajustes += suben.length + bajan.length;
       }
-      res.json(Object.assign({ ok: true }, resultado));
+      // Conteo confirmado: el inventario queda bloqueado.
+      const marca = { bloqueado: 1, ultimo_conteo: fechaHoraMX(), confirmado_por: quien ? quien.nombre : 'Conteo sin contraseña (inventario abierto)', resumen: `${b.tipo || 'conteo'}: ${lineas.length} artículos contados, ${resultado.ajustes} ajustes` };
+      if (quien) marca.desbloqueado_por = quien.nombre + ' · ' + marca.ultimo_conteo;
+      try {
+        if (estado) await erp(`${DT_INV}/${enc(req.tienda)}`, { method: 'PUT', body: JSON.stringify(marca) });
+        else await erp(DT_INV, { method: 'POST', body: JSON.stringify(Object.assign({ tienda: req.tienda }, marca)) });
+      } catch (e) { console.error('[conteo] no se pudo marcar el bloqueo:', e.message); resultado.aviso = 'No se pudo marcar el bloqueo del inventario'; }
+      res.json(Object.assign({ ok: true, bloqueado: true }, resultado));
     } catch (e) { e.cuerpo ? res.status(422).json({ error: 'ERPNext no aceptó el conteo: ' + mensajeERP(e) }) : fallo(res, e); }
   });
 

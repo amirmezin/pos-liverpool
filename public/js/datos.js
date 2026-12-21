@@ -213,6 +213,16 @@
       const personal = await this.vendedores();
       const lunes = lunesDe(fechaCualquiera || fechaISO());
       const dias = Array.from({ length: 7 }, (_, i) => { const d = new Date(lunes); d.setDate(d.getDate() + i); return d; });
+      if (this.fuentePersonal === 'erpnext') {
+        let h = { turnos: [] };
+        try { h = await this.horariosDe(fechaISO(lunes)); } catch (e) { console.warn('Horarios:', e.message); }
+        const de = {}; (h.turnos || []).forEach(t => { de[t.empleado + ':' + t.dia] = t; });
+        return {
+          semana: fechaISO(lunes), existe: !!h.existe, bloqueado: !!h.bloqueado, guardadoPor: h.guardadoPor || '', anterior: h.anterior || null,
+          dias: dias.map(d => ({ fecha: fechaISO(d), num: d.getDate(), nombre: ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'][(d.getDay() + 6) % 7] })),
+          filas: personal.map(v => ({ vendedor: v, turnos: dias.map((d, i) => { const t = de[v.id + ':' + i]; return !t ? { sinHorario: true } : (t.descanso ? null : { entrada: t.entrada, salida: t.salida }); }) }))
+        };
+      }
       return espera({
         dias: dias.map(d => ({ fecha: fechaISO(d), num: d.getDate(), nombre: ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'][(d.getDay() + 6) % 7] })),
         // Los horarios reales vendrán de Asistencia; mientras tanto, el
@@ -370,13 +380,13 @@
   const demo = Object.assign({}, window.Datos);
   const D = window.Datos;
   const enERP = () => D.fuentePersonal === 'erpnext';
-  async function pedir(url, metodo, cuerpo) {
+  async function pedir(url, metodo, cuerpo, encabezados) {
     if (!metodo) return obtenerJSON(url);
     let r;
-    try { r = await apiFetch(url, { method: metodo, body: cuerpo ? JSON.stringify(cuerpo) : undefined }); }
+    try { r = await apiFetch(url, { method: metodo, body: cuerpo ? JSON.stringify(cuerpo) : undefined, headers: encabezados || undefined }); }
     catch (e) { const x = new Error('Sin conexión'); x.sinRed = true; throw x; }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { const x = new Error(j.error || ('Error ' + r.status)); x.estado = r.status; throw x; }
+    if (!r.ok) { const x = new Error(j.error || ('Error ' + r.status)); x.estado = r.status; x.codigo = j.codigo; throw x; }
     return j;
   }
 
@@ -471,6 +481,33 @@
     catch (e) { if (e.sinRed || e.estado >= 500) { encolar('cortesia', datos); return { ok: true, enCola: true }; } throw e; }
   };
 
+  // ── Permiso con contraseña (gerente o admin) para desbloquear ──
+  // Dura 15 minutos y es solo para la tienda de esta tablet.
+  let permiso = null;
+  const permisoVigente = () => permiso && permiso.vence > Date.now();
+  D.autorizarConClave = async function (usuario, clave) {
+    if (!enERP()) { permiso = { token: 'demo', nombre: 'Gerente (prueba)', vence: Date.now() + 15 * 60000 }; return permiso; }
+    const j = await pedir('/api/autorizar-clave', 'POST', { usuario, clave });
+    permiso = { token: j.token, nombre: j.nombre, vence: Date.now() + 14 * 60000 };
+    return permiso;
+  };
+  D.permiso = () => (permisoVigente() ? permiso : null);
+  D.olvidarPermiso = () => { permiso = null; };
+
+  // ── Horarios ──
+  D.horariosDe = async function (semana) {
+    if (!enERP()) return { semana, existe: false, turnos: [] };
+    return pedir('/api/horarios?semana=' + semana);
+  };
+  D.guardarHorarios = async function (semana, turnos) {
+    if (!enERP()) throw new Error('En modo prueba los horarios no se guardan');
+    return pedir('/api/horarios', 'POST', { semana, turnos }, permisoVigente() ? { 'X-POS-Autoriza': permiso.token } : null);
+  };
+  D.serviciosAgenda = async function () {
+    if (!enERP()) return [{ codigo: 'SRV-001', nombre: 'Facial 50 min (ejemplo)', grupo: 'Faciales', precio: 1200 }];
+    return (await pedir('/api/citas/servicios')).servicios || [];
+  };
+
   // ── Agenda de faciales (propia, en ERPNext) ──
   // Una sola consulta trae las citas y los faciales sin cita del día; si se
   // piden a la vez, la segunda espera a la primera.
@@ -517,7 +554,7 @@
   };
   D.catalogo = async function (tipo) {
     if (!enERP()) return demo.catalogo.call(D, tipo);
-    return (await D.buscarArticulos(tipo === 'servicios' ? 'servicio' : 'mercancia', '')).map(a => ({ sku: a.codigo, nombre: a.nombre, precio: 0, nota: a.existencia == null ? (a.grupo || '') : ('Existencia: ' + a.existencia) }));
+    return (await D.buscarArticulos(tipo === 'servicios' ? 'servicio' : 'mercancia', '')).map(a => ({ sku: a.codigo, nombre: a.nombre, precio: a.precio || 0, nota: a.existencia == null ? (a.grupo || '') : ('Existencia: ' + a.existencia) }));
   };
   // conteos: [{ codigo, contado, zona: 'tienda'|'merma' }]
   D.registrarConteo = async function (tipo, conteos) {
@@ -525,7 +562,11 @@
       const mapa = {}; conteos.forEach(c => { mapa[(c.zona === 'merma' ? 'merma' : (c.tipoOrigen || 'mercancia')) + ':' + c.codigo] = c.contado; });
       return demo.registrarConteo.call(D, tipo, mapa);
     }
-    return pedir('/api/conteo', 'POST', { tipo, conteos });
+    return pedir('/api/conteo', 'POST', { tipo, conteos }, permisoVigente() ? { 'X-POS-Autoriza': permiso.token } : null);
+  };
+  D.estadoInventario = async function () {
+    if (!enERP()) return { bloqueado: false };
+    return pedir('/api/inventario/estado');
   };
   D.recibirMercancia = async function (lineas) {
     if (!enERP()) return demo.recibirMercancia.call(D, lineas.map(l => ({ sku: l.codigo, cantidad: l.cantidad })));

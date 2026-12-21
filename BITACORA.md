@@ -4,6 +4,19 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 21 de diciembre de 2026  ·  `v0.14.0`
+
+**Lo nuevo**
+
+- **Horarios:** desde Check in, un gerente o administrador escribe su contraseña y define el horario de la semana. Al guardarlo queda bloqueado; para cambiarlo hay que volver a escribir la contraseña.
+- **Inventario bloqueado:** al terminar un conteo se muestra un resumen para confirmar. Después de confirmar, el inventario queda bloqueado y un nuevo conteo pide contraseña de gerente o administrador.
+- **Agenda:** al agendar se elige el servicio de una lista con su precio (para mostrárselo al cliente) y quién vende o hace el facial. Ya no se pide teléfono.
+
+**Lo que se arregló**
+
+- Check in: la cara se detecta a más distancia de la tablet.
+- El registro del rostro ya no se queda atorado en "Sube un poco la barbilla".
+
 ## 21 de diciembre de 2026  ·  `v0.13.0`
 
 **Lo nuevo**

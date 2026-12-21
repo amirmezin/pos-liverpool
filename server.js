@@ -333,7 +333,9 @@ usuarios = require('./usuarios')(app, { erp, listaERP, cache, fechaHoraMX, ERP_C
 // Ventas, cortesías, inventario y tablets autorizadas.
 const operacion = require('./operacion')(app, { erp, listaERP, conCache, cache, fechaHoraMX, validarPIN, subirFoto, errorERP, ERP_CONFIGURADO, usuarios, ERP_URL: ERP.url, ERP_AUTH: `token ${ERP.llave}:${ERP.secreto}` });
 // Agenda propia de faciales (mientras no hay Flowww).
-require('./citas')(app, { erp, listaERP, fechaHoraMX, subirFoto, ERP_CONFIGURADO });
+// Horarios semanales del personal (los define un gerente o admin con contraseña).
+require('./horarios')(app, { erp, listaERP, fechaHoraMX, personalDeTienda, ERP_CONFIGURADO, usuarios });
+require('./citas')(app, { erp, listaERP, conCache, fechaHoraMX, subirFoto, ERP_CONFIGURADO });
 const voucher = require('./voucher')(app, { erp, listaERP, conCache, fechaHoraMX, subirFoto, errorERP, ERP_CONFIGURADO });
 const reportes = require('./reportes')(app, { erp, listaERP, conCache, fechaHoraMX, validarPIN, ERP_CONFIGURADO, usuarios });
 require('./carga')(app, { erp, listaERP, conCache, fechaHoraMX, subirFoto, llaveCompu: reportes.llaveCompu, leerConIA: voucher.leerConIA, aVenta: voucher.aVenta });

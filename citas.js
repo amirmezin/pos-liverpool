@@ -11,10 +11,10 @@
 // ─────────────────────────────────────────────────────────────────────────
 const DT = 'Cita Liverpool';
 const URL_DT = '/api/resource/' + encodeURIComponent(DT);
-const CAMPOS = ['name', 'fecha', 'hora', 'estado', 'sin_cita', 'cliente', 'telefono', 'servicio', 'dcto', 'facial_num', 'facial_total', 'facialista', 'lugar', 'hora_realizado', 'agendado_por', 'notas'];
+const CAMPOS = ['name', 'fecha', 'hora', 'estado', 'sin_cita', 'cliente', 'servicio', 'servicio_codigo', 'precio', 'vendedor', 'dcto', 'facial_num', 'facial_total', 'facialista', 'lugar', 'hora_realizado', 'agendado_por', 'notas'];
 
 module.exports = function montarCitas(app, d) {
-  const { erp, listaERP, fechaHoraMX, subirFoto } = d;
+  const { erp, listaERP, fechaHoraMX, subirFoto } = d; // d.conCache para el catálogo de servicios
   const enc = encodeURIComponent;
   const errorU = (estado, msg) => Object.assign(new Error(msg), { estado, usuario: true });
   function falla(res, e) {
@@ -28,8 +28,8 @@ module.exports = function montarCitas(app, d) {
   const texto = (x, n) => String(x == null ? '' : x).trim().slice(0, n);
   const entero = (x) => { const n = parseInt(x, 10); return Number.isFinite(n) && n > 0 && n < 100 ? n : null; };
   const aCita = (f) => ({
-    id: f.name, fecha: f.fecha, hora: f.hora, estado: f.estado, sinCita: !!Number(f.sin_cita), cliente: f.cliente, telefono: f.telefono || '',
-    servicio: f.servicio || '', dcto: f.dcto || '', facialNum: f.facial_num || null, facialTotal: f.facial_total || null,
+    id: f.name, fecha: f.fecha, hora: f.hora, estado: f.estado, sinCita: !!Number(f.sin_cita), cliente: f.cliente,
+    servicio: f.servicio || '', servicioCodigo: f.servicio_codigo || '', precio: f.precio == null ? null : Number(f.precio), vendedorId: f.vendedor || null, dcto: f.dcto || '', facialNum: f.facial_num || null, facialTotal: f.facial_total || null,
     realizado: f.estado === 'Realizada' ? { facialistaId: f.facialista || null, lugar: f.lugar || '', hora: f.hora_realizado || '' } : null,
     notas: f.notas || '',
   });
@@ -39,16 +39,37 @@ module.exports = function montarCitas(app, d) {
     if (c.tienda !== req.tienda) throw errorU(403, 'Esa cita es de otra tienda');
     return c;
   }
-  function datosCita(b) {
+  // Nombres de ERPNext que llegaron con acentos mal codificados ("Ã³" → "ó").
+  const arreglar = (s) => { s = String(s || ''); if (!/[ÃÂ]/.test(s)) return s; try { const t = Buffer.from(s, 'latin1').toString('utf8'); return t.includes('\uFFFD') ? s : t; } catch (e) { return s; } };
+  // Servicios Liverpool (faciales y paquetes) con su precio de lista.
+  async function servicios() {
+    return d.conCache('citas:servicios', 10 * 60 * 1000, async () => {
+      const filas = await listaERP('Item', ['name', 'item_name', 'item_group', 'standard_rate'], [['disabled', '=', 0], ['is_stock_item', '=', 0], ['is_sales_item', '=', 1], ['item_name', 'like', 'LIV %']], { order_by: 'item_name asc', limit_page_length: '300' });
+      return filas.map(f => ({ codigo: f.name, nombre: arreglar(f.item_name), grupo: arreglar(String(f.item_group || '').replace(/^Olié · /, '')), precio: Number(f.standard_rate) || null }));
+    });
+  }
+  // La cita guarda el nombre y el precio del servicio tal como estaban al agendar.
+  async function datosCita(b) {
     const cliente = texto(b.cliente, 120);
     if (!cliente) throw errorU(400, 'Falta el nombre del cliente');
     if (!fechaValida(b.fecha)) throw errorU(400, 'Fecha inválida');
     if (!horaValida(b.hora)) throw errorU(400, 'Hora inválida');
+    let servicio = texto(b.servicio, 140), codigo = texto(b.servicioCodigo, 40) || null, precio = null;
+    if (codigo) {
+      const s = (await servicios()).find(x => x.codigo === codigo);
+      if (!s) throw errorU(400, 'Ese servicio ya no está en el catálogo');
+      servicio = s.nombre; precio = s.precio;
+    }
     return {
-      fecha: b.fecha, hora: b.hora, cliente, telefono: texto(b.telefono, 20).replace(/[^\d+ ]/g, ''), servicio: texto(b.servicio, 140),
+      fecha: b.fecha, hora: b.hora, cliente, servicio, servicio_codigo: codigo, precio, vendedor: texto(b.vendedor, 30) || null,
       dcto: texto(b.dcto, 30), facial_num: entero(b.facialNum), facial_total: entero(b.facialTotal), notas: texto(b.notas, 500),
     };
   }
+
+  app.get('/api/citas/servicios', async (req, res) => {
+    if (!d.ERP_CONFIGURADO) return res.json({ servicios: [] });
+    try { res.json({ servicios: await servicios() }); } catch (e) { falla(res, e); }
+  });
 
   app.get('/api/citas', async (req, res) => {
     if (!d.ERP_CONFIGURADO) return sinConfig(res);
@@ -64,7 +85,7 @@ module.exports = function montarCitas(app, d) {
     if (!d.ERP_CONFIGURADO) return sinConfig(res);
     const b = req.body || {};
     try {
-      const datos = datosCita(b);
+      const datos = await datosCita(b);
       if (b.id) { // cambio (reprogramar o corregir)
         const c = await deLaTienda(req, b.id);
         if (c.estado === 'Realizada') throw errorU(400, 'Esa cita ya se realizó; no se puede cambiar');
@@ -85,7 +106,7 @@ module.exports = function montarCitas(app, d) {
     const b = req.body || {};
     try {
       const ahora = fechaHoraMX();
-      const datos = datosCita(Object.assign({}, b, { fecha: ahora.slice(0, 10), hora: ahora.slice(11, 16) }));
+      const datos = await datosCita(Object.assign({}, b, { fecha: ahora.slice(0, 10), hora: ahora.slice(11, 16), vendedor: b.facialista }));
       if (!datos.dcto) throw errorU(400, 'Falta el número de documento (Dcto) del ticket');
       if (!texto(b.facialista, 30)) throw errorU(400, 'Falta la facialista');
       if (b.idLocal) {

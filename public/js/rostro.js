@@ -16,7 +16,8 @@
     umbral: 0.58,        // similitud mínima para aceptar a alguien (0..1)
     margen: 0.06,        // ventaja mínima sobre el segundo más parecido
     cuadros: 5,          // cuadros buenos para decidir
-    caraMinima: 150,     // px: cara más chica se rechaza (lejos o borrosa)
+    caraMinima: 0.16,    // cara mínima = 16% del lado corto del video (~1 m de la tablet)
+    caraMaxima: 0.75,    // más grande: demasiado cerca, sale cortada
     detMinima: 0.75,     // confianza mínima de detección
     real: 0.5,           // anti-foto: probabilidad mínima de cara real
     vivo: 0.5            // prueba de vida mínima
@@ -68,8 +69,12 @@
     if (!caras.length) return { ok: false, motivo: 'Acércate y mira a la cámara' };
     if (caras.length > 1) return { ok: false, motivo: 'Solo una persona frente a la cámara' };
     const c = caras[0];
-    const tam = Math.min(c.box[2], c.box[3]);
+    // El tamaño se mide relativo al cuadro: así funciona igual con cámaras
+    // de 480p o de 720p (antes eran 150 px fijos y había que acercarse mucho).
+    const lado = Math.min(video.videoWidth || 640, video.videoHeight || 480);
+    const tam = Math.min(c.box[2], c.box[3]) / lado;
     if (tam < AJUSTES.caraMinima) return { ok: false, motivo: 'Acércate un poco más' };
+    if (tam > AJUSTES.caraMaxima) return { ok: false, motivo: 'Aléjate un poco de la tablet' };
     if ((c.boxScore || c.score) < AJUSTES.detMinima) return { ok: false, motivo: 'No te veo bien: mejora la luz o mira de frente' };
     if (!c.embedding || !c.embedding.length) return { ok: false, motivo: 'Mira de frente a la cámara' };
     const real = c.real == null ? 1 : c.real, vivo = c.live == null ? 1 : c.live;
@@ -114,24 +119,30 @@
   }
 
   // Captura N muestras buenas para registrar un rostro.
+  // Pide giros suaves para que las muestras no sean idénticas, pero no se
+  // atora: si una postura no sale en unos segundos, toma la cara como venga.
+  // Tope total de 60 s; con al menos 3 muestras buenas el registro sirve.
   async function capturarMuestras(video, n, alAvanzar, cancelado) {
     const indicaciones = ['Mira de frente', 'Gira apenas a tu izquierda', 'Gira apenas a tu derecha', 'Sube un poco la barbilla', 'De frente otra vez'];
     const muestras = [];
-    let intentos = 0;
-    while (muestras.length < n && intentos < 200) {
+    const inicio = Date.now();
+    let desdePaso = Date.now(), repetidas = 0;
+    while (muestras.length < n && Date.now() - inicio < 60000) {
       if (cancelado()) return null;
-      intentos++;
-      alAvanzar(indicaciones[muestras.length % indicaciones.length], muestras.length);
-      await espera(450);
+      const paso = indicaciones[muestras.length % indicaciones.length];
+      const flexible = Date.now() - desdePaso > 8000; // ya esperó 8 s esa postura
+      alAvanzar(flexible ? 'Mira a la cámara' : paso, muestras.length);
+      await espera(350);
       const a = await analizar(video);
       if (!a.ok) { alAvanzar(a.motivo, muestras.length); continue; }
       if (a.real < AJUSTES.real || a.vivo < AJUSTES.vivo) { alAvanzar('Mira a la cámara y parpadea', muestras.length); continue; }
-      // Evita guardar dos muestras casi idénticas.
-      if (muestras.some(m => similitud(m, a.embedding) > 0.97)) continue;
+      // Evita guardar dos muestras casi idénticas (salvo que ya se insistió).
+      if (!flexible && repetidas < 6 && muestras.some(m => similitud(m, a.embedding) > 0.985)) { repetidas++; continue; }
       muestras.push(a.embedding.map(x => Math.round(x * 10000) / 10000));
+      desdePaso = Date.now(); repetidas = 0;
     }
-    alAvanzar('¡Listo!', muestras.length);
-    return muestras.length === n ? muestras : null;
+    alAvanzar(muestras.length >= 3 ? '¡Listo!' : 'No se pudieron tomar suficientes muestras', muestras.length);
+    return muestras.length >= Math.min(3, n) ? muestras : null;
   }
 
   function foto(video, ancho) {
