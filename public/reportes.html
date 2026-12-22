@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Reportes de ventas — POS Liverpool</title>
+<title>Reportes — POS Liverpool</title>
 <link rel="icon" href="/icon-192.png">
 <link rel="preload" href="/fonts/nunito-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/css/fuentes.css">
@@ -40,7 +40,9 @@
   tr.total td { font-weight: 800; border-top: 2px solid var(--borde); }
   .nota { color: var(--gris); font-size: 13px; }
   .error { color: #b00020; font-weight: 700; }
-  .oculto { display: none; }
+  .oculto { display: none !important; }
+  .mas { color: var(--verde); font-weight: 800; } .menos { color: #b00020; font-weight: 800; }
+  tr.cancelado td { opacity: .5; text-decoration: line-through; } tr.toca { cursor: pointer; } tr.toca:hover td { background: var(--fondo); }
   .chip { display: inline-block; background: var(--ambar-bg); color: var(--ambar); border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 700; margin: 2px 4px 2px 0; }
   .pestanas { display: flex; gap: 6px; margin-bottom: 16px; }
   .pestanas button { background: #fff; color: var(--gris); border: 1px solid var(--borde); }
@@ -64,7 +66,7 @@
 </style>
 </head>
 <body>
-<header><h1>Reportes de ventas</h1><span>POS Liverpool</span></header>
+<header><h1>Reportes</h1><span>POS Liverpool</span></header>
 <main>
   <section class="panel" id="p-clave">
     <div class="filtros">
@@ -76,11 +78,12 @@
   </section>
 
   <div class="pestanas oculto" id="pestanas">
-    <button class="activa" data-pestana="reportes">Reportes</button>
+    <button class="activa" data-pestana="reportes">Ventas</button>
+    <button data-pestana="movimientos">Movimientos de inventario</button>
+    <button data-pestana="asistencia">Asistencia</button>
     <button data-pestana="carga">Subir tickets</button>
   </div>
 
-  <div id="v-reportes">
   <section class="panel oculto" id="p-filtros">
     <div class="filtros">
       <label>Desde<input id="desde" type="date"></label>
@@ -96,6 +99,8 @@
     </div>
   </section>
 
+  <div id="v-reportes">
+
   <p class="error" id="e-reporte"></p>
 
   <div id="resultado" class="oculto">
@@ -104,6 +109,21 @@
     <section class="panel"><h2>Por vendedor</h2><table id="t-vend"></table></section>
     <section class="panel"><h2>Tickets por revisar</h2><p class="nota">Lo que puede hacer que el reporte no cuadre. En el Excel están completos en la hoja "Revisar".</p><table id="t-rev"></table></section>
   </div>
+  </div>
+
+  <div id="v-movimientos" class="oculto">
+    <p class="error" id="e-mov"></p>
+    <section class="panel"><div class="cifras" id="m-cifras"></div></section>
+    <section class="panel"><h2>Qué pasó con cada producto</h2><p class="nota">Toca un producto para ver solo sus movimientos. "Hay hoy" es la existencia actual, no la del final del periodo.</p><div style="overflow-x:auto"><table id="t-prod"></table></div></section>
+    <section class="panel" id="m-lista"><h2>Movimientos</h2>
+      <div class="filtros" style="margin-bottom:12px"><label>Buscar<input id="m-q" placeholder="Producto, persona, motivo o folio" style="min-width:280px"></label><label>Qué pasó<select id="m-tipo"><option value="">Todo</option></select></label><button class="secundario oculto" id="m-quitar"></button></div>
+      <div style="overflow-x:auto"><table id="t-mov"></table></div><p class="nota" id="m-nota"></p></section>
+  </div>
+
+  <div id="v-asistencia" class="oculto">
+    <p class="error" id="e-asi"></p>
+    <section class="panel"><div class="cifras" id="a-cifras"></div></section>
+    <section class="panel"><h2>Entradas y salidas</h2><p class="nota">Las horas van de la entrada a la salida; no descuentan la comida. "Sin salida": el gerente puede poner la hora desde la tablet, en Check in.</p><div style="overflow-x:auto"><table id="t-asi"></table></div></section>
   </div>
 
   <div id="v-carga" class="oculto">

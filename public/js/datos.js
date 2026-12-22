@@ -239,8 +239,10 @@
       }
       return espera(db.checkins.filter(c => c.fecha === (fecha || fechaISO())));
     },
-    async vendedoresConCheckin() {
-      const hoy = (await this.checkinsDe()).map(c => c.vendedorId);
+    // Con check in hoy y que siguen en la isla. Quien ya salió solo aparece si
+    // un gerente lo incluyó (30 min) o si se piden todos (dividir una venta).
+    async vendedoresConCheckin(todos) {
+      const hoy = (await this.checkinsDe()).filter(c => todos || !c.salida || this.incluidoTrasSalida(c.vendedorId)).map(c => c.vendedorId);
       const personal = await this.vendedores();
       return personal.filter(v => hoy.includes(v.id));
     },
@@ -255,7 +257,12 @@
       }
       const vendedorId = datos.empleado;
       const ya = db.checkins.find(c => c.fecha === fechaISO() && c.vendedorId === vendedorId);
-      if (ya) return espera({ ok: true, repetido: true, hora: ya.hora });
+      if (datos.tipo === 'salida') {
+        if (!ya) throw new Error('Todavía no tienes entrada de hoy: primero registra tu llegada');
+        if (ya.salida) return espera({ ok: true, repetido: true, tipo: 'salida', hora: ya.salida });
+        ya.salida = horaTexto(); guardar(); return espera({ ok: true, hora: ya.salida });
+      }
+      if (ya) return espera({ ok: true, repetido: true, tipo: 'entrada', hora: ya.hora });
       const reg = { id: nuevoId('chk'), fecha: fechaISO(), hora: horaTexto(), vendedorId };
       db.checkins.push(reg); guardar();
       return espera({ ok: true, hora: reg.hora });
@@ -481,6 +488,14 @@
     catch (e) { if (e.sinRed || e.estado >= 500) { encolar('cortesia', datos); return { ok: true, enCola: true }; } throw e; }
   };
 
+  // Personas que ya salieron y el gerente volvió a incluir (30 min).
+  const incluidos = {};
+  D.incluirTrasSalida = (id) => { incluidos[id] = Date.now() + 30 * 60 * 1000; };
+  D.incluidoTrasSalida = (id) => (incluidos[id] || 0) > Date.now();
+  D.salidasFaltantes = async function () { if (!enERP()) return []; return (await pedir('/api/checkin/faltantes')).faltantes || []; };
+  D.registrarSalidaFaltante = (x) => pedir('/api/checkin/faltantes', 'POST', x);
+  D.movimientos = (token, desde, hasta) => pedir('/api/reportes/movimientos?' + new URLSearchParams({ token, desde, hasta }));
+
   // Bitácora de intentos de check in con la cara (no bloquea si falla).
   D.registrarIntento = function (x) {
     if (!enERP() || !navigator.onLine) return;
@@ -563,20 +578,20 @@
     return (await D.buscarArticulos(tipo === 'servicios' ? 'servicio' : 'mercancia', '')).map(a => ({ sku: a.codigo, nombre: a.nombre, precio: a.precio || 0, nota: a.existencia == null ? (a.grupo || '') : ('Existencia: ' + a.existencia) }));
   };
   // conteos: [{ codigo, contado, zona: 'tienda'|'merma' }]
-  D.registrarConteo = async function (tipo, conteos) {
+  D.registrarConteo = async function (tipo, conteos, empleado) {
     if (!enERP()) {
       const mapa = {}; conteos.forEach(c => { mapa[(c.zona === 'merma' ? 'merma' : (c.tipoOrigen || 'mercancia')) + ':' + c.codigo] = c.contado; });
       return demo.registrarConteo.call(D, tipo, mapa);
     }
-    return pedir('/api/conteo', 'POST', { tipo, conteos }, permisoVigente() ? { 'X-POS-Autoriza': permiso.token } : null);
+    return pedir('/api/conteo', 'POST', { tipo, conteos, empleado }, permisoVigente() ? { 'X-POS-Autoriza': permiso.token } : null);
   };
   D.estadoInventario = async function () {
     if (!enERP()) return { bloqueado: false };
     return pedir('/api/inventario/estado');
   };
-  D.recibirMercancia = async function (lineas) {
+  D.recibirMercancia = async function (lineas, empleado) {
     if (!enERP()) return demo.recibirMercancia.call(D, lineas.map(l => ({ sku: l.codigo, cantidad: l.cantidad })));
-    return pedir('/api/recepcion', 'POST', { lineas });
+    return pedir('/api/recepcion', 'POST', { lineas, empleado });
   };
   D.darDeBaja = async function (linea, pin) {
     if (!enERP()) return demo.darDeBaja.call(D, { origen: linea.origen, sku: linea.codigo, cantidad: linea.cantidad, motivo: linea.motivo });

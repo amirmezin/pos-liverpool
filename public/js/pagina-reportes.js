@@ -5,7 +5,7 @@
   const dinero = (n) => '$' + (Number(n) || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
   const sumar = (f, dias) => { const d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() + dias); return d.toISOString().slice(0, 10); };
-  let clave = '', sesion = '';
+  let clave = '', sesion = '', pestana = 'reportes';
   try { clave = sessionStorage.getItem('reportes-clave') || ''; sesion = localStorage.getItem('posLiverpool.sesion') || ''; } catch (e) {}
   // Acceso: la clave de reportes (compu) o la sesión de /admin (gerente o admin).
   const acceso = () => clave ? { llave: clave } : { sesion };
@@ -21,7 +21,7 @@
   function url(formato) {
     const p = new URLSearchParams({ ...acceso(), desde: $('#desde').value, hasta: $('#hasta').value, formato });
     if ($('#tienda').value) p.set('tienda', $('#tienda').value);
-    return '/api/reportes/ventas?' + p.toString();
+    return '/api/reportes/' + (pestana === 'movimientos' || pestana === 'asistencia' ? pestana : 'ventas') + '?' + p.toString();
   }
   function actualizarExcel() {
     const ok = (clave || sesion) && $('#desde').value && $('#hasta').value;
@@ -50,7 +50,55 @@
     } catch (e) { if (clave) $('#e-clave').textContent = e.message; clave = ''; sesion = ''; }
   }
 
+  let turno = 0;
+  async function verOtro() {
+    const cual = pestana, yo = ++turno, err = $(cual === 'movimientos' ? '#e-mov' : '#e-asi');
+    err.textContent = ''; $('#b-ver').disabled = true; $('#b-ver').textContent = 'Cargando…';
+    try {
+      const r = await fetch(url('json')); const j = await r.json();
+      if (yo !== turno) return;
+      if (!r.ok) throw new Error(j.error || 'No se pudo generar el reporte');
+      cual === 'movimientos' ? pintarMovs(j) : pintarAsistencia(j);
+    } catch (e) { if (yo === turno) err.textContent = e.message; }
+    finally { if (yo === turno) { $('#b-ver').disabled = false; $('#b-ver').textContent = 'Ver reporte'; } }
+  }
+  const cifra = (t, v, av) => `<div class="cifra${av ? ' aviso' : ''}"><span>${t}</span><b>${v}</b></div>`;
+  const signo = (x) => !x ? '' : `<span class="${x > 0 ? 'mas' : 'menos'}">${x > 0 ? '+' : '−'}${Math.abs(x)}</span>`;
+
+  // ── Movimientos de inventario ──
+  let movs = [], soloProd = null;
+  function pintarMovs(j) {
+    const s = j.resumen; movs = j.movimientos; soloProd = null;
+    $('#m-cifras').innerHTML = cifra('Recibido', s.recibido) + cifra('Vendido', s.vendido) + cifra('Usado en cortesías', s.cortesia) + cifra('Pasó a merma', s.merma, s.merma > 0) + cifra('Baja definitiva', s.baja) +
+      cifra('Faltante en conteos', s.faltante, s.faltante > 0) + cifra('Sobrante en conteos', s.sobrante) + cifra('Sin descontar', s.sinDescontar, s.sinDescontar > 0) + cifra('Hechos en ERPNext', s.otros, s.otros > 0) + cifra('Hay hoy en tienda', s.existencia) + cifra('Hay hoy en merma', s.enMerma);
+    const n = (x) => `<td class="num">${x || '—'}</td>`;
+    $('#t-prod').innerHTML = '<tr><th>Producto</th><th>Categoría</th><th class="num">Recibido</th><th class="num">Vendido</th><th class="num">Cortesías</th><th class="num">A merma</th><th class="num">Baja</th><th class="num">Ajuste</th><th class="num">ERPNext</th><th class="num">Hay hoy</th><th class="num">En merma</th></tr>' +
+      (j.productos.map((p) => `<tr class="toca" tabindex="0" data-prod="${esc(p.articulo)}"><td><b>${esc(p.producto)}</b>${p.sku ? `<br><span class="nota">${esc(p.sku)}</span>` : ''}</td><td>${esc(p.grupo)}</td>${n(p.recibido)}${n(p.vendido)}${n(p.cortesia)}${n(p.merma)}${n(p.baja)}<td class="num">${signo(p.ajuste) || '—'}</td><td class="num">${signo(p.otros) || '—'}</td><td class="num"><b>${p.existencia}</b>${p.sinDescontar ? `<br><span class="chip" title="Vendido o usado sin descontar">faltan ${p.sinDescontar}</span>` : ''}</td>${n(p.enMerma)}</tr>`).join('') || '<tr><td colspan="11" class="nota">No hay productos.</td></tr>');
+    document.querySelectorAll('[data-prod]').forEach((f) => { const ir = () => { soloProd = { id: f.dataset.prod, nombre: f.querySelector('b').textContent }; listaMovs(); $('#m-lista').scrollIntoView({ behavior: 'smooth' }); }; f.addEventListener('click', ir); f.addEventListener('keydown', (e) => { if (e.key === 'Enter') ir(); }); });
+    $('#m-tipo').innerHTML = '<option value="">Todo</option>' + [...new Set(movs.map((m) => m.tipo))].sort().map((t) => `<option>${esc(t)}</option>`).join('');
+    listaMovs();
+  }
+  function listaMovs() {
+    const q = $('#m-q').value.trim().toLowerCase(), t = $('#m-tipo').value;
+    $('#m-quitar').classList.toggle('oculto', !soloProd); $('#m-quitar').textContent = soloProd ? '✕ Solo ' + soloProd.nombre : '';
+    const l = movs.filter((m) => (!soloProd || m.articulo === soloProd.id) && (!t || m.tipo === t) && (!q || [m.producto, m.sku, m.quien, m.detalle, m.folio, m.tienda].join(' ').toLowerCase().includes(q)));
+    $('#t-mov').innerHTML = '<tr><th>Fecha</th><th>Tienda</th><th>Producto</th><th>Qué pasó</th><th class="num">En tienda</th><th class="num">En merma</th><th>Quién</th><th>Detalle</th></tr>' +
+      (l.slice(0, 500).map((m) => `<tr class="${m.cancelado ? 'cancelado' : ''}"><td style="white-space:nowrap">${esc(m.fecha)}<br><span class="nota">${esc(m.hora)}</span></td><td>${esc(m.tienda.replace(/^Liverpool /, ''))}</td><td>${esc(m.producto)}</td><td>${esc(m.tipo)}</td><td class="num">${signo(m.enTienda) || '—'}</td><td class="num">${signo(m.enMerma) || '—'}</td><td>${esc(m.quien || '—')}</td><td>${esc(m.detalle || '')}</td></tr>`).join('') || '<tr><td colspan="8" class="nota">Sin movimientos en este periodo.</td></tr>');
+    $('#m-nota').textContent = l.length > 500 ? 'Se muestran 500 de ' + l.length + '. El Excel los trae todos.' : l.length + (l.length === 1 ? ' movimiento' : ' movimientos');
+  }
+
+  // ── Asistencia ──
+  const horas = (m) => m == null ? '—' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min';
+  function pintarAsistencia(j) {
+    const s = j.resumen;
+    $('#a-cifras').innerHTML = cifra('Personas', s.personas) + cifra('Días con entrada', s.dias) + cifra('Horas registradas', horas(s.minutos)) + cifra('En la isla ahora', s.enIsla) + cifra('Sin salida', s.sinSalida, s.sinSalida > 0);
+    const chip = { 'Completo': 'verde', 'En la isla': 'gris', 'Sin dato': 'gris', 'Sin salida': '' };
+    $('#t-asi').innerHTML = '<tr><th>Fecha</th><th>Persona</th><th>Tienda</th><th>Entrada</th><th>Salida</th><th class="num">Horas</th><th>Estado</th></tr>' +
+      (j.dias.slice(0, 1000).map((x) => `<tr><td>${esc(x.fecha)}</td><td><b>${esc(x.nombre)}</b></td><td>${esc((x.tienda || '').replace(/^Liverpool /, ''))}</td><td title="${esc(x.metodoEntrada || '')}">${esc(x.entrada || '—')}${/Manual/.test(x.metodoEntrada || '') ? ' <span class="nota">con PIN</span>' : ''}</td><td>${esc(x.salida || '—')}${/Manual/.test(x.metodoSalida || '') ? ' <span class="nota">con PIN</span>' : ''}</td><td class="num">${horas(x.minutos)}</td><td><span class="chip ${chip[x.estado]}">${esc(x.estado)}</span></td></tr>`).join('') || '<tr><td colspan="7" class="nota">Sin entradas en este periodo.</td></tr>');
+  }
+
   async function ver() {
+    if (pestana !== 'reportes') return pestana === 'carga' ? undefined : verOtro();
     $('#e-reporte').textContent = '';
     $('#b-ver').disabled = true; $('#b-ver').textContent = 'Cargando…';
     try {
@@ -90,11 +138,16 @@
   ['#desde', '#hasta', '#tienda'].forEach((s) => $(s).addEventListener('change', actualizarExcel));
   document.querySelectorAll('[data-rango]').forEach((b) => b.addEventListener('click', () => { const [a, z] = rango(b.dataset.rango); $('#desde').value = a; $('#hasta').value = z; actualizarExcel(); ver(); }));
 
+  $('#m-q').addEventListener('input', listaMovs); $('#m-tipo').addEventListener('change', listaMovs);
+  $('#m-quitar').addEventListener('click', () => { soloProd = null; listaMovs(); });
+
   // ── Pestañas ──────────────────────────────────────────────────────────
   document.querySelectorAll('[data-pestana]').forEach((b) => b.addEventListener('click', () => {
     document.querySelectorAll('[data-pestana]').forEach((x) => x.classList.toggle('activa', x === b));
-    $('#v-reportes').classList.toggle('oculto', b.dataset.pestana !== 'reportes');
-    $('#v-carga').classList.toggle('oculto', b.dataset.pestana !== 'carga');
+    pestana = b.dataset.pestana;
+    ['reportes', 'movimientos', 'asistencia', 'carga'].forEach((x) => $('#v-' + x).classList.toggle('oculto', pestana !== x));
+    $('#p-filtros').classList.toggle('oculto', pestana === 'carga');
+    actualizarExcel(); ver();
   }));
 
   // ── Subir tickets ─────────────────────────────────────────────────────

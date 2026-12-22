@@ -2,6 +2,19 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.19.0] - 2026-12-22
+
+### Added
+- Salida: el mismo botón de Check in registra la salida de quien ya entró, con confirmación. Quien ya salió deja de aparecer en ventas, cortesías y faciales; el gerente puede incluirlo 30 minutos con su PIN. Para dividir una venta siguen apareciendo todos.
+- Salidas sin registrar de los últimos 7 días: el gerente pone la hora real con su PIN. El sistema nunca inventa una hora. Informativo: no genera multas ni descuentos.
+- Reporte de movimientos de inventario (`/reportes` y en la tablet, Inventario → Movimientos): recepciones, ventas, cortesías, merma, bajas, ajustes por conteo, cancelaciones y lo hecho directo en ERPNext, con quién, por qué y cuánto. Resumen por producto y Excel.
+- El reporte marca lo vendido o usado que no se pudo descontar por falta de existencia.
+- Reporte de asistencia (`/reportes`): entradas, salidas y horas por persona y día, con Excel.
+
+### Changed
+- Al recibir mercancía y al confirmar un conteo se elige quién lo hizo.
+- La página de reportes tiene pestañas: Ventas, Movimientos de inventario, Asistencia y Subir tickets.
+
 ## [0.18.0] - 2026-12-22
 
 ### Added

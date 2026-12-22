@@ -306,5 +306,5 @@ module.exports = function montarReportes(app, d) {
     }
   });
 
-  return { armar, excel, llaveCompu };
+  return { armar, excel, llaveCompu, permiso, encabezado };
 };

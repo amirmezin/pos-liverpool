@@ -55,7 +55,7 @@ module.exports = function montarOperacion(app, d) {
     } catch (e) { fallo(res, e); }
   });
 
-  const RUTAS_LIBRES = new Set(['/hora', '/version', '/config', '/erpnext/estado', '/tiendas', '/autorizar', '/dispositivo', '/bot/ventas', '/reportes/ventas', '/reportes/tiendas', '/carga/vendedores', '/carga/leer', '/carga/registrar']);
+  const RUTAS_LIBRES = new Set(['/hora', '/version', '/config', '/erpnext/estado', '/tiendas', '/autorizar', '/dispositivo', '/bot/ventas', '/reportes/ventas', '/reportes/tiendas', '/reportes/movimientos', '/reportes/asistencia', '/carga/vendedores', '/carga/leer', '/carga/registrar']);
   async function verificarDispositivo(req, res, next) {
     // /sesion y /admin/* usan sesión de usuario (usuarios.js), no la tablet.
     if (!configurado() || RUTAS_LIBRES.has(req.path) || req.path === '/sesion' || req.path.startsWith('/sesion/') || req.path.startsWith('/admin/')) return next();
@@ -77,6 +77,14 @@ module.exports = function montarOperacion(app, d) {
       }
       next();
     } catch (e) { errorERP(res, e); }
+  }
+
+  // Quién hizo el movimiento, para la nota (la lee el reporte de movimientos).
+  async function quienRegistra(tienda, empleado) {
+    if (!empleado) return '';
+    const p = (await d.personalDeTienda(tienda)).find(x => x.name === empleado);
+    if (!p) throw errorUsuario(400, 'Esa persona no es de ' + tienda);
+    return ' · Registró: ' + ([p.first_name, p.last_name].filter(Boolean).join(' ') || p.employee_name || p.name);
   }
 
   // ── Movimientos de inventario ──────────────────────────────────────────
@@ -176,6 +184,7 @@ module.exports = function montarOperacion(app, d) {
       if (estado && Number(estado.bloqueado) && !quien) return res.status(423).json({ error: 'El inventario está bloqueado. Un gerente o administrador debe escribir su contraseña.', codigo: 'clave' });
       const lineas = (b.conteos || []).filter(c => c && c.codigo && c.contado !== '' && c.contado != null && !isNaN(Number(c.contado)) && Number(c.contado) >= 0);
       if (!lineas.length) throw errorUsuario(400, 'No hay cantidades contadas');
+      const registro = await quienRegistra(req.tienda, b.empleado);
       const resultado = { entradas: [], ajustes: 0 };
       for (const zona of ['tienda', 'merma']) {
         const delGrupo = lineas.filter(l => (l.zona || 'tienda') === zona);
@@ -189,7 +198,7 @@ module.exports = function montarOperacion(app, d) {
           if (dif > 0) suben.push({ item_code: l.codigo, qty: dif, t_warehouse: wh });
           if (dif < 0) bajan.push({ item_code: l.codigo, qty: -dif, s_warehouse: wh });
         });
-        const nota = `Conteo de inventario (${b.tipo || zona}) desde el POS · ${req.tienda}`;
+        const nota = `Conteo de inventario (${b.tipo || zona}) desde el POS · ${req.tienda}${registro}${quien ? ' · Autorizó: ' + quien.nombre : ''}`;
         if (suben.length) resultado.entradas.push(await moverInventario('Material Receipt', suben, nota));
         if (bajan.length) resultado.entradas.push(await moverInventario('Material Issue', bajan, nota));
         resultado.ajustes += suben.length + bajan.length;
@@ -212,7 +221,7 @@ module.exports = function montarOperacion(app, d) {
     try {
       const lineas = (b.lineas || []).filter(l => l.codigo && Number(l.cantidad) > 0);
       if (!lineas.length) throw errorUsuario(400, 'Escribe al menos una cantidad');
-      const nombre = await moverInventario('Material Receipt', lineas.map(l => ({ item_code: l.codigo, qty: Number(l.cantidad), t_warehouse: almacen(req.tienda) })), `Recepción de mercancía desde almacén central · ${req.tienda}${b.nota ? ' · ' + String(b.nota).slice(0, 200) : ''}`);
+      const nombre = await moverInventario('Material Receipt', lineas.map(l => ({ item_code: l.codigo, qty: Number(l.cantidad), t_warehouse: almacen(req.tienda) })), `Recepción de mercancía desde almacén central · ${req.tienda}${await quienRegistra(req.tienda, b.empleado)}${b.nota ? ' · ' + String(b.nota).slice(0, 200) : ''}`);
       res.json({ ok: true, entrada: nombre });
     } catch (e) { e.cuerpo ? res.status(422).json({ error: 'ERPNext no aceptó la recepción: ' + mensajeERP(e) }) : fallo(res, e); }
   });
@@ -225,7 +234,7 @@ module.exports = function montarOperacion(app, d) {
       const g = await validarPIN(b.pin, req.ip, req.tienda);
       if (!g) throw errorUsuario(401, 'PIN incorrecto');
       if (!b.codigo || !(Number(b.cantidad) > 0) || !String(b.motivo || '').trim()) throw errorUsuario(400, 'Faltan datos de la baja');
-      const nota = `Baja desde el POS · ${req.tienda} · Motivo: ${String(b.motivo).slice(0, 200)} · Autorizó: ${g.nombre}`;
+      const nota = `Baja desde el POS · ${req.tienda} · Motivo: ${String(b.motivo).replace(/·/g, '-').slice(0, 200)} · Autorizó: ${g.nombre}`;
       const nombre = b.origen === 'merma'
         ? await moverInventario('Material Issue', [{ item_code: b.codigo, qty: Number(b.cantidad), s_warehouse: almacenMerma(req.tienda) }], nota)
         : await moverInventario('Material Transfer', [{ item_code: b.codigo, qty: Number(b.cantidad), s_warehouse: almacen(req.tienda), t_warehouse: almacenMerma(req.tienda) }], nota);

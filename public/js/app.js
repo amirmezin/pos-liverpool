@@ -267,7 +267,7 @@
       derecha: '<span class="pildora"><span style="color:var(--acento-osc)">' + ico('reloj', 20) + '</span><span data-reloj>' + esc(relojTexto()) + '</span></span>' + botonSesion()
     }) + bandaPruebas() +
       '<main class="rejilla-inicio">' +
-      mosaico({ href: '#/checkin', clase: 'primario alto', icono: 'checkin', titulo: 'Check in', sub: 'Registra tu llegada al turno' }) +
+      mosaico({ href: '#/checkin', clase: 'primario alto', icono: 'checkin', titulo: 'Check in', sub: 'Registra tu llegada y tu salida' }) +
       mosaico({ href: '#/ventas', icono: 'bolsa', titulo: 'Ventas', sub: 'Registro de ventas y resumen del día' }) +
       mosaico({ id: 'b-cortesia', icono: 'regalo', titulo: 'Registrar cortesía', sub: 'Producto o servicio sin costo' }) +
       mosaico({ href: '#/floww', icono: 'calendario', titulo: 'Agenda de faciales', sub: 'Citas, faciales realizados y sin cita' }) +
@@ -366,12 +366,12 @@
     return '<button type="button" class="accion" id="' + id + '"><span class="ico" style="' + estiloIco + '">' + ico(icono, 24) + '</span><span><span class="tit" style="' + (estiloTit || '') + '">' + esc(tit) + '</span><span class="sub">' + esc(sub) + '</span></span></button>';
   }
 
-  async function opcionesVendedoresHoy() {
-    const conCheckin = await Datos.vendedoresConCheckin();
+  async function opcionesVendedoresHoy(todos) {
+    const conCheckin = await Datos.vendedoresConCheckin(todos);
     return conCheckin;
   }
   function sinCheckinHTML() {
-    return '<div class="vacio" style="border:2px dashed var(--borde);border-radius:16px">Nadie ha hecho check in hoy.<br><a href="#/checkin" data-cerrar>Ir a Check in</a></div>';
+    return '<div class="vacio" style="border:2px dashed var(--borde);border-radius:16px">No hay nadie con check in en este momento.<br><a href="#/checkin" data-cerrar>Ir a Check in</a></div>';
   }
 
   async function modalRegistrarVenta(manual) {
@@ -506,7 +506,7 @@
   }
 
   async function modalDividir(venta) {
-    const vendedores = await opcionesVendedoresHoy();
+    const vendedores = await opcionesVendedoresHoy(true); // también quien ya salió
     const v = abrirModal(encModal('personas', 'Dividir venta', dinero(venta.monto) + (venta.dcto ? ' · Dcto ' + venta.dcto : '')) +
       '<div class="grupo"><span class="etiqueta">¿Entre quiénes se reparte? <small>Con check in hoy</small></span>' + (vendedores.length ? '<div id="g-v">' + opcionesHTML(vendedores.map(x => ({ valor: x.id, texto: x.nombre, avatar: x })), { cols: 2, caja: true }) + '</div>' : sinCheckinHTML()) + '</div>' +
       '<div class="grupo" id="g-pct"></div>' +
@@ -571,7 +571,9 @@
   let semanaVista = null;
   async function pantallaCheckin() {
     const ref = semanaVista || Datos.fechaISO();
-    const [h, checkins] = await Promise.all([Datos.horarioSemana(ref), Datos.checkinsDe()]);
+    const [h, checkins, faltantes] = await Promise.all([Datos.horarioSemana(ref), Datos.checkinsDe(), Datos.salidasFaltantes().catch(() => [])]);
+    const marcas = (c) => '<span class="check">✓ ' + c.hora + (c.salida ? ' – ' + c.salida : '') + '</span>';
+    const salieron = checkins.filter(c => c.salida);
     const hoy = Datos.fechaISO();
     const idxHoy = h.dias.findIndex(d => d.fecha === hoy);
     const esperados = idxHoy >= 0 ? h.filas.filter(f => f.turnos[idxHoy] && f.vendedor.rol !== 'gerente').length : 0;
@@ -585,25 +587,50 @@
       h.filas.filter(f => f.vendedor.rol !== 'gerente').map(f => '<span class="persona" style="padding:6px 4px">' + avatar(f.vendedor) + '<span class="nom-horario" title="' + esc(f.vendedor.nombre) + '">' + esc(f.vendedor.corto || f.vendedor.nombre) + '</span></span>' +
         f.turnos.map((t, i) => {
           if (!t) return '<span class="celda descanso">Descanso</span>';
-          if (t.sinHorario) { const esHoy0 = h.dias[i].fecha === hoy; const chk0 = esHoy0 && checkins.find(c => c.vendedorId === f.vendedor.id); return '<span class="celda ' + (esHoy0 ? 'hoy' : '') + '" style="color:var(--gris);min-height:52px" title="Sin horario cargado">—' + (chk0 ? '<span class="check">✓ ' + chk0.hora + '</span>' : '') + '</span>'; }
+          if (t.sinHorario) { const esHoy0 = h.dias[i].fecha === hoy; const chk0 = esHoy0 && checkins.find(c => c.vendedorId === f.vendedor.id); return '<span class="celda ' + (esHoy0 ? 'hoy' : '') + '" style="color:var(--gris);min-height:52px" title="Sin horario cargado">—' + (chk0 ? marcas(chk0) : '') + '</span>'; }
           const esHoy = h.dias[i].fecha === hoy;
           const chk = esHoy && checkins.find(c => c.vendedorId === f.vendedor.id);
-          return '<span class="celda ' + (esHoy ? 'hoy' : '') + '">' + t.entrada + '<small>' + t.salida + '</small>' + (chk ? '<span class="check">✓ ' + chk.hora + '</span>' : '') + '</span>';
+          return '<span class="celda ' + (esHoy ? 'hoy' : '') + '">' + t.entrada + '<small>' + t.salida + '</small>' + (chk ? marcas(chk) : '') + '</span>';
         }).join('')).join('') +
       '</div>' + (function () {
         const ger = h.filas.filter(f => f.vendedor.rol === 'gerente');
         if (!ger.length) return '';
-        return '<div class="gerentes-linea"><b>Gerentes rotativos:</b>' + ger.map(f => { const chk = checkins.find(c => c.vendedorId === f.vendedor.id); return '<span>' + esc(f.vendedor.corto || f.vendedor.nombre) + (chk ? ' <em>✓ ' + chk.hora + '</em>' : '') + '</span>'; }).join('') + '</div>';
+        return '<div class="gerentes-linea"><b>Gerentes rotativos:</b>' + ger.map(f => { const chk = checkins.find(c => c.vendedorId === f.vendedor.id); return '<span>' + esc(f.vendedor.corto || f.vendedor.nombre) + (chk ? ' <em>✓ ' + chk.hora + (chk.salida ? ' – ' + chk.salida : '') + '</em>' : '') + '</span>'; }).join('') + '</div>';
       })() + '</section>' +
-      '<aside class="lado"><button type="button" class="mosaico primario" id="b-check"><span class="ico" style="width:88px;height:88px">' + ico('rostro', 46, 1.8) + '</span><span><span class="tit" style="font-size:34px">Check in</span><span class="sub" style="display:block">Abre la cámara y te reconoce por tu rostro</span></span></button>' +
-      '<div class="panel" style="padding:20px 22px;border-radius:24px;gap:12px;flex-grow:0"><span style="font-size:15px;font-weight:800;color:var(--tinta-2)">Hoy en la isla</span><div style="display:flex;align-items:baseline;gap:8px"><span style="font-size:32px;font-weight:800;color:var(--acento-osc);line-height:1">' + registrados + '</span><span style="font-size:16px;font-weight:700;color:var(--gris)">de ' + esperados + ' registrados</span></div><div class="barra"><div style="width:' + (esperados ? Math.min(100, registrados / esperados * 100) : 0) + '%"></div></div></div>' +
+      '<aside class="lado"><button type="button" class="mosaico primario" id="b-check"><span class="ico" style="width:88px;height:88px">' + ico('rostro', 46, 1.8) + '</span><span><span class="tit" style="font-size:34px">Check in</span><span class="sub" style="display:block">Tu llegada y tu salida, con tu rostro</span></span></button>' +
+      '<div class="panel" style="padding:20px 22px;border-radius:24px;gap:12px;flex-grow:0"><span style="font-size:15px;font-weight:800;color:var(--tinta-2)">Hoy en la isla</span><div style="display:flex;align-items:baseline;gap:8px"><span style="font-size:32px;font-weight:800;color:var(--acento-osc);line-height:1">' + registrados + '</span><span style="font-size:16px;font-weight:700;color:var(--gris)">de ' + esperados + ' registrados' + (salieron.length ? ' · ' + salieron.length + ' ya ' + (salieron.length === 1 ? 'salió' : 'salieron') : '') + '</span></div><div class="barra"><div style="width:' + (esperados ? Math.min(100, registrados / esperados * 100) : 0) + '%"></div></div>' +
+      (salieron.length ? '<button type="button" class="btn sec" id="b-salieron" style="flex:none">Ver quién ya salió</button>' : '') + '</div>' +
+      (faltantes.length ? '<button type="button" class="accion" id="b-faltan"><span class="ico" style="background:var(--ambar-bg);color:var(--ambar)">' + ico('alerta', 24) + '</span><span><span class="tit">' + faltantes.length + (faltantes.length === 1 ? ' salida sin registrar' : ' salidas sin registrar') + '</span><span class="sub">De días anteriores · autoriza el gerente</span></span></button>' : '') +
       '</aside></main>';
+    if (salieron.length) $('#b-salieron').addEventListener('click', () => modalSalieron(salieron));
+    if (faltantes.length) $('#b-faltan').addEventListener('click', () => modalFaltantes(faltantes));
     const mover = (dias) => { const d = new Date(h.dias[0].fecha + 'T12:00:00'); d.setDate(d.getDate() + dias); semanaVista = Datos.fechaISO(d); pantallaCheckin(); };
     $('#b-ant').addEventListener('click', () => mover(-7));
     $('#b-sig').addEventListener('click', () => mover(7));
     $('#b-check').addEventListener('click', () => modalCheckin(h, idxHoy));
     const bh = $('#b-horarios');
     if (bh) bh.addEventListener('click', () => pedirClave(h.existe ? 'El horario de esta semana está bloqueado. Escribe tu contraseña para cambiarlo.' : 'Para definir el horario de la semana', () => { semanaEdicion = h.semana; irA('#/horarios'); }));
+  }
+
+  // Quien ya salió no aparece en ventas ni faciales; el gerente puede
+  // volver a incluirlo un rato, por si falta registrar algo suyo.
+  function modalSalieron(lista) {
+    const v = abrirModal(encModal('reloj', 'Ya salieron', 'No aparecen para registrar ventas, cortesías ni faciales') +
+      '<div class="lista-scroll" style="max-height:360px">' + lista.map(c => { const p = Datos.vendedor(c.vendedorId) || {}; const inc = Datos.incluidoTrasSalida(c.vendedorId);
+        return '<div class="op" style="justify-content:space-between;cursor:default"><span style="display:flex;flex-direction:column;gap:2px"><span>' + esc(p.nombre || c.vendedorId) + '</span><span style="font-size:13px;font-weight:600;color:var(--gris)">' + c.hora + ' – ' + c.salida + '</span></span>' + (inc ? '<span class="chip sel">Incluido</span>' : '<button type="button" class="chip" data-inc="' + esc(c.vendedorId) + '">Incluir 30 min</button>') + '</div>'; }).join('') + '</div>' +
+      '<div class="v-pie"><button type="button" class="btn sec" data-cerrar>Cerrar</button></div>', 'chica');
+    $$('[data-inc]', v).forEach(b => b.addEventListener('click', () => { const id = b.dataset.inc; pedirPinGerente('Incluir a ' + Datos.vendedor(id).nombre + ' aunque ya salió', () => { Datos.incluirTrasSalida(id); aviso(Datos.vendedor(id).nombre + ' aparece en las listas por 30 minutos'); }); }));
+  }
+  function modalFaltantes(lista) {
+    const v = abrirModal(encModal('alerta', 'Salidas sin registrar', 'Pon la hora real en que se fue. Autoriza el gerente.', 'background:var(--ambar-bg);color:var(--ambar)') +
+      '<div class="lista-scroll" style="max-height:380px">' + lista.map((x, i) => '<div class="op" style="justify-content:space-between;cursor:default;gap:10px"><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span>' + esc(x.nombre) + '</span><span style="font-size:13px;font-weight:600;color:var(--gris)">' + esc(fechaLarga(new Date(x.fecha + 'T12:00:00'))) + ' · entró ' + x.entrada + '</span></span><span style="display:flex;gap:8px;align-items:center;flex-shrink:0"><input type="time" class="campo" style="width:130px;height:46px" data-h="' + i + '" aria-label="Hora de salida de ' + esc(x.nombre) + '"><button type="button" class="chip sel" data-g="' + i + '">Guardar</button></span></div>').join('') + '</div>' +
+      '<div class="v-pie"><button type="button" class="btn sec" data-cerrar>Cerrar</button></div>');
+    $$('[data-g]', v).forEach(b => b.addEventListener('click', () => {
+      const x = lista[Number(b.dataset.g)], hora = $('[data-h="' + b.dataset.g + '"]', v).value;
+      if (!hora) return aviso('Escribe la hora de salida');
+      if (hora <= x.entrada) return aviso('La salida debe ser después de la entrada (' + x.entrada + ')');
+      pedirPinGerente('Salida de ' + x.nombre + ' a las ' + hora, (pin) => enviar(null, () => Datos.registrarSalidaFaltante({ empleado: x.empleado, fecha: x.fecha, hora, pin }), () => { aviso('Salida registrada'); router(); }));
+    }));
   }
 
   // ── PANTALLA: Editar horario de la semana (gerente o admin) ────────────
@@ -732,7 +759,7 @@
     }
 
     async function terminar(promesa, mensajeOk) {
-      try { const r = await promesa; aviso(r.repetido ? 'Ya tenías check in hoy a las ' + r.hora + ' (no se registró otro)' : mensajeOk(r)); }
+      try { const r = await promesa; aviso(r.repetido ? (r.tipo === 'salida' ? 'Ya tenías salida hoy a las ' : 'Ya tenías check in hoy a las ') + r.hora + ' (no se registró otro)' : mensajeOk(r)); }
       catch (e) { aviso(e.message); }
       router();
     }
@@ -742,10 +769,32 @@
       elegirNombre('¿Quién eres?', personal, preseleccion, (empleado) => {
         const foto = flujo ? Rostro.foto($('#vid', v)) : '';
         const nombre = Datos.vendedor(empleado).nombre;
-        pedirPinGerente('Autorizar check in de ' + nombre, (pin) => terminar(
+        const entrada = () => pedirPinGerente('Autorizar check in de ' + nombre, (pin) => terminar(
           Datos.registrarCheckin({ empleado, metodo: 'manual', pin, foto }),
           (r) => 'Llegada de ' + nombre + ' registrada a las ' + r.hora + ' (autorizada)'));
+        deHoy(empleado).then(reg => {
+          if (!reg) return entrada();
+          if (reg.salida) return avisarCompleto(reg);
+          confirmarSalida(nombre, reg, () => pedirPinGerente('Autorizar salida de ' + nombre, (pin) => terminar(
+            Datos.registrarCheckin({ empleado, metodo: 'manual', tipo: 'salida', pin, foto }),
+            (r) => 'Salida de ' + nombre + ' registrada a las ' + r.hora + ' (autorizada)')));
+        });
       });
+    }
+
+    // ── Salida: quien ya entró hoy confirma antes de registrarla ──
+    async function deHoy(empleado) {
+      try { return (await Datos.checkinsDe()).find(c => c.vendedorId === empleado) || null; } catch (e) { return null; }
+    }
+    function avisarCompleto(reg) { cerrarModal(); aviso('Ya registraste tu entrada (' + reg.hora + ') y tu salida (' + reg.salida + ') de hoy'); }
+    function confirmarSalida(nombre, reg, alConfirmar) {
+      verBotonCamara(false);
+      const el = lado('<div class="grupo" style="align-items:center;text-align:center;padding-top:24px"><span style="font-size:26px;font-weight:800">' + esc(nombre) + '</span><span style="color:var(--gris);font-weight:700">Entraste hoy a las ' + reg.hora + '</span><span style="font-size:20px;font-weight:800;margin-top:10px">¿Registrar tu salida?</span>' +
+        '<button type="button" class="btn pri" id="b-salida" style="flex:none;width:100%">' + ico('salir', 22) + 'Sí, ya me voy</button><button type="button" class="btn sec" id="b-quedo" style="flex:none;width:100%">No, sigo en la isla</button></div>');
+      // Si nadie contesta, no se registra nada.
+      const t = setTimeout(() => { if (el.isConnected && $('#b-salida', el)) { cerrarModal(); aviso('No se registró la salida'); } }, 25000);
+      $('#b-salida', el).addEventListener('click', () => { clearTimeout(t); $('#b-salida', el).disabled = true; alConfirmar(); });
+      $('#b-quedo', el).addEventListener('click', () => { clearTimeout(t); cerrarModal(); });
     }
 
     async function pasoRegistro() {
@@ -791,6 +840,10 @@
         const nombre = Datos.vendedor(r.empleado).nombre;
         estado('¡Hola, ' + nombre.split(' ')[0] + '! · parecido ' + Math.round(r.similitud * 100) + '%');
         const foto = fotoIntento;
+        const reg = await deHoy(r.empleado);
+        if (cerrado) return;
+        if (reg && reg.salida) return avisarCompleto(reg);
+        if (reg) return confirmarSalida(nombre, reg, () => cerrarModalDespues(terminar(Datos.registrarCheckin({ empleado: r.empleado, metodo: 'facial', tipo: 'salida', similitud: r.similitud, foto }), (x) => '¡Hasta luego, ' + nombre.split(' ')[0] + '! Salida registrada a las ' + x.hora)));
         lado('<div class="grupo" style="align-items:center;text-align:center;padding-top:40px"><span class="v-ico" style="width:80px;height:80px;background:var(--verde-bg);color:var(--verde)">' + ico('palomita', 40, 3) + '</span><span style="font-size:26px;font-weight:800">' + esc(nombre) + '</span><span style="color:var(--gris);font-weight:700">Registrando tu llegada…</span></div>');
         cerrarModalDespues(terminar(Datos.registrarCheckin({ empleado: r.empleado, metodo: 'facial', similitud: r.similitud, foto }), (x) => '¡Listo, ' + nombre.split(' ')[0] + '! Llegada registrada a las ' + x.hora + ' · parecido ' + Math.round(r.similitud * 100) + '%'));
         return;
@@ -971,7 +1024,7 @@
       ? (estadoInv && estadoInv.ultimoConteo ? String(estadoInv.ultimoConteo).slice(0, 16) : null)
       : Datos.ultimoConteo();
     const pill = (estadoInv && estadoInv.bloqueado ? ico('candado', 20) + 'Bloqueado · ' : ico('reloj', 20)) + (ult ? 'Último conteo: ' + esc(ult) : 'Sin conteo todavía');
-    app.innerHTML = encabezado('Inventario', Datos.tienda().nombre, { atras: true, derecha: '<span class="pildora"><span style="color:var(--acento-osc);display:flex;align-items:center;gap:6px">' + pill + '</span></span>' }) + bandaPruebas() +
+    app.innerHTML = encabezado('Inventario', Datos.tienda().nombre, { atras: true, derecha: '<button type="button" class="pildora" id="b-movs" style="border:none;cursor:pointer"><span style="color:var(--acento-osc)">' + ico('grafica', 20) + '</span>Movimientos</button><span class="pildora"><span style="color:var(--acento-osc);display:flex;align-items:center;gap:6px">' + pill + '</span></span>' }) + bandaPruebas() +
       '<main class="rejilla-3">' +
       mosaico({ href: '#/existencias/insumos', icono: 'matraz', titulo: 'Existencias insumos', sub: 'Lo que hay para cabina y servicios' }) +
       mosaico({ href: '#/existencias/mercancia', icono: 'caja', titulo: 'Existencias mercancía', sub: 'Producto para venta en la isla' }) +
@@ -981,8 +1034,42 @@
       mosaico({ id: 'b-baja', clase: 'peligro', icono: 'basura', titulo: 'Dar de baja', sub: 'Sacar producto del inventario · PIN de gerente' }) +
       '</main>';
     $('#b-contar').addEventListener('click', modalContar);
+    $('#b-movs').addEventListener('click', () => pedirPinGerente('Para ver los movimientos de inventario', (pin) => modalMovimientos(pin)));
     $('#b-recibir').addEventListener('click', modalRecibir);
     $('#b-baja').addEventListener('click', modalBaja);
+  }
+  // Quién hace el movimiento: queda en el reporte de movimientos.
+  async function campoQuien(id, etiqueta) {
+    let p = []; try { p = await Datos.vendedores(); } catch (e) { /* se avisa al guardar */ }
+    return '<div class="grupo"><label class="etiqueta" for="' + id + '">' + etiqueta + '</label><select id="' + id + '" class="campo"><option value="">Elige tu nombre…</option>' + p.map(x => '<option value="' + esc(x.id) + '">' + esc(x.nombre) + '</option>').join('') + '</select></div>';
+  }
+  // Movimientos de la tienda: qué entró, qué salió, quién y por qué.
+  async function modalMovimientos(pin) {
+    let token; try { token = await Datos.tokenReportes(pin); } catch (e) { return aviso(e.message); }
+    if (!token) return aviso('Los movimientos necesitan conexión con ERPNext');
+    const hoy = Datos.fechaISO(), menos = (n) => { const d = new Date(hoy + 'T12:00:00'); d.setDate(d.getDate() - n); return Datos.fechaISO(d); };
+    const rangos = { hoy: hoy, semana: menos(6), mes: menos(29) };
+    const v = abrirModal(encModal('caja', 'Movimientos de inventario', Datos.tienda().nombre) +
+      '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">' + [['hoy', 'Hoy'], ['semana', 'Últimos 7 días'], ['mes', 'Últimos 30 días']].map(r => '<button type="button" class="op" data-r="' + r[0] + '" style="justify-content:center">' + r[1] + '</button>').join('') + '</div>' +
+      '<input class="campo" id="mv-q" placeholder="Buscar producto, persona o motivo"><div class="lista-scroll" id="mv-l" style="max-height:430px;min-height:160px"></div>' +
+      '<div class="v-pie"><button type="button" class="btn sec" data-cerrar>Cerrar</button><a class="btn pri" id="mv-x" href="#" download style="text-decoration:none">' + ico('grafica', 22) + 'Descargar Excel</a></div>');
+    let movs = [], n = 0;
+    const num = (x) => (x > 0 ? '+' : '−') + Math.abs(x);
+    function pintar() {
+      const q = $('#mv-q', v).value.trim().toLowerCase();
+      const l = movs.filter(m => !q || [m.producto, m.quien, m.detalle, m.tipo, m.sku].join(' ').toLowerCase().includes(q));
+      $('#mv-l', v).innerHTML = l.slice(0, 200).map(m => '<div class="op" style="justify-content:space-between;cursor:default;gap:12px' + (m.cancelado ? ';opacity:.55' : '') + '"><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span>' + esc(m.producto) + '</span><span style="font-size:13px;font-weight:600;color:var(--gris)">' + esc([m.fecha.slice(8, 10) + '/' + m.fecha.slice(5, 7) + ' ' + m.hora, m.tipo, m.quien, m.detalle].filter(Boolean).join(' · ')) + '</span></span><b style="flex-shrink:0;font-size:18px;color:' + (m.cambio < 0 ? 'var(--rojo)' : 'var(--verde)') + '">' + (m.tipo === 'Sin descontar' ? '0' : num(m.cambio)) + (m.enTienda || m.tipo === 'Sin descontar' ? '' : '<small style="font-size:12px"> merma</small>') + '</b></div>').join('') || '<div class="vacio">No hay movimientos.</div>';
+    }
+    async function cargar(k) {
+      $$('[data-r]', v).forEach(b => b.classList.toggle('sel', b.dataset.r === k));
+      const yo = ++n; $('#mv-l', v).innerHTML = '<div class="vacio">Cargando…</div>';
+      $('#mv-x', v).href = '/api/reportes/movimientos?' + new URLSearchParams({ token, desde: rangos[k], hasta: hoy, formato: 'xlsx' });
+      try { const r = await Datos.movimientos(token, rangos[k], hoy); if (yo !== n) return; movs = r.movimientos; pintar(); }
+      catch (e) { if (yo === n) $('#mv-l', v).innerHTML = '<div class="vacio">' + esc(e.message) + '</div>'; }
+    }
+    $$('[data-r]', v).forEach(b => b.addEventListener('click', () => cargar(b.dataset.r)));
+    $('#mv-q', v).addEventListener('input', pintar);
+    cargar('semana');
   }
   const NOMBRE_TIPO = { insumos: 'Insumos', mercancia: 'Mercancía', merma: 'Merma', total: 'Inventario total' };
 
@@ -1048,17 +1135,20 @@
       pintar(); const inp = $('[data-i="0"]'); if (inp) inp.focus();
     });
     if (tipo === 'insumos') { const i = $('.buscar-art'); i.placeholder = 'Buscar insumo'; }
-    $('#b-ok').addEventListener('click', () => {
+    $('#b-ok').addEventListener('click', async () => {
       const conteos = filas.map((f, i) => ({ codigo: f.codigo, contado: valores[i], zona: f.t === 'merma' ? 'merma' : 'tienda', tipoOrigen: f.t })).filter(c => c.contado != null && String(c.contado).trim() !== '').map(c => Object.assign(c, { contado: Number(c.contado) }));
       if (!conteos.length) return aviso('Escribe al menos una cantidad');
       // Confirmación: se muestran las diferencias antes de ajustar y bloquear.
       const difs = filas.map((f, i) => ({ f, c: valores[i] })).filter(x => x.c != null && String(x.c).trim() !== '' && Number(x.c) !== Number(x.f.cantidad));
+      const quien = await campoQuien('c-quien', '¿Quién contó?');
       const v = abrirModal(encModal('portapapeles', 'Confirmar conteo', conteos.length + ' artículos contados · ' + difs.length + ' con diferencia') +
         '<div class="lista-scroll" style="max-height:300px">' + (difs.map(x => { const d = Number(x.c) - Number(x.f.cantidad); return '<div class="fila-sb" style="padding:8px 4px;border-bottom:1px solid var(--borde)"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700">' + esc(x.f.nombre) + '</span><span style="flex-shrink:0;font-weight:800;color:' + (d < 0 ? 'var(--rojo)' : 'var(--verde)') + '">' + x.f.cantidad + ' → ' + Number(x.c) + ' (' + (d > 0 ? '+' : '') + d + ')</span></div>'; }).join('') || '<p class="nota">Todo coincide con lo que hay en el sistema.</p>') + '</div>' +
-        '<p style="margin:0;font-weight:600;color:var(--tinta-2)">Al confirmar se ajusta el inventario y queda <b>bloqueado</b>: para volver a contar se pedirá la contraseña de un gerente o administrador.</p>' +
-        '<div class="v-pie"><button type="button" class="btn sec" data-cerrar>Seguir contando</button><button type="button" class="btn pri" id="c-ok">' + ico('candado', 22) + 'Confirmar y bloquear</button></div>', 'chica');
+        quien + '<p style="margin:0;font-weight:600;color:var(--tinta-2)">Al confirmar se ajusta el inventario y queda <b>bloqueado</b>: para volver a contar se pedirá la contraseña de un gerente o administrador.</p>' +
+        '<div class="v-pie"><button type="button" class="btn sec" data-cerrar>Seguir contando</button><button type="button" class="btn pri" id="c-ok" disabled>' + ico('candado', 22) + 'Confirmar y bloquear</button></div>', 'chica');
       const listo = (r) => { cerrarModal(); Datos.olvidarPermiso(); aviso((r && r.ajustes != null ? 'Conteo confirmado · ' + r.ajustes + ' ajustes' : 'Conteo confirmado') + ' · inventario bloqueado'); location.hash = '#/inventario'; };
-      const mandar = () => Datos.registrarConteo(tipo, conteos).then(listo).catch((e) => {
+      let cuenta = '';
+      $('#c-quien', v).addEventListener('change', (e) => { cuenta = e.target.value; $('#c-ok', v).disabled = !cuenta; });
+      const mandar = () => Datos.registrarConteo(tipo, conteos, cuenta).then(listo).catch((e) => {
         if (e.codigo === 'clave') { cerrarModal(); return pedirClave('El inventario está bloqueado. Escribe tu contraseña para confirmar el conteo.', mandar); }
         aviso(e.message); const b = $('#c-ok'); if (b) b.disabled = false;
       });
@@ -1081,11 +1171,12 @@
     $('#f-b').addEventListener('input', pintar); pintar();
   }
 
-  function modalRecibir() {
+  async function modalRecibir() {
     const elegidos = new Map();
+    const quien = await campoQuien('rc-quien', '¿Quién recibe?');
     const v = abrirModal(encModal('camion', 'Recibir mercancía', 'Busca cada producto que llegó y escribe cuántas piezas') +
       '<div class="v-cols"><div class="col"><div class="grupo"><input class="campo buscar-art" placeholder="Buscar producto"><div class="lista-scroll res-art" style="max-height:230px"></div></div></div><div class="sep"></div>' +
-      '<div class="col"><div class="grupo"><span class="etiqueta">Lo que llegó <span class="contador" id="t-n">0</span></span><div class="lista-scroll" id="l-rec"></div></div></div></div>' +
+      '<div class="col"><div class="grupo"><span class="etiqueta">Lo que llegó <span class="contador" id="t-n">0</span></span><div class="lista-scroll" id="l-rec"></div></div>' + quien + '</div></div>' +
       '<div class="v-pie"><button class="btn sec" data-cerrar>Cancelar</button><button class="btn pri" id="b-ok" disabled>Registrar recepción</button></div>');
     function pintar() {
       $('#t-n', v).textContent = elegidos.size;
@@ -1093,12 +1184,13 @@
       $$('[data-cod]', v).forEach(i => i.addEventListener('input', () => { elegidos.get(i.dataset.cod).cantidad = i.value; revisar(); }));
       revisar();
     }
-    function revisar() { $('#b-ok', v).disabled = ![...elegidos.values()].some(a => Number(a.cantidad) > 0); }
+    function revisar() { $('#b-ok', v).disabled = !$('#rc-quien', v).value || ![...elegidos.values()].some(a => Number(a.cantidad) > 0); }
+    $('#rc-quien', v).addEventListener('change', revisar);
     activarBuscador(v, 'mercancia', (a) => { if (!elegidos.has(a.codigo)) elegidos.set(a.codigo, Object.assign({ cantidad: '' }, a)); pintar(); const i = $('[data-cod="' + a.codigo + '"]', v); if (i) i.focus(); });
     pintar();
     $('#b-ok', v).addEventListener('click', () => {
       const lineas = [...elegidos.values()].filter(a => Number(a.cantidad) > 0).map(a => ({ codigo: a.codigo, cantidad: Number(a.cantidad) }));
-      enviar($('#b-ok', v), () => Datos.recibirMercancia(lineas), () => { cerrarModal(); aviso('Recepción registrada'); });
+      enviar($('#b-ok', v), () => Datos.recibirMercancia(lineas, $('#rc-quien', v).value), () => { cerrarModal(); aviso('Recepción registrada'); });
     });
   }
 

@@ -4,6 +4,15 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 22 de diciembre de 2026  ·  `v0.19.0`
+
+- El check in ahora también registra la salida. Si alguien la olvida, el gerente pone la hora con su PIN.
+- Reporte nuevo de movimientos de inventario: qué entró, qué salió, qué pasó a merma, quién y por qué.
+- Reporte nuevo de asistencia con horas por persona.
+- Al recibir mercancía y al contar se elige quién lo hizo.
+
+---
+
 ## 22 de diciembre de 2026  ·  `v0.18.0`
 
 - El POS ya muestra solo los 26 productos de Liverpool, con su foto, precio y SKU. Antes salían 461 de todas las líneas.

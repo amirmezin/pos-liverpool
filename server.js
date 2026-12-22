@@ -363,10 +363,51 @@ app.get('/api/checkins', async (req, res) => {
     const ids = (await conCache('vendids:' + tienda, 60 * 1000, () => personalDeTienda(tienda))).map(p => p.name);
     if (!ids.length) return res.json({ checkins: [] });
     const hoy = fechaHoraMX().slice(0, 10);
-    const filas = await listaERP('Employee Checkin', ['employee', 'time', 'custom_metodo'], [['employee', 'in', ids], ['time', '>=', hoy + ' 00:00:00'], ['log_type', '=', 'IN']], { order_by: 'time asc' });
-    const vistos = new Set();
-    res.json({ modo: 'erpnext', checkins: filas.filter(f => !vistos.has(f.employee) && vistos.add(f.employee)).map(f => ({ vendedorId: f.employee, hora: String(f.time).slice(11, 16), metodo: f.custom_metodo || '' })) });
+    const filas = await listaERP('Employee Checkin', ['employee', 'time', 'custom_metodo'], [['employee', 'in', ids], ['time', '>=', hoy + ' 00:00:00'], ['log_type', 'in', ['IN', 'OUT']]], { order_by: 'time asc' });
+    const de = new Map();
+    filas.forEach(f => {
+      const h = String(f.time).slice(11, 16);
+      if (f.log_type === 'OUT') { if (de.has(f.employee)) de.get(f.employee).salida = h; }
+      else if (!de.has(f.employee)) de.set(f.employee, { vendedorId: f.employee, hora: h, metodo: f.custom_metodo || '', salida: null });
+    });
+    res.json({ modo: 'erpnext', checkins: [...de.values()] });
   } catch (e) { errorERP(res, e); }
+});
+// Salidas que faltan de los últimos 7 días (sin contar hoy). El gerente pone
+// la hora con su PIN; el sistema nunca inventa una.
+const { INICIO_SALIDAS } = require('./movimientos');
+async function salidasFaltantes(tienda) {
+  const hoy = fechaHoraMX().slice(0, 10);
+  const d7 = new Date(hoy + 'T12:00:00Z'); d7.setUTCDate(d7.getUTCDate() - 7);
+  const desde = [d7.toISOString().slice(0, 10), INICIO_SALIDAS].sort()[1];
+  if (desde >= hoy) return [];
+  const filas = await listaERP('Employee Checkin', ['employee', 'employee_name', 'time', 'log_type'], [['custom_tienda', '=', tienda], ['time', '>=', desde + ' 00:00:00'], ['time', '<', hoy + ' 00:00:00']], { order_by: 'time asc' });
+  const dias = new Map();
+  filas.forEach(f => {
+    const fecha = String(f.time).slice(0, 10), k = fecha + f.employee;
+    if (!dias.has(k)) dias.set(k, { empleado: f.employee, nombre: f.employee_name || f.employee, fecha, entrada: null, salida: false });
+    const x = dias.get(k);
+    if (f.log_type === 'OUT') x.salida = true; else if (!x.entrada) x.entrada = String(f.time).slice(11, 16);
+  });
+  return [...dias.values()].filter(x => x.entrada && !x.salida).map(({ salida, ...x }) => x);
+}
+app.get('/api/checkin/faltantes', async (req, res) => {
+  if (!ERP_CONFIGURADO) return res.json({ faltantes: [] });
+  try { res.json({ faltantes: await salidasFaltantes(req.tienda) }); } catch (e) { errorERP(res, e); }
+});
+app.post('/api/checkin/faltantes', async (req, res) => {
+  const b = req.body || {};
+  if (!ERP_CONFIGURADO) return res.status(400).json({ error: 'ERPNext no está configurado' });
+  try {
+    const g = await validarPIN(b.pin, req.ip, req.tienda);
+    if (!g) return res.status(401).json({ error: 'PIN incorrecto' });
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(b.hora || ''))) return res.status(400).json({ error: 'Escribe la hora de salida' });
+    const x = (await salidasFaltantes(req.tienda)).find(y => y.empleado === b.empleado && y.fecha === b.fecha);
+    if (!x) return res.status(400).json({ error: 'Esa salida ya está registrada' });
+    if (b.hora <= x.entrada) return res.status(400).json({ error: 'La salida debe ser después de la entrada (' + x.entrada + ')' });
+    await erp('/api/resource/Employee%20Checkin', { method: 'POST', body: JSON.stringify({ employee: x.empleado, time: `${x.fecha} ${b.hora}:00`, log_type: 'OUT', device_id: ('POS ' + req.tienda).slice(0, 140), custom_metodo: 'Manual autorizado', custom_autorizado_por: g.id !== 'demo' ? g.id : null, custom_tienda: req.tienda }) });
+    res.json({ ok: true, autorizadoPor: g });
+  } catch (e) { e.estado === 429 ? res.status(429).json({ error: e.message }) : errorERP(res, e); }
 });
 app.post('/api/checkin', async (req, res) => {
   const b = req.body || {};
@@ -379,10 +420,13 @@ app.post('/api/checkin', async (req, res) => {
       if (!gerente) return res.status(401).json({ error: 'PIN incorrecto' });
     } else if (!(Number(b.similitud) > 0)) return res.status(400).json({ error: 'Falta la similitud facial' });
     const hoy = fechaHoraMX().slice(0, 10);
-    const previo = await listaERP('Employee Checkin', ['name', 'time'], [['employee', '=', b.empleado], ['time', '>=', hoy + ' 00:00:00'], ['log_type', '=', 'IN']], { order_by: 'time asc', limit_page_length: '1' });
-    if (previo.length) return res.json({ ok: true, repetido: true, hora: String(previo[0].time).slice(11, 16) });
+    const deHoy = await listaERP('Employee Checkin', ['name', 'time', 'log_type'], [['employee', '=', b.empleado], ['time', '>=', hoy + ' 00:00:00'], ['log_type', 'in', ['IN', 'OUT']]], { order_by: 'time asc' });
+    const horaDe = (t) => { const x = deHoy.find(f => f.log_type === t); return x ? String(x.time).slice(11, 16) : null; };
+    const entrada = horaDe('IN'), salida = horaDe('OUT'), esSalida = b.tipo === 'salida';
+    if (esSalida && !entrada) return res.status(400).json({ error: 'Todavía no tienes entrada de hoy: primero registra tu llegada' });
+    if (esSalida ? salida : entrada) return res.json({ ok: true, repetido: true, tipo: esSalida ? 'salida' : 'entrada', hora: esSalida ? salida : entrada });
     const doc = {
-      employee: b.empleado, time: fechaHoraMX(), log_type: 'IN', device_id: ('POS ' + b.tienda).slice(0, 140),
+      employee: b.empleado, time: fechaHoraMX(), log_type: esSalida ? 'OUT' : 'IN', device_id: ('POS ' + b.tienda).slice(0, 140),
       custom_metodo: b.metodo === 'facial' ? 'Reconocimiento facial' : 'Manual autorizado',
       custom_similitud: b.metodo === 'facial' ? Number(b.similitud) : null,
       custom_autorizado_por: gerente && gerente.id !== 'demo' ? gerente.id : null,
@@ -399,13 +443,14 @@ app.post('/api/checkin', async (req, res) => {
 usuarios = require('./usuarios')(app, { erp, listaERP, cache, fechaHoraMX, ERP_CONFIGURADO });
 
 // Ventas, cortesías, inventario y tablets autorizadas.
-const operacion = require('./operacion')(app, { erp, listaERP, conCache, cache, fechaHoraMX, validarPIN, subirFoto, errorERP, ERP_CONFIGURADO, usuarios, ERP_URL: ERP.url, ERP_AUTH: `token ${ERP.llave}:${ERP.secreto}` });
+const operacion = require('./operacion')(app, { erp, listaERP, conCache, cache, fechaHoraMX, validarPIN, subirFoto, errorERP, ERP_CONFIGURADO, usuarios, personalDeTienda, ERP_URL: ERP.url, ERP_AUTH: `token ${ERP.llave}:${ERP.secreto}` });
 // Agenda propia de faciales (mientras no hay Flowww).
 // Horarios semanales del personal (los define un gerente o admin con contraseña).
 require('./horarios')(app, { erp, listaERP, fechaHoraMX, personalDeTienda, ERP_CONFIGURADO, usuarios });
 require('./citas')(app, { erp, listaERP, conCache, fechaHoraMX, subirFoto, ERP_CONFIGURADO });
 const voucher = require('./voucher')(app, { erp, listaERP, conCache, fechaHoraMX, subirFoto, errorERP, ERP_CONFIGURADO });
 const reportes = require('./reportes')(app, { erp, listaERP, conCache, fechaHoraMX, validarPIN, ERP_CONFIGURADO, usuarios });
+require('./movimientos')(app, { listaERP, conCache, fechaHoraMX, reportes, ERP_CONFIGURADO });
 require('./carga')(app, { erp, listaERP, conCache, fechaHoraMX, subirFoto, llaveCompu: reportes.llaveCompu, leerConIA: voucher.leerConIA, aVenta: voucher.aVenta });
 verificador = operacion.verificarDispositivo;
 
