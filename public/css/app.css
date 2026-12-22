@@ -98,7 +98,8 @@ main.panel{flex-grow:1;overflow-y:auto}
 .tarjeta-art{border:2px solid var(--borde);background:#fff;border-radius:18px;padding:8px 8px 10px;display:flex;flex-direction:column;gap:6px;text-align:left;color:var(--tinta)}
 .tarjeta-art:active{transform:scale(.98)}
 .tarjeta-art .foto{aspect-ratio:1/1;border-radius:12px;overflow:hidden;background:var(--fondo);display:flex;align-items:center;justify-content:center}
-.tarjeta-art .foto img{width:100%;height:100%;object-fit:cover}
+.tarjeta-art .foto img{width:100%;height:100%;object-fit:contain;background:#fff}
+.tarjeta-art .pre{font-size:16px;font-weight:800;color:var(--acento-osc);line-height:1}
 .tarjeta-art .nom{font-size:14px;font-weight:800;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.4em}
 .tarjeta-art .det{font-size:12px;font-weight:700;color:var(--gris)}
 .agotado{color:var(--rojo)}

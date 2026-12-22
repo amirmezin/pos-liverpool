@@ -2,6 +2,18 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.18.0] - 2026-12-22
+
+### Added
+- Catálogo propio de Liverpool (DocType `Producto Liverpool`): 26 productos con nombre, SKU de Liverpool, código de barras, precio, imagen y descripción, ligados al artículo de ERPNext. Fuente: "Base maestra mercaderia liverpool", hoja "Lista de precios_LIV_MERCADERÍA".
+- El catálogo muestra precio; al abrir un producto se ven también su descripción y SKU de Liverpool. Se puede buscar por SKU, código de barras o categoría, con o sin acentos.
+
+### Changed
+- Catálogo de productos, ventas, conteo y recepción ofrecen solo los productos activos en `Producto Liverpool` (antes 461 artículos de todas las líneas). Los precios y fotos de las otras líneas no se tocan.
+
+### Fixed
+- Conteo de insumos: el buscador para agregar artículos solo ofrecía mercancía; ahora ofrece insumos.
+
 ## [0.17.0] - 2026-12-21
 
 ### Fixed

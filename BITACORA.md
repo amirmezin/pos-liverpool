@@ -4,6 +4,15 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 22 de diciembre de 2026  ·  `v0.18.0`
+
+- El POS ya muestra solo los 26 productos de Liverpool, con su foto, precio y SKU. Antes salían 461 de todas las líneas.
+- La lista se administra en ERPNext, en "Producto Liverpool". Quitar "Activo" lo esconde del POS.
+- Se dieron de alta en ERPNext el Kit fango balance & detox y el Gua Sha Contour.
+- Al contar insumos ya se pueden agregar insumos desde el buscador.
+
+---
+
 ## 21 de diciembre de 2026  ·  `v0.17.0`
 
 - Se encontró por qué cualquier cara hacía check in: en la tablet, el motor de reconocimiento veía iguales todas las caras.

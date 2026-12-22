@@ -19,7 +19,7 @@
   const AJUSTES = {
     // Parecido = 1 − distancia entre plantillas. Medido con 40 fotos de 8
     // personas: la misma persona da 0.45–0.70 (fotos de días distintos) y
-    // dos personas distintas nunca pasaron de 0.37.
+    // dos personas distintas nunca pasaron de 0.37 (0.39 en la prueba dentro de la app).
     umbral: 0.50,        // parecido mínimo para aceptar a alguien
     zonaDuda: 0.44,      // entre esto y el umbral: "no estoy seguro" (sin sugerir nombre)
     margen: 0.06,        // ventaja mínima sobre el segundo más parecido

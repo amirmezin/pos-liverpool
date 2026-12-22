@@ -389,7 +389,7 @@
       '<div class="grupo"><span class="etiqueta">Vendedor <small>Con check in hoy</small></span>' + (vendedores.length ? '<div id="g-vend">' + opcionesHTML(vendedores.map(x => ({ valor: x.id, texto: x.nombre, avatar: x })), { cols: 2 }) + '</div>' : sinCheckinHTML()) + '</div>' +
       '</div></div></div>' +
       '<div id="paso2" style="display:none"><div class="v-cols"><div class="col">' +
-      '<div class="grupo"><span class="etiqueta">¿Qué se vendió? <small>Busca por nombre o clave</small></span><input id="f-art" class="campo" placeholder="Buscar producto"><div class="lista-scroll" id="l-art" style="max-height:200px"></div></div>' +
+      '<div class="grupo"><span class="etiqueta">¿Qué se vendió? <small>Busca por nombre o SKU</small></span><input id="f-art" class="campo" placeholder="Buscar producto"><div class="lista-scroll" id="l-art" style="max-height:200px"></div></div>' +
       '</div><div class="sep"></div><div class="col"><div class="grupo"><span class="etiqueta">Artículos de esta venta <span class="contador" id="t-art">0</span></span><div class="lista-scroll" id="l-sel"></div></div></div></div></div>' +
       '<div class="v-pie"><button class="btn sec" id="b-atras">Cancelar</button><button class="btn pri" id="b-guardar" disabled>Registrar venta</button></div>');
     const getFoto = manual ? () => '' : activarFoto(v, 'foto-voucher', leerVoucher);
@@ -1006,13 +1006,14 @@
     let n = 0, espera;
     async function buscar() {
       const yo = ++n; let res = [];
-      try { res = await Datos.buscarArticulos(tipoArticulo, input.value.trim()); } catch (e) { lista.innerHTML = '<div class="vacio">' + esc(e.message) + '</div>'; return; }
+      try { res = await Datos.buscarArticulos(typeof tipoArticulo === 'function' ? tipoArticulo() : tipoArticulo, input.value.trim()); } catch (e) { lista.innerHTML = '<div class="vacio">' + esc(e.message) + '</div>'; return; }
       if (yo !== n) return;
       lista.innerHTML = res.map(a => '<button type="button" class="op" data-art="' + esc(a.codigo) + '" style="justify-content:space-between"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(a.nombre) + '</span><span style="font-size:12px;color:var(--gris);flex-shrink:0">' + (a.existencia == null ? '' : 'Hay ' + a.existencia) + '</span></button>').join('') || '<div class="vacio">Sin resultados.</div>';
       $$('[data-art]', lista).forEach(b => b.addEventListener('click', () => alElegir(res.find(x => x.codigo === b.dataset.art))));
     }
     input.addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(buscar, 300); });
     buscar();
+    return buscar;
   }
 
   async function pantallaConteo(tipo) {
@@ -1028,7 +1029,8 @@
       '<aside class="lado"><div class="panel" style="flex-grow:1"><span class="etiqueta">Agregar artículo <small>Si no aparece en la lista</small></span>' +
       (tipos.length > 1 ? '<div id="g-zona">' + opcionesHTML(tipos.map(t => ({ valor: t, texto: NOMBRE_TIPO[t] })), { cols: 3, centro: true }) + '</div>' : '') +
       '<input class="campo buscar-art" placeholder="Buscar por nombre o clave"><div class="lista-scroll res-art" style="max-height:none;flex-grow:1"></div></div></aside></main>';
-    const getZona = tipos.length > 1 ? activarOpciones($('#g-zona'), false, () => {}) : () => tipos[0];
+    const getZona = tipos.length > 1 ? activarOpciones($('#g-zona'), false, () => { if (rebuscar) rebuscar(); }) : () => tipos[0];
+    let rebuscar = null;
     if (tipos.length > 1) $('#g-zona .op').click();
     const valores = {};
     function pintar() {
@@ -1037,7 +1039,8 @@
       $$('[data-i]').forEach(inp => inp.addEventListener('input', () => { valores[inp.dataset.i] = inp.value; }));
     }
     pintar();
-    activarBuscador($('aside'), 'mercancia', (a) => {
+    // En zona de insumos busca insumos; en mercancía y merma, productos.
+    rebuscar = activarBuscador($('aside'), () => getZona() === 'insumos' ? 'insumo' : 'mercancia', (a) => {
       const t = getZona();
       if (filas.some(f => f.codigo === a.codigo && f.t === t)) return aviso('Ya está en la lista');
       filas.unshift({ t, codigo: a.codigo, nombre: a.nombre, cantidad: t === 'merma' ? 0 : (a.existencia || 0) });
@@ -1141,13 +1144,13 @@
   async function pantallaCatalogo(tipo) {
     const titulo = tipo === 'servicios' ? 'Catálogo de servicios' : 'Catálogo de productos';
     app.innerHTML = encabezado(titulo, Datos.tienda().nombre, { atras: true }) + bandaPruebas() +
-      '<main class="panel crece"><input class="campo" id="f-b" placeholder="Buscar por nombre, clave o grupo"><div class="catalogo" id="t"></div></main>';
+      '<main class="panel crece"><input class="campo" id="f-b" placeholder="Buscar por nombre, SKU o categoría"><div class="catalogo" id="t"></div></main>';
     let n = 0, espera, lista = [];
     async function pintar() {
       const yo = ++n;
       try { lista = await Datos.buscarArticulos(tipo === 'servicios' ? 'servicio' : 'mercancia', $('#f-b').value.trim()); } catch (e) { $('#t').innerHTML = '<div class="vacio">' + esc(e.message) + '</div>'; return; }
       if (yo !== n) return;
-      $('#t').innerHTML = lista.map((e, i) => '<button type="button" class="tarjeta-art" data-i="' + i + '"><span class="foto">' + imagenArticulo(e) + '</span><span class="nom">' + esc(e.nombre) + '</span><span class="det">' + (e.existencia == null ? esc((e.grupo || '').split('·').pop().trim()) : (e.existencia > 0 ? 'Hay ' + e.existencia : '<span class="agotado">Sin existencia</span>')) + '</span></button>').join('') || '<div class="vacio">Sin resultados.</div>';
+      $('#t').innerHTML = lista.map((e, i) => '<button type="button" class="tarjeta-art" data-i="' + i + '"><span class="foto">' + imagenArticulo(e) + '</span><span class="nom">' + esc(e.nombre) + '</span>' + (e.precio ? '<span class="pre">' + dinero(e.precio) + '</span>' : '') + '<span class="det">' + (e.existencia == null ? esc((e.grupo || '').split('·').pop().trim()) : (e.existencia > 0 ? 'Hay ' + e.existencia : '<span class="agotado">Sin existencia</span>')) + '</span></button>').join('') || '<div class="vacio">Sin resultados.</div>';
       $$('[data-i]', $('#t')).forEach(b => b.addEventListener('click', () => verArticulo(lista[Number(b.dataset.i)], tipo)));
     }
     $('#f-b').addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(pintar, 300); });
@@ -1157,7 +1160,9 @@
   function verArticulo(a, tipo) {
     abrirModal('<div class="v-enc"><div class="izq"><div><h2>' + esc(a.nombre) + '</h2><p>' + esc((a.grupo || '').replace(/ · /g, ' › ')) + '</p></div></div><button class="cerrar" data-cerrar aria-label="Cerrar">' + ico('cerrar', 22, 2.2) + '</button></div>' +
       '<div class="foto-grande">' + imagenArticulo(a, 120) + '</div>' +
-      '<div class="fila-sb" style="align-items:center"><span style="font-size:14px;font-weight:700;color:var(--gris)">Clave ' + esc(a.codigo) + '</span>' + (a.existencia == null ? '' : '<span class="contador">' + (a.existencia > 0 ? 'Hay ' + a.existencia + ' en tienda' : 'Sin existencia en tienda') + '</span>') + '</div>' +
+      (a.precio ? '<div style="font-size:32px;font-weight:800;color:var(--acento-osc);line-height:1">' + dinero(a.precio) + '</div>' : '') +
+      (a.descripcion ? '<p style="margin:0;font-size:15px;font-weight:600;color:var(--tinta-2);line-height:1.4;max-height:6em;overflow-y:auto">' + esc(a.descripcion) + '</p>' : '') +
+      '<div class="fila-sb" style="align-items:center"><span style="font-size:14px;font-weight:700;color:var(--gris)">' + (a.sku ? 'SKU Liverpool ' + esc(a.sku) : 'Clave ' + esc(a.codigo)) + '</span>' + (a.existencia == null ? '' : '<span class="contador">' + (a.existencia > 0 ? 'Hay ' + a.existencia + ' en tienda' : 'Sin existencia en tienda') + '</span>') + '</div>' +
       (a.imagen ? '' : '<p style="margin:0;font-size:12.5px;font-weight:600;color:var(--gris);text-align:center">Imagen ilustrativa: este producto todavía no tiene foto.</p>'), 'chica');
   }
 

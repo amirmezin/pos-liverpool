@@ -73,6 +73,7 @@ Para empezar de cero: en la consola del navegador, `Datos.reiniciarDemo()`.
 | Dispositivo POS Liverpool | Tablets autorizadas (desmarcar *Activo* bloquea una tablet) |
 | Venta Liverpool | Ventas registradas (con vendedores y artículos) |
 | Cortesia Liverpool | Cortesías (vendedor e insumos usados; el campo *tipo* ya no se usa) |
+| Producto Liverpool | Catálogo de Liverpool: nombre, precio, SKU, imagen y el artículo de ERPNext al que se le mueve el inventario. Solo los activos aparecen en el POS |
 | Rostro Liverpool | Plantillas faciales del check in |
 | Intento Check in Liverpool | Bitácora de cada intento de check in con la cara (resultado, % y foto) |
 | Grupo de artículos *Insumos Liverpool* | Qué artículos son insumos de cabina |

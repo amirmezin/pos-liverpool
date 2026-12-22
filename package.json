@@ -1,6 +1,6 @@
 {
   "name": "pos-liverpool",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "description": "POS de la línea Liverpool — Hogar y Spa (tablet)",
   "main": "server.js",
   "scripts": {

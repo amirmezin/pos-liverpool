@@ -97,11 +97,27 @@ module.exports = function montarOperacion(app, d) {
   }
 
   // ── Catálogo y búsqueda de artículos ───────────────────────────────────
+  // Mercancía de Liverpool: solo lo que está en "Producto Liverpool" (nombre,
+  // precio, SKU e imagen propios), ligado al artículo de ERPNext que mueve el
+  // inventario. No se tocan los precios ni las fotos de las otras líneas.
+  const sinAcentos = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function catalogoLiverpool() {
+    return conCache('catalogoliv', 60 * 1000, () => listaERP('Producto Liverpool',
+      ['name', 'sku_liverpool', 'nombre', 'articulo', 'precio', 'categoria', 'codigo_barras', 'imagen', 'descripcion'],
+      [['activo', '=', 1]], { order_by: 'orden asc, nombre asc', limit_page_length: '500' }));
+  }
+  async function buscarMercancia(q) {
+    const palabras = sinAcentos(q).split(/\s+/).filter(Boolean);
+    return (await catalogoLiverpool())
+      .filter(p => { const t = sinAcentos([p.nombre, p.categoria, p.sku_liverpool, p.codigo_barras].join(' ')); return palabras.every(w => t.includes(w)); })
+      .map(p => ({ name: p.articulo, item_name: p.nombre, item_group: p.categoria, stock_uom: '', image: p.imagen, standard_rate: p.precio, sku: p.sku_liverpool, descripcion: p.descripcion }));
+  }
   async function buscarArticulos(tipo, q, limite) {
+    if (tipo === 'mercancia') return buscarMercancia(q);
     const filtros = [['disabled', '=', 0]];
     if (tipo === 'servicio') filtros.push(['is_stock_item', '=', 0], ['is_sales_item', '=', 1]);
     else if (tipo === 'insumo') filtros.push(['item_group', '=', GRUPO_INSUMOS]);
-    else filtros.push(['is_stock_item', '=', 1], ['is_sales_item', '=', 1], ['item_group', '!=', GRUPO_INSUMOS]);
+    else return [];
     const extra = { limit_page_length: String(limite || 40), order_by: 'item_name asc' };
     if (q) extra.or_filters = JSON.stringify([['item_name', 'like', `%${q}%`], ['name', 'like', `%${q}%`], ['item_group', 'like', `%${q}%`]]);
     return listaERP('Item', ['name', 'item_name', 'item_group', 'stock_uom', 'image', 'standard_rate'], filtros, extra);
@@ -111,12 +127,12 @@ module.exports = function montarOperacion(app, d) {
     try {
       const tipo = String(req.query.tipo || 'mercancia');
       const q = String(req.query.q || '').trim().slice(0, 60);
-      const filas = await conCache(`art:${tipo}:${q}`, 5 * 60 * 1000, () => buscarArticulos(tipo, q, Number(req.query.limite) || 40));
+      const filas = tipo === 'mercancia' ? await buscarMercancia(q) : await conCache(`art:${tipo}:${q}`, 5 * 60 * 1000, () => buscarArticulos(tipo, q, Number(req.query.limite) || 40));
       let stock = {};
       if (tipo !== 'servicio' && filas.length) {
         (await existenciasDe([almacen(req.tienda)], filas.map(f => f.name))).forEach(b => { stock[b.item_code] = b.actual_qty; });
       }
-      res.json({ articulos: filas.map(f => ({ codigo: f.name, nombre: f.item_name || f.name, grupo: f.item_group, unidad: f.stock_uom, imagen: f.image ? '/api/imagen?ruta=' + enc(f.image) : null, precio: Number(f.standard_rate) || null, existencia: tipo === 'servicio' ? null : (stock[f.name] || 0) })) });
+      res.json({ articulos: filas.map(f => ({ codigo: f.name, nombre: f.item_name || f.name, grupo: f.item_group, unidad: f.stock_uom, imagen: f.image ? '/api/imagen?ruta=' + enc(f.image) : null, precio: Number(f.standard_rate) || null, sku: f.sku || null, descripcion: f.descripcion || null, existencia: tipo === 'servicio' ? null : (stock[f.name] || 0) })) });
     } catch (e) { fallo(res, e); }
   });
 
@@ -127,7 +143,8 @@ module.exports = function montarOperacion(app, d) {
       const tipo = String(req.query.tipo || 'mercancia');
       const wh = tipo === 'merma' ? almacenMerma(req.tienda) : almacen(req.tienda);
       const bins = (await existenciasDe([wh])).filter(b => Number(b.actual_qty) !== 0);
-      const info = await nombresDe(bins.map(b => b.item_code));
+      const [info, propios] = await Promise.all([nombresDe(bins.map(b => b.item_code)), catalogoLiverpool()]);
+      propios.forEach(p => { if (info[p.articulo]) info[p.articulo].item_name = p.nombre; });
       const filas = bins.map(b => ({ sku: b.item_code, nombre: (info[b.item_code] || {}).item_name || b.item_code, grupo: (info[b.item_code] || {}).item_group || '', cantidad: Number(b.actual_qty), minimo: null }))
         .filter(f => tipo === 'merma' || (tipo === 'insumos' ? f.grupo === GRUPO_INSUMOS : f.grupo !== GRUPO_INSUMOS))
         .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
