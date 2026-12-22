@@ -44,7 +44,7 @@
   .mas { color: var(--verde); font-weight: 800; } .menos { color: #b00020; font-weight: 800; }
   tr.cancelado td { opacity: .5; text-decoration: line-through; } tr.toca { cursor: pointer; } tr.toca:hover td { background: var(--fondo); }
   .chip { display: inline-block; background: var(--ambar-bg); color: var(--ambar); border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 700; margin: 2px 4px 2px 0; }
-  .pestanas { display: flex; gap: 6px; margin-bottom: 16px; }
+  .pestanas { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
   .pestanas button { background: #fff; color: var(--gris); border: 1px solid var(--borde); }
   .pestanas button.activa { background: var(--rosa); color: #fff; border-color: var(--rosa); }
   .zona { border: 2px dashed #e3b6d3; border-radius: 14px; padding: 26px; text-align: center; color: var(--gris); font-weight: 700; cursor: pointer; background: #fff; }
@@ -61,6 +61,16 @@
   tr.descartada { opacity: .5; } tr.registrada { background: #eefaf1; } tr.conerror { background: #fdecee; }
   .estado { font-size: 12px; font-weight: 800; white-space: nowrap; }
   .chip.rojo { background: #fdecee; color: #b00020; } .chip.verde { background: #e6f6ea; color: var(--verde); } .chip.gris { background: #eee; color: #555; }
+  .filtro-cifras .cifra { cursor: pointer; text-align: left; background: #fff; color: var(--tinta); font-size: 15px; font-weight: 400; display: block; }
+  .filtro-cifras .cifra.aviso { background: var(--ambar-bg); } .filtro-cifras .cifra.elegida { outline: 3px solid var(--rosa); }
+  .cifra small { display: block; color: var(--gris); font-size: 12px; font-weight: 700; margin-top: 2px; }
+  .puntos { display: inline-flex; gap: 4px; flex-wrap: wrap; max-width: 150px; vertical-align: middle; }
+  .puntos i { width: 13px; height: 13px; border-radius: 50%; border: 2px solid #c9c2c7; box-sizing: border-box; }
+  .puntos i.si { background: var(--verde); border-color: var(--verde); } .puntos i.ag { border-color: var(--rosa); background: #fdd6ee; } .puntos i.mas { background: #b00020; border-color: #b00020; }
+  .fondo { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 9; padding: 16px; }
+  .caja { background: #fff; border-radius: 16px; padding: 22px; width: min(680px, 100%); max-height: 90vh; overflow: auto; }
+  .botones { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+  .avance { height: 10px; background: var(--borde); border-radius: 99px; overflow: hidden; margin: 12px 0; } .avance i { display: block; height: 100%; width: 0; background: var(--rosa); }
   .lupa { position: fixed; inset: 0; background: rgba(0,0,0,.75); display: flex; align-items: center; justify-content: center; z-index: 10; cursor: zoom-out; }
   .lupa img { max-width: 92vw; max-height: 92vh; border-radius: 10px; }
 </style>
@@ -79,9 +89,12 @@
 
   <div class="pestanas oculto" id="pestanas">
     <button class="activa" data-pestana="reportes">Ventas</button>
+    <button data-pestana="facturas">Facturas</button>
+    <button data-pestana="citas">Citas por ticket</button>
     <button data-pestana="movimientos">Movimientos de inventario</button>
     <button data-pestana="asistencia">Asistencia</button>
     <button data-pestana="carga">Subir tickets</button>
+    <button data-pestana="historial" data-admin class="oculto">Historial del bot</button>
   </div>
 
   <section class="panel oculto" id="p-filtros">
@@ -111,6 +124,32 @@
   </div>
   </div>
 
+  <div id="v-facturas" class="oculto">
+    <p class="error" id="e-fac"></p>
+    <section class="panel oculto" data-admin>
+      <h2>Subir facturas</h2>
+      <p class="nota" style="margin-top:-6px">Sube la lista en Excel o CSV. El sistema busca las columnas; tú confirmas antes de guardar. Subir el mismo archivo dos veces no duplica nada.</p>
+      <div class="zona" id="f-zona" tabindex="0" role="button">Arrastra aquí la lista de facturas o <u>haz clic para elegirla</u></div>
+      <input type="file" id="f-archivo" accept=".xlsx,.csv,.txt" class="oculto">
+      <p class="error" id="e-sub"></p><div id="f-mapa"></div><div id="f-lotes"></div>
+    </section>
+    <section class="panel"><div class="cifras filtro-cifras" id="f-cifras"></div><p class="nota" id="f-nota"></p></section>
+    <section class="panel"><h2>Por tipo de venta</h2><div style="overflow-x:auto"><table id="t-ftipo"></table></div></section>
+    <section class="panel"><h2 id="f-titulo">Facturas</h2>
+      <div class="filtros" style="margin-bottom:12px"><label>Buscar<input id="f-q" placeholder="Dcto, folio, producto, monto" style="min-width:260px"></label></div>
+      <div style="overflow-x:auto"><table id="t-fac"></table></div><p class="nota" id="f-cuantas"></p></section>
+  </div>
+
+  <div id="v-citas" class="oculto">
+    <p class="error" id="e-cit"></p>
+    <section class="panel"><div class="cifras" id="k-cifras"></div><p class="nota">Las fechas de arriba son las de compra. Las sesiones cuentan aunque se hayan aplicado después.</p></section>
+    <section class="panel"><h2>Tickets de servicio</h2>
+      <div class="filtros" style="margin-bottom:12px"><label>Buscar<input id="k-q" placeholder="Dcto, cliente o servicio" style="min-width:260px"></label><label>Estado<select id="k-estado"></select></label></div>
+      <div style="overflow-x:auto"><table id="t-cit"></table></div><p class="nota" id="k-cuantas"></p></section>
+    <section class="panel"><h2>Sesiones que incluye cada servicio</h2><p class="nota">"Por confirmar" es lo que más se repite en sus hojas de servicio. Corrígelo o confírmalo: de aquí salen las pendientes.</p><div style="overflow-x:auto"><table id="t-ser"></table></div></section>
+    <section class="panel"><h2>Sesiones aplicadas sin ticket</h2><p class="nota">Paquetes comprados antes de tener tickets, o con el Dcto mal leído.</p><div style="overflow-x:auto"><table id="t-sin"></table></div><p class="nota" id="k-sin"></p></section>
+  </div>
+
   <div id="v-movimientos" class="oculto">
     <p class="error" id="e-mov"></p>
     <section class="panel"><div class="cifras" id="m-cifras"></div></section>
@@ -124,6 +163,14 @@
     <p class="error" id="e-asi"></p>
     <section class="panel"><div class="cifras" id="a-cifras"></div></section>
     <section class="panel"><h2>Entradas y salidas</h2><p class="nota">Las horas van de la entrada a la salida; no descuentan la comida. "Sin salida": el gerente puede poner la hora desde la tablet, en Check in.</p><div style="overflow-x:auto"><table id="t-asi"></table></div></section>
+  </div>
+
+  <div id="v-historial" class="oculto">
+    <section class="panel"><h2>Cargar el historial del bot de WhatsApp</h2>
+      <p class="nota" style="margin-top:-6px">En Google Sheets: Archivo → Descargar → Microsoft Excel (.xlsx), y súbelo aquí. Primero ves cuánto entraría; nada se guarda hasta que lo confirmes. No mueve inventario y lo que ya existe no se repite.</p>
+      <div class="zona" id="h-zona" tabindex="0" role="button">Arrastra aquí el Excel o <u>haz clic para elegirlo</u></div>
+      <input type="file" id="h-archivo" accept=".xlsx" class="oculto">
+      <p class="error" id="e-his"></p><div id="h-previa"></div></section>
   </div>
 
   <div id="v-carga" class="oculto">
@@ -151,5 +198,6 @@
   </div>
 </main>
 <script src="/js/pagina-reportes.js"></script>
+<script src="/js/pagina-conciliacion.js"></script>
 </body>
 </html>

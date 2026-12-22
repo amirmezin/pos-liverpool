@@ -21,7 +21,7 @@
   function url(formato) {
     const p = new URLSearchParams({ ...acceso(), desde: $('#desde').value, hasta: $('#hasta').value, formato });
     if ($('#tienda').value) p.set('tienda', $('#tienda').value);
-    return '/api/reportes/' + (pestana === 'movimientos' || pestana === 'asistencia' ? pestana : 'ventas') + '?' + p.toString();
+    return '/api/reportes/' + (['movimientos', 'asistencia', 'facturas', 'citas'].includes(pestana) ? pestana : 'ventas') + '?' + p.toString();
   }
   function actualizarExcel() {
     const ok = (clave || sesion) && $('#desde').value && $('#hasta').value;
@@ -40,6 +40,7 @@
       $('#p-clave').classList.add('oculto');
       // "Subir tickets" usa la clave de reportes; con sesión de usuario solo se ven reportes.
       document.querySelectorAll('[data-pestana="carga"]').forEach((b) => b.classList.toggle('oculto', !clave));
+      document.querySelectorAll('[data-admin]').forEach((b) => b.classList.toggle('oculto', !j.admin));
       $('#p-filtros').classList.remove('oculto');
       $('#pestanas').classList.remove('oculto');
       $('#c-tienda').innerHTML = '<option value="">Elige la tienda…</option>' + j.tiendas.map((t) => `<option>${esc(t)}</option>`).join('');
@@ -52,13 +53,13 @@
 
   let turno = 0;
   async function verOtro() {
-    const cual = pestana, yo = ++turno, err = $(cual === 'movimientos' ? '#e-mov' : '#e-asi');
+    const cual = pestana, yo = ++turno, err = $({ movimientos: '#e-mov', asistencia: '#e-asi', facturas: '#e-fac', citas: '#e-cit' }[cual]);
     err.textContent = ''; $('#b-ver').disabled = true; $('#b-ver').textContent = 'Cargando…';
     try {
       const r = await fetch(url('json')); const j = await r.json();
       if (yo !== turno) return;
       if (!r.ok) throw new Error(j.error || 'No se pudo generar el reporte');
-      cual === 'movimientos' ? pintarMovs(j) : pintarAsistencia(j);
+      ({ movimientos: pintarMovs, asistencia: pintarAsistencia, facturas: window.Cuadre.facturas, citas: window.Cuadre.citas })[cual](j);
     } catch (e) { if (yo === turno) err.textContent = e.message; }
     finally { if (yo === turno) { $('#b-ver').disabled = false; $('#b-ver').textContent = 'Ver reporte'; } }
   }
@@ -98,7 +99,7 @@
   }
 
   async function ver() {
-    if (pestana !== 'reportes') return pestana === 'carga' ? undefined : verOtro();
+    if (pestana !== 'reportes') return pestana === 'carga' || pestana === 'historial' ? undefined : verOtro();
     $('#e-reporte').textContent = '';
     $('#b-ver').disabled = true; $('#b-ver').textContent = 'Cargando…';
     try {
@@ -145,10 +146,13 @@
   document.querySelectorAll('[data-pestana]').forEach((b) => b.addEventListener('click', () => {
     document.querySelectorAll('[data-pestana]').forEach((x) => x.classList.toggle('activa', x === b));
     pestana = b.dataset.pestana;
-    ['reportes', 'movimientos', 'asistencia', 'carga'].forEach((x) => $('#v-' + x).classList.toggle('oculto', pestana !== x));
-    $('#p-filtros').classList.toggle('oculto', pestana === 'carga');
+    ['reportes', 'facturas', 'citas', 'movimientos', 'asistencia', 'carga', 'historial'].forEach((x) => $('#v-' + x).classList.toggle('oculto', pestana !== x));
+    $('#p-filtros').classList.toggle('oculto', pestana === 'carga' || pestana === 'historial');
     actualizarExcel(); ver();
   }));
+
+  // Lo que usa la página de facturas y citas (pagina-conciliacion.js).
+  window.Reportes = { $, esc, dinero, cifra, acceso, ver };
 
   // ── Subir tickets ─────────────────────────────────────────────────────
   const filas = []; // { id, archivo, foto, estado, leido, avisos, repetida, incluir, datos, error, folio }

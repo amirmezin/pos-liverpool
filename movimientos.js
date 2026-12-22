@@ -192,5 +192,6 @@ module.exports = function montarMovimientos(app, d) {
   }
   ruta('movimientos', leerMovimientos, excelMovimientos, 'Movimientos Liverpool');
   ruta('asistencia', leerAsistencia, excelAsistencia, 'Asistencia Liverpool');
+  return { tiendasPermitidas };
 };
 module.exports.INICIO_SALIDAS = INICIO_SALIDAS;

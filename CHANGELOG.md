@@ -2,6 +2,14 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.20.0] - 2026-12-22
+
+### Added
+- `/reportes` → Facturas: se sube la lista de facturas de Liverpool (Excel o CSV) y se cruza con los tickets de mercancía y servicio por tienda, Dcto, fecha y monto. Reconoce varios tickets en una factura, varias facturas de un ticket y el total del día; separa fecha distinta, monto distinto, factura sin ticket y ticket sin factura. El admin puede ligar a mano, dar por buena o ignorar una factura con motivo. Excel.
+- `/reportes` → Citas por ticket: sesiones incluidas, aplicadas, pendientes, agendadas y no aplicadas de cada ticket de servicio. Las sesiones por servicio se editan ahí mismo, y se pueden fijar para un solo ticket. Las hojas con el Dcto mal leído se ligan a su ticket con sugerencias. Excel.
+- `/reportes` → Historial del bot (solo admin): carga el Google Sheet del bot (tickets y hojas de servicio) con vista previa, sin duplicar y sin mover inventario.
+- ERPNext: DocTypes `Factura Liverpool`, `Sesion Liverpool` y `Servicio Liverpool`; campo `sesiones_ticket` en `Venta Liverpool`.
+
 ## [0.19.0] - 2026-12-22
 
 ### Added

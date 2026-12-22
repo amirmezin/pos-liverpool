@@ -55,10 +55,10 @@ module.exports = function montarOperacion(app, d) {
     } catch (e) { fallo(res, e); }
   });
 
-  const RUTAS_LIBRES = new Set(['/hora', '/version', '/config', '/erpnext/estado', '/tiendas', '/autorizar', '/dispositivo', '/bot/ventas', '/reportes/ventas', '/reportes/tiendas', '/reportes/movimientos', '/reportes/asistencia', '/carga/vendedores', '/carga/leer', '/carga/registrar']);
+  const RUTAS_LIBRES = new Set(['/hora', '/version', '/config', '/erpnext/estado', '/tiendas', '/autorizar', '/dispositivo', '/bot/ventas', '/reportes/ventas', '/reportes/tiendas', '/reportes/movimientos', '/reportes/asistencia', '/reportes/facturas', '/reportes/citas', '/carga/vendedores', '/carga/leer', '/carga/registrar']);
   async function verificarDispositivo(req, res, next) {
     // /sesion y /admin/* usan sesión de usuario (usuarios.js), no la tablet.
-    if (!configurado() || RUTAS_LIBRES.has(req.path) || req.path === '/sesion' || req.path.startsWith('/sesion/') || req.path.startsWith('/admin/')) return next();
+    if (!configurado() || RUTAS_LIBRES.has(req.path) || req.path === '/sesion' || req.path.startsWith('/sesion/') || req.path.startsWith('/admin/') || req.path.startsWith('/conciliacion/')) return next();
     const token = String(req.get('X-POS-Dispositivo') || req.query.d || '');
     const [id, firma] = token.split('.');
     if (!id || !firma || firmar(id) !== firma) return res.status(401).json({ error: 'Esta tablet no está autorizada', codigo: 'dispositivo' });

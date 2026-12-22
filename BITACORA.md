@@ -4,6 +4,15 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 22 de diciembre de 2026  ·  `v0.20.0`
+
+- Reporte nuevo "Facturas": se sube la lista de Liverpool y el sistema dice cuáles cuadran con los tickets y cuáles no.
+- Reporte nuevo "Citas por ticket": cuántas sesiones trae cada ticket, cuántas se aplicaron y cuántas faltan.
+- Botón para cargar el historial del Google Sheet del bot.
+- Pendiente: confirmar cuántas sesiones trae cada paquete.
+
+---
+
 ## 22 de diciembre de 2026  ·  `v0.19.0`
 
 - El check in ahora también registra la salida. Si alguien la olvida, el gerente pone la hora con su PIN.

@@ -76,7 +76,7 @@ module.exports = function montarReportes(app, d) {
       if (p.tiendaFija) return res.json({ tiendas: [p.tiendaFija] });
       if (p.tiendas) return res.json({ tiendas: p.tiendas.slice().sort() });
       const t = await conCache('tiendas', 5 * 60 * 1000, () => listaERP('Branch', ['name'], [['name', 'like', 'Liverpool %']]));
-      res.json({ tiendas: t.map(x => x.name).sort() });
+      res.json({ admin: true, tiendas: t.map(x => x.name).sort() });
     } catch (e) { res.status(502).json({ error: e.message }); }
   });
 
