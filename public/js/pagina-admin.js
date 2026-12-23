@@ -75,11 +75,16 @@
   function portal() {
     vista('#v-portal');
     document.querySelectorAll('.solo-admin').forEach((b) => b.classList.toggle('oculto', yo.rol !== 'Admin'));
-    abrir(pestana || (yo.rol === 'Admin' ? 'usuarios' : 'cuenta'));
+    // Al regresar de Reportes se abre la pestaña en la que estabas.
+    abrir([pestana, location.hash.slice(1), guardada()].find(puede) || (yo.rol === 'Admin' ? 'usuarios' : 'cuenta'));
   }
+  const guardada = () => { try { return sessionStorage.getItem('pos-admin-pestana') || ''; } catch (e) { return ''; } };
+  const puede = (p) => { const b = p && [...document.querySelectorAll('#pestanas button')].find((x) => x.dataset.p === p); return !!b && !b.classList.contains('oculto'); };
   function abrir(p) {
-    if (p !== pestana && window.AdminTiendas.hayCambios() && !window.AdminTiendas.descartar()) return;
-    pestana = p;
+    if (p !== pestana && window.AdminTiendas.hayCambios() && !window.AdminTiendas.descartar()) { if (location.hash.slice(1) !== pestana) history.pushState(null, '', '#' + pestana); return; }
+    // Cada pestaña queda en el historial: "atrás" del navegador regresa a la anterior.
+    if (location.hash.slice(1) !== p) history[pestana ? 'pushState' : 'replaceState'](null, '', '#' + p);
+    pestana = p; try { sessionStorage.setItem('pos-admin-pestana', p); } catch (e) {}
     document.querySelectorAll('#pestanas button').forEach((b) => b.classList.toggle('sel', b.dataset.p === p));
     $('#p-usuarios').classList.toggle('oculto', p !== 'usuarios');
     $('#p-cuenta').classList.toggle('oculto', p !== 'cuenta');
@@ -87,6 +92,8 @@
     if (p === 'personal') window.AdminPersonal.abrir(); else if (p === 'horarios') window.AdminTiendas.horarios(); else if (p === 'tiendas') window.AdminTiendas.tiendas(); else if (p === 'usuarios') cargarUsuarios(); else if (p === 'rostros') abrirRostros(); else pintarCuenta();
   }
   document.querySelectorAll('#pestanas button').forEach((b) => b.addEventListener('click', () => abrir(b.dataset.p)));
+  window.addEventListener('popstate', () => { const p = location.hash.slice(1); if (yo && p !== pestana && puede(p)) abrir(p); });
+  window.addEventListener('beforeunload', (e) => { if (window.AdminTiendas.hayCambios()) { e.preventDefault(); e.returnValue = ''; } });
 
   async function cargarUsuarios() {
     $('#u-error').textContent = '';
@@ -248,5 +255,6 @@
     if (!u) { empleadoSel = emp; pintarEmpleado(); $('#d-nombre').value = emp.nombre; $('#d-usuario').value = emp.nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/\s+/).slice(0, 2).join('.').replace(/[^a-z0-9.]/g, ''); }
   }
   window.Admin = { usuarioDe, $, esc, api, post, corta, yo: () => yo, token: () => token };
-  document.addEventListener('DOMContentLoaded', arrancar);
+  // En la tablet (o en un navegador autorizado) se puede regresar al POS.
+  document.addEventListener('DOMContentLoaded', () => { try { $('#b-tablet').classList.toggle('oculto', !localStorage.getItem('posLiverpool.dispositivo.v1')); } catch (e) {} arrancar(); });
 }

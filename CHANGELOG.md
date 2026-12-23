@@ -2,6 +2,14 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.24.1] - 2026-12-23
+
+### Fixed
+- `/reportes` no tenía cómo regresar a la administración: ahora hay un botón "Regresar" que abre la pestaña en la que estabas (Horarios, Usuarios, etc.).
+- `/admin` abierto desde la tablet tiene "Regresar al POS".
+- El botón atrás del navegador regresa a la pestaña anterior en `/admin` y `/reportes`.
+- Si sales de `/admin` con un horario sin guardar, el navegador avisa antes.
+
 ## [0.24.0] - 2026-12-23
 
 ### Added

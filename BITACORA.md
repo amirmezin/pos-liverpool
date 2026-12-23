@@ -4,6 +4,14 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 23 de diciembre de 2026  ·  `v0.24.1`
+
+- Reportes ya tiene botón para regresar a Horarios, Usuarios y lo demás.
+- Desde la administración en la tablet se puede regresar al POS.
+- El botón atrás del navegador ya funciona entre pestañas.
+
+---
+
 ## 23 de diciembre de 2026  ·  `v0.24.0`
 
 - Los tickets por revisar se abren con su foto al lado, para corregirlos o confirmarlos.

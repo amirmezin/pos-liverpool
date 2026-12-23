@@ -47,7 +47,7 @@
       if (j.tiendas.length === 1) { $('#c-tienda').value = j.tiendas[0]; cambiarTienda(); }
       if (!$('#desde').value) { const [a, b] = rango('mes'); $('#desde').value = a; $('#hasta').value = b; }
       actualizarExcel();
-      ver();
+      if (!segunHash()) ver();
     } catch (e) { if (clave) $('#e-clave').textContent = e.message; clave = ''; sesion = ''; }
   }
 
@@ -144,14 +144,19 @@
   $('#m-q').addEventListener('input', listaMovs); $('#m-tipo').addEventListener('change', listaMovs);
   $('#m-quitar').addEventListener('click', () => { soloProd = null; listaMovs(); });
 
+  // Con usuario de /admin: botón para regresar a Horarios, Usuarios, etc.
+  $('#b-volver').classList.toggle('oculto', !sesion);
+
   // ── Pestañas ──────────────────────────────────────────────────────────
   document.querySelectorAll('[data-pestana]').forEach((b) => b.addEventListener('click', () => {
     document.querySelectorAll('[data-pestana]').forEach((x) => x.classList.toggle('activa', x === b));
-    pestana = b.dataset.pestana;
+    pestana = b.dataset.pestana; if ((location.hash.slice(1) || 'reportes') !== pestana) history.pushState(null, '', '#' + pestana);
     ['reportes', 'facturas', 'citas', 'movimientos', 'asistencia', 'carga', 'historial'].forEach((x) => $('#v-' + x).classList.toggle('oculto', pestana !== x));
     $('#p-filtros').classList.toggle('oculto', pestana === 'carga' || pestana === 'historial');
     actualizarExcel(); ver();
   }));
+  function segunHash() { const p = location.hash.slice(1) || 'reportes', b = [...document.querySelectorAll('[data-pestana]')].find((x) => x.dataset.pestana === p); if (b && p !== pestana && !b.classList.contains('oculto')) { b.click(); return true; } return false; }
+  window.addEventListener('popstate', () => { if (!$('#pestanas').classList.contains('oculto')) segunHash(); });
 
   // Lo que usa la página de facturas y citas (pagina-conciliacion.js).
   window.Reportes = { $, esc, dinero, cifra, acceso, ver };
