@@ -459,7 +459,8 @@ const reportes = require('./reportes')(app, { erp, listaERP, conCache, fechaHora
 const { tiendasPermitidas } = require('./movimientos')(app, { listaERP, conCache, fechaHoraMX, reportes, ERP_CONFIGURADO });
 require('./conciliacion')(app, { erp, listaERP, cache, fechaHoraMX, reportes, voucher, tiendasPermitidas, ERP_CONFIGURADO });
 require('./mantenimiento')(app, { erp, listaERP, cache, fechaHoraMX, personalDeTienda, usuarios, ERP_CONFIGURADO });
-require('./carga')(app, { personalPOS, erp, listaERP, conCache, fechaHoraMX, subirFoto, llaveCompu: reportes.llaveCompu, leerConIA: voucher.leerConIA, aVenta: voucher.aVenta });
+const carga = require('./carga')(app, { personalPOS, erp, listaERP, conCache, fechaHoraMX, subirFoto, llaveCompu: reportes.llaveCompu, leerConIA: voucher.leerConIA, aVenta: voucher.aVenta });
+require('./revision')(app, { erp, listaERP, fechaHoraMX, reportes, subirFoto, carga, ERP_CONFIGURADO, ERP_URL: ERP.url, ERP_AUTH: `token ${ERP.llave}:${ERP.secreto}` });
 verificador = operacion.verificarDispositivo;
 
 app.get('/api/config', (req, res) => res.json({ erpnext: ERP_CONFIGURADO, entorno: ENTORNO }));

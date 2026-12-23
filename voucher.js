@@ -222,9 +222,16 @@ module.exports = function montarVoucher(app, d) {
       }
 
       // ¿Ya existe esta venta del bot? (un "cambio" en el grupo) → se actualiza.
-      const propia = await listaERP('Venta Liverpool', ['name', 'estado'], [['id_local', '=', idLocal]]);
+      const propia = await listaERP('Venta Liverpool', ['name', 'estado', 'revisado_en', 'nota_inventario'], [['id_local', '=', idLocal]]);
       if (propia.length) {
         if (propia[0].estado === 'Cancelada') return res.json({ ok: true, id: propia[0].name, cancelada: true });
+        // Alguien ya corrigió este ticket a mano: el cambio del grupo no lo pisa,
+        // vuelve a quedar por revisar con el aviso.
+        if (propia[0].revisado_en) {
+          const aviso = `Llegó un cambio por WhatsApp después de revisarse: $${monto} · Dcto ${dcto || '—'} · ${b.vendedor || 'sin vendedor'}`;
+          if (!String(propia[0].nota_inventario || '').includes(aviso)) await erp(`/api/resource/Venta%20Liverpool/${enc(propia[0].name)}`, { method: 'PUT', body: JSON.stringify({ por_verificar: 1, nota_inventario: [propia[0].nota_inventario, aviso].filter(Boolean).join(' · ') }) });
+          return res.json({ ok: true, id: propia[0].name, actualizada: false, revisada: true, porVerificar: true });
+        }
         // La foto ya se subió la primera vez: aquí solo cuentan vendedor y monto.
         const porVerificarCambio = (!empleado || !monto) ? 1 : 0;
         notas.push('Sin artículos: no se descontó del inventario');

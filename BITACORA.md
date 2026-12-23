@@ -4,6 +4,14 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 23 de diciembre de 2026  ·  `v0.24.0`
+
+- Los tickets por revisar se abren con su foto al lado, para corregirlos o confirmarlos.
+- Si un ticket está repetido, se compara con el otro y se cancela el que sobra.
+- Queda registrado quién revisó y qué cambió.
+
+---
+
 ## 23 de diciembre de 2026  ·  `v0.23.0`
 
 - Apartado de altas y bajas: se da de alta, se cambia de tienda, se da de baja con motivo y se reactiva.

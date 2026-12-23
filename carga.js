@@ -147,4 +147,5 @@ module.exports = function montarCarga(app, d) {
       res.status(e.cuerpo ? 422 : 502).json({ ok: false, error: (e.cuerpo ? 'ERPNext no aceptó la venta: ' : 'No se pudo registrar: ') + e.message });
     }
   });
+  return { vendedoresDe, vendedorPorVend };
 };

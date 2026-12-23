@@ -20,7 +20,7 @@ const ExcelJS = require('exceljs');
 const CAMPOS_BASE = ['name', 'tienda', 'fecha', 'hora', 'tipo', 'monto', 'dcto', 'estado', 'metodo', 'por_verificar',
   'id_local', 'nota_inventario', 'motivo_cancelacion', 'cancelada_por', 'creation'];
 const CAMPOS_TICKET = ['origen', 'ticket_term', 'ticket_tda', 'ticket_vend', 'ticket_productos', 'lectura_confianza',
-  'lectura_notas', 'vendedor_bot', 'registrado_en'];
+  'lectura_notas', 'vendedor_bot', 'registrado_en', 'revisado_en', 'revisado_por'];
 
 module.exports = function montarReportes(app, d) {
   const { erp, listaERP, conCache, fechaHoraMX, validarPIN } = d;
@@ -119,6 +119,8 @@ module.exports = function montarReportes(app, d) {
   function problemas(v, repetidos) {
     const p = [];
     if (!(Number(v.monto) > 0)) p.push('Sin monto');
+    // Ya la vio una persona con el ticket enfrente (revision.js).
+    if (v.revisado_en && !Number(v.por_verificar)) return p;
     if (!v.dcto) p.push('Sin No. de Docto');
     if (repetidos.has(v.name)) p.push('Docto repetido en la misma tienda y fecha');
     if (!v.vendedores.length) p.push('Sin vendedor identificado');
@@ -297,7 +299,7 @@ module.exports = function montarReportes(app, d) {
         return res.send(Buffer.from(buf));
       }
       res.json({
-        ok: true, filtros, camposTicket: conCamposTicket !== false, resumen: datos.resumen, porDia: datos.porDia, porVendedor: datos.porVendedor,
+        ok: true, filtros, camposTicket: conCamposTicket !== false, resumen: Object.assign({ revisados: datos.activas.filter(v => v.revisado_en).length }, datos.resumen), porDia: datos.porDia, porVendedor: datos.porVendedor,
         revisar: datos.activas.filter(v => v.problemas.length).map(v => ({ folio: v.name, fecha: v.fecha, tienda: v.tienda, dcto: v.dcto, monto: Number(v.monto) || 0, vendedor: nombreVend(v), revisar: v.problemas })),
       });
     } catch (e) {

@@ -126,9 +126,11 @@
       `<tr class="total"><td>Total</td><td></td><td class="num">${tot.t}</td><td class="num">${dinero(tot.m)}</td><td class="num">${dinero(tot.s)}</td><td class="num">${dinero(tot.x)}</td></tr>`;
     $('#t-vend').innerHTML = '<tr><th>Vendedor</th><th class="num">Tickets</th><th class="num">Monto</th></tr>' +
       (j.porVendedor.map((x) => `<tr><td>${esc(x.vendedor)}</td><td class="num">${Math.round(x.tickets * 100) / 100}</td><td class="num">${dinero(x.monto)}</td></tr>`).join('') || '<tr><td colspan="3" class="nota">—</td></tr>');
-    $('#t-rev').innerHTML = '<tr><th>Folio</th><th>Fecha</th><th>Tienda</th><th>Docto</th><th class="num">Monto</th><th>Qué revisar</th></tr>' +
-      (j.revisar.slice(0, 200).map((x) => `<tr><td>${esc(x.folio)}</td><td>${esc(x.fecha)}</td><td>${esc(x.tienda)}</td><td>${esc(x.dcto)}</td><td class="num">${dinero(x.monto)}</td><td>${x.revisar.map((p) => `<span class="chip">${esc(p)}</span>`).join('')}</td></tr>`).join('') ||
-        '<tr><td colspan="6" class="nota">Nada que revisar. 👌</td></tr>');
+    $('#t-rev').innerHTML = '<tr><th>Folio</th><th>Fecha</th><th>Tienda</th><th>Docto</th><th class="num">Monto</th><th>Qué revisar</th><th></th></tr>' +
+      (j.revisar.slice(0, 200).map((x) => `<tr class="toca" tabindex="0" data-ticket="${esc(x.folio)}"><td>${esc(x.folio)}</td><td>${esc(x.fecha)}</td><td>${esc(x.tienda)}</td><td>${esc(x.dcto)}</td><td class="num">${dinero(x.monto)}</td><td>${x.revisar.map((p) => `<span class="chip">${esc(p)}</span>`).join('')}</td><td><button type="button" class="secundario">Ver ticket</button></td></tr>`).join('') ||
+        '<tr><td colspan="7" class="nota">Nada que revisar.</td></tr>');
+    $('#rev-n').textContent = (j.revisar.length > 200 ? `Se muestran 200 de ${j.revisar.length}. ` : '') + (s.revisados ? `${s.revisados} ya revisados en este periodo.` : '');
+    window.Revision.cola(j.revisar.map((x) => ({ id: x.folio, motivos: x.revisar })));
     $('#resultado').classList.remove('oculto');
   }
 

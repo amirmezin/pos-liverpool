@@ -67,6 +67,13 @@
   .puntos { display: inline-flex; gap: 4px; flex-wrap: wrap; max-width: 150px; vertical-align: middle; }
   .puntos i { width: 13px; height: 13px; border-radius: 50%; border: 2px solid #c9c2c7; box-sizing: border-box; }
   .puntos i.si { background: var(--verde); border-color: var(--verde); } .puntos i.ag { border-color: var(--rosa); background: #fdd6ee; } .puntos i.mas { background: #b00020; border-color: #b00020; }
+  .caja.rev { width: min(1180px, 100%); max-height: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); height: min(860px, 94vh); overflow: hidden; }
+  .rev-foto { background: #26222a; display: flex; flex-direction: column; min-height: 0; } .rev-marco { flex: 1; min-height: 0; overflow: auto; display: flex; } .rev-marco img { margin: auto; max-width: 100%; max-height: 100%; cursor: zoom-in; } .rev-marco.grande img { max-width: none; max-height: none; cursor: zoom-out; }
+  .rev-marco p { margin: auto; color: #fff; padding: 24px; text-align: center; font-weight: 700; } .rev-bot { display: flex; gap: 8px; padding: 10px; justify-content: center; flex-wrap: wrap; } .rev-bot button { background: rgba(255,255,255,.14); color: #fff; border: 1px solid rgba(255,255,255,.35); padding: 8px 14px; font-size: 14px; }
+  .rev-datos { overflow: auto; padding: 20px 22px; } .rev-datos label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 800; color: var(--gris); margin-bottom: 12px; } .rev-datos label > * { min-width: 0; width: 100%; } .rev-pie { position: sticky; bottom: -20px; background: #fff; padding: 4px 0 20px; margin-bottom: -20px; } .rev-dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+  .rev-datos .cambio input, .rev-datos .cambio select, .rev-datos .cambio textarea { border-color: var(--rosa); background: #fff7fc; } .rev-datos textarea { font: inherit; font-size: 15px; padding: 9px 12px; border: 1px solid var(--borde); border-radius: 10px; resize: vertical; }
+  .rev-rep { border: 1px solid #f3d08a; background: var(--ambar-bg); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: 14px; }
+  @media (max-width: 800px) { .caja.rev { grid-template-columns: minmax(0, 1fr); align-content: start; height: 94vh; overflow: auto; } .rev-foto { height: 52vh; } .rev-datos { overflow: visible; } }
   .fondo { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 9; padding: 16px; }
   .caja { background: #fff; border-radius: 16px; padding: 22px; width: min(680px, 100%); max-height: 90vh; overflow: auto; }
   .botones { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
@@ -120,7 +127,7 @@
     <section class="panel"><div class="cifras" id="cifras"></div><p class="nota" id="nota-campos"></p></section>
     <section class="panel"><h2>Por día y tienda</h2><table id="t-dia"></table></section>
     <section class="panel"><h2>Por vendedor</h2><table id="t-vend"></table></section>
-    <section class="panel"><h2>Tickets por revisar</h2><p class="nota">Lo que puede hacer que el reporte no cuadre. En el Excel están completos en la hoja "Revisar".</p><table id="t-rev"></table></section>
+    <section class="panel"><h2>Tickets por revisar</h2><p class="nota">Toca uno para ver la foto junto a los datos, corregirlos o confirmar que están bien.</p><div style="overflow-x:auto"><table id="t-rev"></table></div><p class="nota" id="rev-n"></p></section>
   </div>
   </div>
 
@@ -199,5 +206,6 @@
 </main>
 <script src="/js/pagina-reportes.js"></script>
 <script src="/js/pagina-conciliacion.js"></script>
+<script src="/js/pagina-revision.js"></script>
 </body>
 </html>

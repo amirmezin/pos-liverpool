@@ -2,6 +2,17 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.24.0] - 2026-12-23
+
+### Added
+- `/reportes` → Tickets por revisar: cada ticket se abre con su foto junto a los datos. Se corrige a mano o se confirma con "Todo está correcto", y pasa solo al siguiente. La foto se amplía y se gira; si falta, se puede agregar.
+- Si hay otro ticket con el mismo Dcto y fecha, se muestra para comparar; el que sobra se cancela ahí mismo con motivo.
+- Queda registrado quién revisó, cuándo y qué cambió (`revisado_en`, `revisado_por` y `revision` en `Venta Liverpool`).
+- La foto también se abre desde el detalle de Facturas y de Citas por ticket.
+
+### Changed
+- Un ticket ya revisado sale de la lista. Si después llega un cambio por WhatsApp, no pisa lo corregido: vuelve a la lista con el aviso.
+
 ## [0.23.0] - 2026-12-23
 
 ### Added
