@@ -4,6 +4,15 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 22 de diciembre de 2026  ·  `v0.21.0`
+
+- Ya se puede vender desde el catálogo: se tocan los productos o servicios y la venta sale casi llena.
+- Existe el inventario de testers: se reciben, se cuentan, se pasan desde mercancía y se dan de baja.
+- Al recibir se elige si entra para venta, insumo, tester o merma.
+- Pendiente: agregar Glow Passport al catálogo de servicios; paquetes compartidos e historial por cliente.
+
+---
+
 ## 22 de diciembre de 2026  ·  `v0.20.0`
 
 - Reporte nuevo "Facturas": se sube la lista de Liverpool y el sistema dice cuáles cuadran con los tickets y cuáles no.

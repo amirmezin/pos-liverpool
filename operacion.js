@@ -18,6 +18,11 @@ module.exports = function montarOperacion(app, d) {
   const GRUPO_INSUMOS = 'Insumos Liverpool';
   const almacen = (tienda) => `${tienda} - HYS`;
   const almacenMerma = (tienda) => `Merma ${tienda} - HYS`;
+  const almacenTester = (tienda) => `Tester ${tienda} - HYS`; // abierto para mostrar, no se vende
+  const almacenDe = (tienda, zona) => (zona === 'merma' ? almacenMerma : zona === 'tester' ? almacenTester : almacen)(tienda);
+  const CODIGO_LIV = require('./servicios-liv');
+  const arreglar = (s) => { s = String(s || ''); if (!/[ÃÂ]/.test(s)) return s; const t = Buffer.from(s, 'latin1').toString('utf8'); return t.includes('\uFFFD') ? s : t; };
+  const nombreServicio = (s) => arreglar(s).replace(/^LIV\s+/, '');
   const firmar = (id) => crypto.createHmac('sha256', SECRETO).update(id).digest('hex').slice(0, 32);
   const enc = encodeURIComponent;
   const hoyMX = () => fechaHoraMX().slice(0, 10);
@@ -123,7 +128,7 @@ module.exports = function montarOperacion(app, d) {
   async function buscarArticulos(tipo, q, limite) {
     if (tipo === 'mercancia') return buscarMercancia(q);
     const filtros = [['disabled', '=', 0]];
-    if (tipo === 'servicio') filtros.push(['is_stock_item', '=', 0], ['is_sales_item', '=', 1]);
+    if (tipo === 'servicio') filtros.push(['is_stock_item', '=', 0], ['is_sales_item', '=', 1], ['item_name', 'like', 'LIV %']);
     else if (tipo === 'insumo') filtros.push(['item_group', '=', GRUPO_INSUMOS]);
     else return [];
     const extra = { limit_page_length: String(limite || 40), order_by: 'item_name asc' };
@@ -140,7 +145,7 @@ module.exports = function montarOperacion(app, d) {
       if (tipo !== 'servicio' && filas.length) {
         (await existenciasDe([almacen(req.tienda)], filas.map(f => f.name))).forEach(b => { stock[b.item_code] = b.actual_qty; });
       }
-      res.json({ articulos: filas.map(f => ({ codigo: f.name, nombre: f.item_name || f.name, grupo: f.item_group, unidad: f.stock_uom, imagen: f.image ? '/api/imagen?ruta=' + enc(f.image) : null, precio: Number(f.standard_rate) || null, sku: f.sku || null, descripcion: f.descripcion || null, existencia: tipo === 'servicio' ? null : (stock[f.name] || 0) })) });
+      res.json({ articulos: filas.map(f => ({ codigo: f.name, nombre: tipo === 'servicio' ? nombreServicio(f.item_name || f.name) : f.item_name || f.name, grupo: arreglar(f.item_group), unidad: f.stock_uom, imagen: f.image ? '/api/imagen?ruta=' + enc(f.image) : null, precio: Number(f.standard_rate) || null, sku: f.sku || null, descripcion: f.descripcion || null, existencia: tipo === 'servicio' ? null : (stock[f.name] || 0) })) });
     } catch (e) { fallo(res, e); }
   });
 
@@ -149,12 +154,12 @@ module.exports = function montarOperacion(app, d) {
     if (!configurado()) return res.json({ existencias: [] });
     try {
       const tipo = String(req.query.tipo || 'mercancia');
-      const wh = tipo === 'merma' ? almacenMerma(req.tienda) : almacen(req.tienda);
+      const wh = almacenDe(req.tienda, tipo);
       const bins = (await existenciasDe([wh])).filter(b => Number(b.actual_qty) !== 0);
       const [info, propios] = await Promise.all([nombresDe(bins.map(b => b.item_code)), catalogoLiverpool()]);
       propios.forEach(p => { if (info[p.articulo]) info[p.articulo].item_name = p.nombre; });
       const filas = bins.map(b => ({ sku: b.item_code, nombre: (info[b.item_code] || {}).item_name || b.item_code, grupo: (info[b.item_code] || {}).item_group || '', cantidad: Number(b.actual_qty), minimo: null }))
-        .filter(f => tipo === 'merma' || (tipo === 'insumos' ? f.grupo === GRUPO_INSUMOS : f.grupo !== GRUPO_INSUMOS))
+        .filter(f => tipo === 'merma' || tipo === 'tester' || (tipo === 'insumos' ? f.grupo === GRUPO_INSUMOS : f.grupo !== GRUPO_INSUMOS))
         .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
       res.json({ existencias: filas, almacen: wh });
     } catch (e) { fallo(res, e); }
@@ -186,10 +191,10 @@ module.exports = function montarOperacion(app, d) {
       if (!lineas.length) throw errorUsuario(400, 'No hay cantidades contadas');
       const registro = await quienRegistra(req.tienda, b.empleado);
       const resultado = { entradas: [], ajustes: 0 };
-      for (const zona of ['tienda', 'merma']) {
+      for (const zona of ['tienda', 'merma', 'tester']) {
         const delGrupo = lineas.filter(l => (l.zona || 'tienda') === zona);
         if (!delGrupo.length) continue;
-        const wh = zona === 'merma' ? almacenMerma(req.tienda) : almacen(req.tienda);
+        const wh = almacenDe(req.tienda, zona);
         const actual = {};
         (await existenciasDe([wh], delGrupo.map(l => l.codigo))).forEach(x => { actual[x.item_code] = Number(x.actual_qty); });
         const suben = [], bajan = [];
@@ -214,6 +219,7 @@ module.exports = function montarOperacion(app, d) {
     } catch (e) { e.cuerpo ? res.status(422).json({ error: 'ERPNext no aceptó el conteo: ' + mensajeERP(e) }) : fallo(res, e); }
   });
 
+  // Cada renglón entra para venta (o insumo), como tester o directo a merma.
   // ── Recibir mercancía ──────────────────────────────────────────────────
   app.post('/api/recepcion', async (req, res) => {
     const b = req.body || {};
@@ -221,7 +227,7 @@ module.exports = function montarOperacion(app, d) {
     try {
       const lineas = (b.lineas || []).filter(l => l.codigo && Number(l.cantidad) > 0);
       if (!lineas.length) throw errorUsuario(400, 'Escribe al menos una cantidad');
-      const nombre = await moverInventario('Material Receipt', lineas.map(l => ({ item_code: l.codigo, qty: Number(l.cantidad), t_warehouse: almacen(req.tienda) })), `Recepción de mercancía desde almacén central · ${req.tienda}${await quienRegistra(req.tienda, b.empleado)}${b.nota ? ' · ' + String(b.nota).slice(0, 200) : ''}`);
+      const nombre = await moverInventario('Material Receipt', lineas.map(l => ({ item_code: l.codigo, qty: Number(l.cantidad), t_warehouse: almacenDe(req.tienda, l.destino) })), `Recepción de mercancía desde almacén central · ${req.tienda}${await quienRegistra(req.tienda, b.empleado)}${b.nota ? ' · ' + String(b.nota).slice(0, 200) : ''}`);
       res.json({ ok: true, entrada: nombre });
     } catch (e) { e.cuerpo ? res.status(422).json({ error: 'ERPNext no aceptó la recepción: ' + mensajeERP(e) }) : fallo(res, e); }
   });
@@ -235,9 +241,10 @@ module.exports = function montarOperacion(app, d) {
       if (!g) throw errorUsuario(401, 'PIN incorrecto');
       if (!b.codigo || !(Number(b.cantidad) > 0) || !String(b.motivo || '').trim()) throw errorUsuario(400, 'Faltan datos de la baja');
       const nota = `Baja desde el POS · ${req.tienda} · Motivo: ${String(b.motivo).replace(/·/g, '-').slice(0, 200)} · Autorizó: ${g.nombre}`;
-      const nombre = b.origen === 'merma'
-        ? await moverInventario('Material Issue', [{ item_code: b.codigo, qty: Number(b.cantidad), s_warehouse: almacenMerma(req.tienda) }], nota)
-        : await moverInventario('Material Transfer', [{ item_code: b.codigo, qty: Number(b.cantidad), s_warehouse: almacen(req.tienda), t_warehouse: almacenMerma(req.tienda) }], nota);
+      const deSalida = b.origen === 'merma' || b.origen === 'tester'; // de aquí ya sale del inventario
+      const nombre = deSalida
+        ? await moverInventario('Material Issue', [{ item_code: b.codigo, qty: Number(b.cantidad), s_warehouse: almacenDe(req.tienda, b.origen) }], nota)
+        : await moverInventario('Material Transfer', [{ item_code: b.codigo, qty: Number(b.cantidad), s_warehouse: almacen(req.tienda), t_warehouse: almacenDe(req.tienda, b.destino === 'tester' ? 'tester' : 'merma') }], nota);
       res.json({ ok: true, entrada: nombre, autorizadoPor: g });
     } catch (e) { e.cuerpo ? res.status(422).json({ error: 'ERPNext no aceptó la baja: ' + mensajeERP(e) }) : fallo(res, e); }
   });
@@ -289,6 +296,16 @@ module.exports = function montarOperacion(app, d) {
       if (!(Number(b.monto) > 0)) throw errorUsuario(400, 'Falta el monto');
       const esMerc = b.tipo !== 'servicio';
       const articulos = esMerc ? (b.articulos || []).filter(a => a && a.codigo && Number(a.cantidad) > 0) : [];
+      // Servicios elegidos del catálogo: quedan con su código de Liverpool.
+      let productos = '';
+      const pedidos = esMerc ? [] : (b.servicios || []).filter(s => s && s.codigo && Number(s.cantidad) > 0 && Number(s.cantidad) < 21).slice(0, 20);
+      if (pedidos.length) {
+        const info = await nombresDe(pedidos.map(s => String(s.codigo)));
+        const val = pedidos.filter(s => info[s.codigo]), cods = val.flatMap(s => Array(Math.floor(Number(s.cantidad))).fill(CODIGO_LIV[s.codigo]).filter(Boolean));
+        // Si a alguno le falta código no se manda ninguno: contaría sesiones de menos.
+        const completos = val.every(s => CODIGO_LIV[s.codigo]);
+        productos = val.map(s => nombreServicio(info[s.codigo].item_name) + ' x' + Math.floor(Number(s.cantidad))).join(', ') + (completos && cods.length ? ' · Códigos: ' + cods.join(', ') : '');
+      }
       const fecha = /^\d{4}-\d{2}-\d{2}$/.test(String(b.fecha || '')) ? b.fecha : hoyMX();
       const venta = (await erp('/api/resource/Venta%20Liverpool', { method: 'POST', body: JSON.stringify({
         tienda: req.tienda, fecha, hora: /^\d{2}:\d{2}/.test(String(b.hora || '')) ? String(b.hora).slice(0, 5) + ':00' : horaMX(),
@@ -298,6 +315,7 @@ module.exports = function montarOperacion(app, d) {
         id_local: String(b.idLocal).slice(0, 80),
         vendedores: vendedores.map(v => ({ empleado: v.id, porcentaje: Number(v.pct) || 0 })),
         articulos: articulos.map(a => ({ articulo: a.codigo, cantidad: Number(a.cantidad) })),
+        ticket_productos: productos || undefined,
       }) })).data;
       let nota = '', salida = null;
       if (articulos.length) {

@@ -2,6 +2,18 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.21.0] - 2026-12-22
+
+### Added
+- Vender desde el catálogo de productos y de servicios: cada tarjeta tiene un "+" que la agrega a la venta; al registrar ya van los artículos, el tipo y el monto sugerido. Si el monto del ticket no coincide con el catálogo, avisa.
+- Las ventas de servicio hechas desde el catálogo guardan el código de Liverpool, para contar sus sesiones en Citas por ticket (`servicios-liv.js`).
+- Tester: almacén propio por tienda (`Tester Liverpool …` en ERPNext), con existencias, conteo, traspaso desde mercancía o insumos y salida. Con PIN de gerente.
+- Recibir permite elegir cómo entra cada artículo: para venta, insumo, tester o merma. Antes solo aceptaba mercancía para venta.
+- Movimientos de inventario: columnas y totales de tester.
+
+### Changed
+- El catálogo de servicios muestra solo los servicios de Liverpool.
+
 ## [0.20.0] - 2026-12-22
 
 ### Added

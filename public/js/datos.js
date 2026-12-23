@@ -580,7 +580,7 @@
   // conteos: [{ codigo, contado, zona: 'tienda'|'merma' }]
   D.registrarConteo = async function (tipo, conteos, empleado) {
     if (!enERP()) {
-      const mapa = {}; conteos.forEach(c => { mapa[(c.zona === 'merma' ? 'merma' : (c.tipoOrigen || 'mercancia')) + ':' + c.codigo] = c.contado; });
+      const mapa = {}; conteos.forEach(c => { mapa[(c.zona === 'merma' || c.zona === 'tester' ? c.zona : (c.tipoOrigen || 'mercancia')) + ':' + c.codigo] = c.contado; });
       return demo.registrarConteo.call(D, tipo, mapa);
     }
     return pedir('/api/conteo', 'POST', { tipo, conteos, empleado }, permisoVigente() ? { 'X-POS-Autoriza': permiso.token } : null);

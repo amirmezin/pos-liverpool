@@ -101,6 +101,16 @@ main.panel{flex-grow:1;overflow-y:auto}
 .tarjeta-art .foto img{width:100%;height:100%;object-fit:contain;background:#fff}
 .tarjeta-art .pre{font-size:16px;font-weight:800;color:var(--acento-osc);line-height:1}
 .tarjeta-art .nom{font-size:14px;font-weight:800;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.4em}
+main.panel>.campo{flex-shrink:0}
+.tarjeta-caja{position:relative;display:flex}
+.tarjeta-caja .tarjeta-art{width:100%}
+.mas-venta{position:absolute;top:14px;right:14px;width:46px;height:46px;border-radius:50%;border:2px solid var(--acento);background:#fff;color:var(--acento-osc);font-size:24px;font-weight:800;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.14)}
+.mas-venta.con{background:var(--acento);color:#fff;font-size:18px}
+.mas-venta:active{transform:scale(.94)}
+.carrito{display:flex;align-items:center;gap:14px;border-top:2px solid var(--borde);padding-top:14px;flex-shrink:0}
+.carrito[hidden]{display:none}
+.carrito .tot{flex-grow:1;text-align:right;font-size:24px;font-weight:800}
+.carrito .tot small{font-size:12px;color:var(--gris)}
 .tarjeta-art .det{font-size:12px;font-weight:700;color:var(--gris)}
 .agotado{color:var(--rojo)}
 .sin-foto{display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:var(--acento);opacity:.75}
