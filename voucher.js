@@ -162,7 +162,7 @@ module.exports = function montarVoucher(app, d) {
     const campos = ['name', 'employee_name', 'first_name', 'last_name', 'cell_number', 'designation', 'branch'];
     const lista = await conCache('vendbot:' + tienda, 60 * 1000, async () => {
       const [vend, ger] = await Promise.all([
-        listaERP('Employee', campos, [['status', '=', 'Active'], ['designation', '=', 'Vendedor Liverpool'], ['branch', '=', tienda]]),
+        d.personalPOS.vendedores(tienda, campos, true),
         listaERP('Employee', campos, [['status', '=', 'Active'], ['designation', '=', 'Gerente Liverpool']]),
       ]);
       return vend.concat(ger);

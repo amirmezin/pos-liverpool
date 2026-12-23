@@ -34,7 +34,7 @@ module.exports = function montarCarga(app, d) {
     return conCache('carga-vend:' + tienda, 60 * 1000, async () => {
       const campos = ['name', 'employee_name', 'first_name', 'last_name', 'designation'];
       const [v, g] = await Promise.all([
-        listaERP('Employee', campos, [['status', '=', 'Active'], ['designation', '=', 'Vendedor Liverpool'], ['branch', '=', tienda]]),
+        d.personalPOS.vendedores(tienda, campos, true),
         listaERP('Employee', campos, [['status', '=', 'Active'], ['designation', '=', 'Gerente Liverpool']]),
       ]);
       const nombre = (e) => [e.first_name, e.last_name].filter(Boolean).join(' ') || e.employee_name || e.name;

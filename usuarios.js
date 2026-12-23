@@ -353,5 +353,16 @@ module.exports = function montarUsuarios(app, d) {
     } catch (e) { falla(res, e); }
   });
 
-  return { conSesion, confirmarClave, permisoReinicio, leerPermisoReinicio, porPIN, permisoClave, tieneUsuario, gerentesDeTienda, sesion, tiendasDe, RUTAS: ['/admin/estado', '/admin/inicial', '/sesion', '/sesion/clave', '/sesion/pin', '/admin/usuarios', '/admin/empleados'] };
+  // Baja desde Altas y bajas: cierra sus sesiones, su acceso y su PIN.
+  async function desactivar(id, quien) {
+    const l = await todos(), u = l.find(x => x.name === id);
+    if (!u) return false;
+    if (u.name === quien.name) throw errorU(400, 'No puedes darte de baja a ti mismo');
+    if (u.rol === 'Admin' && !l.some(x => x.rol === 'Admin' && Number(x.activo) && x.name !== u.name)) throw errorU(400, 'Debe quedar al menos un administrador activo');
+    await guardar(u.name, { activo: 0, sello: nuevoSello(), pin_hash: '', tiene_pin: 0 });
+    return true;
+  }
+  const activar = (id) => guardar(id, { activo: 1, sello: nuevoSello() });
+  const lista = async () => (await todos()).map(publico);
+  return { lista, desactivar, activar, conSesion, confirmarClave, permisoReinicio, leerPermisoReinicio, porPIN, permisoClave, tieneUsuario, gerentesDeTienda, sesion, tiendasDe, RUTAS: ['/admin/estado', '/admin/inicial', '/sesion', '/sesion/clave', '/sesion/pin', '/admin/usuarios', '/admin/empleados'] };
 };

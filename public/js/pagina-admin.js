@@ -83,8 +83,8 @@
     document.querySelectorAll('#pestanas button').forEach((b) => b.classList.toggle('sel', b.dataset.p === p));
     $('#p-usuarios').classList.toggle('oculto', p !== 'usuarios');
     $('#p-cuenta').classList.toggle('oculto', p !== 'cuenta');
-    ['rostros', 'horarios', 'tiendas'].forEach((x) => $('#p-' + x).classList.toggle('oculto', p !== x));
-    if (p === 'horarios') window.AdminTiendas.horarios(); else if (p === 'tiendas') window.AdminTiendas.tiendas(); else if (p === 'usuarios') cargarUsuarios(); else if (p === 'rostros') abrirRostros(); else pintarCuenta();
+    ['rostros', 'horarios', 'tiendas', 'personal'].forEach((x) => $('#p-' + x).classList.toggle('oculto', p !== x));
+    if (p === 'personal') window.AdminPersonal.abrir(); else if (p === 'horarios') window.AdminTiendas.horarios(); else if (p === 'tiendas') window.AdminTiendas.tiendas(); else if (p === 'usuarios') cargarUsuarios(); else if (p === 'rostros') abrirRostros(); else pintarCuenta();
   }
   document.querySelectorAll('#pestanas button').forEach((b) => b.addEventListener('click', () => abrir(b.dataset.p)));
 
@@ -241,6 +241,12 @@
   });
 
   // Lo que usa pagina-admin-tiendas.js (horarios, reinicio y tablets).
-  window.Admin = { $, esc, api, post, corta, yo: () => yo, token: () => token };
+  // Abre el alta de usuario ya ligada a un empleado, o el usuario que ya tiene.
+  async function usuarioDe(emp) {
+    abrir('usuarios'); await cargarUsuarios();
+    const u = usuarios.find((x) => x.empleado === emp.id || 'u:' + x.usuario === emp.id); editar(u || null);
+    if (!u) { empleadoSel = emp; pintarEmpleado(); $('#d-nombre').value = emp.nombre; $('#d-usuario').value = emp.nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/\s+/).slice(0, 2).join('.').replace(/[^a-z0-9.]/g, ''); }
+  }
+  window.Admin = { usuarioDe, $, esc, api, post, corta, yo: () => yo, token: () => token };
   document.addEventListener('DOMContentLoaded', arrancar);
 }

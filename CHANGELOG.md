@@ -2,6 +2,13 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.23.0] - 2026-12-23
+
+### Added
+- `/admin` → Altas y bajas (solo admin): quién usa el POS y en qué tienda. Alta de un empleado de ERPNext, cambio de tienda, baja con motivo y reingreso. La baja cierra su usuario, su PIN y sus sesiones, y borra su rostro. Historial y Excel.
+- Avisos: usuarios activos de gente que RH ya dio de baja, personas sin tienda y gerentes sin ligar a su empleado.
+- ERPNext: DocType `Movimiento Personal Liverpool`. El expediente del empleado no se modifica.
+
 ## [0.22.0] - 2026-12-23
 
 ### Added

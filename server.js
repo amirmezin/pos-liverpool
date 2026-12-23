@@ -130,10 +130,14 @@ function listaERP(doctype, campos, filtros, extra = {}) {
   const q = new URLSearchParams({ fields: JSON.stringify(campos), filters: JSON.stringify(filtros || []), limit_page_length: '1000', ...extra });
   return erp(`/api/resource/${encodeURIComponent(doctype)}?${q}`).then(j => j.data || []);
 }
+// Altas y bajas del POS (personal.js): quién aparece en cada tienda.
+const personalPOS = require('./personal')({ erp, listaERP, cache, fechaHoraMX: (...a) => fechaHoraMX(...a) });
+
 // Gerentes que aparecen en una tienda: los usuarios Gerente asignados a ella
 // en la pantalla Admin. Mientras no haya usuarios dados de alta, todos los
 // empleados con puesto "Gerente Liverpool" (regla anterior).
-async function gerentesERP(tienda, campos) {
+async function gerentesERP(tienda, campos) { return personalPOS.sinBajas(await gerentesAsignados(tienda, campos)); }
+async function gerentesAsignados(tienda, campos) {
   const ids = usuarios ? await usuarios.gerentesDeTienda(tienda) : null;
   if (!ids) return listaERP('Employee', campos, [['status', '=', 'Active'], ['designation', '=', 'Gerente Liverpool']]);
   if (!ids.length) return [];
@@ -167,10 +171,10 @@ app.get('/api/vendedores', async (req, res) => {
     const filas = await conCache('vend:' + tienda, 60 * 1000, async () => {
       const campos = ['name', 'employee_name', 'first_name', 'last_name', 'designation', 'branch'];
       const [vend, ger] = await Promise.all([
-        listaERP('Employee', campos, [['status', '=', 'Active'], ['designation', '=', 'Vendedor Liverpool'], ['branch', '=', tienda]]),
+        personalPOS.vendedores(tienda, campos),
         gerentesERP(tienda, campos),
       ]);
-      return vend.concat(ger);
+      return personalPOS.unir(vend, ger);
     });
     const vendedores = filas.map(f => {
       const nombre = [f.first_name, f.last_name].filter(Boolean).join(' ') || f.employee_name;
@@ -232,10 +236,10 @@ app.post('/api/autorizar', async (req, res) => {
 async function personalDeTienda(tienda) {
   const campos = ['name', 'first_name', 'last_name', 'employee_name', 'designation'];
   const [vend, ger] = await Promise.all([
-    listaERP('Employee', campos, [['status', '=', 'Active'], ['designation', '=', 'Vendedor Liverpool'], ['branch', '=', tienda]]),
+    personalPOS.vendedores(tienda, campos),
     gerentesERP(tienda, campos),
   ]);
-  return vend.concat(ger);
+  return personalPOS.unir(vend, ger);
 }
 // Solo valen las plantillas del motor actual: las de otro motor no se pueden
 // comparar y la persona se registra de nuevo. Debe coincidir con rostro.js.
@@ -414,6 +418,7 @@ app.post('/api/checkin', async (req, res) => {
   if (!ERP_CONFIGURADO) return res.status(400).json({ error: 'ERPNext no está configurado' });
   try {
     if (!b.empleado || !b.tienda) return res.status(400).json({ error: 'Faltan datos del check in' });
+    if (await personalPOS.deBaja(b.empleado)) return res.status(403).json({ error: 'Esta persona está dada de baja. Pide al administrador que la reactive.' });
     let gerente = null;
     if (b.metodo !== 'facial') {
       gerente = await validarPIN(b.pin, req.ip, req.tienda || b.tienda);
@@ -441,6 +446,7 @@ app.post('/api/checkin', async (req, res) => {
 
 // Usuarios (gerentes y admin), sus tiendas y su PIN.
 usuarios = require('./usuarios')(app, { erp, listaERP, cache, fechaHoraMX, ERP_CONFIGURADO });
+personalPOS.montar(app, usuarios);
 
 // Ventas, cortesías, inventario y tablets autorizadas.
 const operacion = require('./operacion')(app, { erp, listaERP, conCache, cache, fechaHoraMX, validarPIN, subirFoto, errorERP, ERP_CONFIGURADO, usuarios, personalDeTienda, ERP_URL: ERP.url, ERP_AUTH: `token ${ERP.llave}:${ERP.secreto}` });
@@ -448,12 +454,12 @@ const operacion = require('./operacion')(app, { erp, listaERP, conCache, cache, 
 // Horarios semanales del personal (los define un gerente o admin con contraseña).
 require('./horarios')(app, { erp, listaERP, fechaHoraMX, personalDeTienda, ERP_CONFIGURADO, usuarios });
 require('./citas')(app, { erp, listaERP, conCache, fechaHoraMX, subirFoto, ERP_CONFIGURADO });
-const voucher = require('./voucher')(app, { erp, listaERP, conCache, fechaHoraMX, subirFoto, errorERP, ERP_CONFIGURADO });
+const voucher = require('./voucher')(app, { personalPOS, erp, listaERP, conCache, fechaHoraMX, subirFoto, errorERP, ERP_CONFIGURADO });
 const reportes = require('./reportes')(app, { erp, listaERP, conCache, fechaHoraMX, validarPIN, ERP_CONFIGURADO, usuarios });
 const { tiendasPermitidas } = require('./movimientos')(app, { listaERP, conCache, fechaHoraMX, reportes, ERP_CONFIGURADO });
 require('./conciliacion')(app, { erp, listaERP, cache, fechaHoraMX, reportes, voucher, tiendasPermitidas, ERP_CONFIGURADO });
 require('./mantenimiento')(app, { erp, listaERP, cache, fechaHoraMX, personalDeTienda, usuarios, ERP_CONFIGURADO });
-require('./carga')(app, { erp, listaERP, conCache, fechaHoraMX, subirFoto, llaveCompu: reportes.llaveCompu, leerConIA: voucher.leerConIA, aVenta: voucher.aVenta });
+require('./carga')(app, { personalPOS, erp, listaERP, conCache, fechaHoraMX, subirFoto, llaveCompu: reportes.llaveCompu, leerConIA: voucher.leerConIA, aVenta: voucher.aVenta });
 verificador = operacion.verificarDispositivo;
 
 app.get('/api/config', (req, res) => res.json({ erpnext: ERP_CONFIGURADO, entorno: ENTORNO }));

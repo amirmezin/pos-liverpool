@@ -4,6 +4,14 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 23 de diciembre de 2026  ·  `v0.23.0`
+
+- Apartado de altas y bajas: se da de alta, se cambia de tienda, se da de baja con motivo y se reactiva.
+- La baja quita el acceso, el PIN y el rostro en un solo paso, y todo queda en un historial.
+- Pendiente: ligar a los gerentes con su empleado de ERPNext.
+
+---
+
 ## 23 de diciembre de 2026  ·  `v0.22.0`
 
 - Los horarios ya se pueden modificar o subir por Excel desde el admin.
