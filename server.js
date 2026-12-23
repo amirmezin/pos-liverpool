@@ -452,6 +452,7 @@ const voucher = require('./voucher')(app, { erp, listaERP, conCache, fechaHoraMX
 const reportes = require('./reportes')(app, { erp, listaERP, conCache, fechaHoraMX, validarPIN, ERP_CONFIGURADO, usuarios });
 const { tiendasPermitidas } = require('./movimientos')(app, { listaERP, conCache, fechaHoraMX, reportes, ERP_CONFIGURADO });
 require('./conciliacion')(app, { erp, listaERP, cache, fechaHoraMX, reportes, voucher, tiendasPermitidas, ERP_CONFIGURADO });
+require('./mantenimiento')(app, { erp, listaERP, cache, fechaHoraMX, personalDeTienda, usuarios, ERP_CONFIGURADO });
 require('./carga')(app, { erp, listaERP, conCache, fechaHoraMX, subirFoto, llaveCompu: reportes.llaveCompu, leerConIA: voucher.leerConIA, aVenta: voucher.aVenta });
 verificador = operacion.verificarDispositivo;
 

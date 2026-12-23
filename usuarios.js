@@ -266,6 +266,17 @@ module.exports = function montarUsuarios(app, d) {
     return { id: u.empleado || null, nombre: u.nombre, usuario: u.usuario };
   }
 
+  // Reinicio de tienda (mantenimiento.js): el admin repite su contraseña y
+  // recibe un permiso corto, atado a la tienda y a lo que marcó.
+  async function confirmarClave(u, clave, ip) {
+    const llave = 'reinicio:' + ip + ':' + u.usuario;
+    revisarIntentos(llave);
+    if (!await coincide(String(clave || ''), u.clave_hash)) { anotarFallo(llave); throw errorU(401, 'La contraseña no es correcta'); }
+    intentos.delete(llave);
+  }
+  const permisoReinicio = (u, datos) => firmar(Object.assign({}, datos, { tipo: 'reinicio', id: u.name, sello: u.sello || '', vence: Date.now() + 30 * 60 * 1000 }));
+  function leerPermisoReinicio(u, t) { const x = leerToken(t); return x && x.tipo === 'reinicio' && x.id === u.name && x.sello === (u.sello || '') ? x : null; }
+
   // ── Rutas: administración ───────────────────────────────────────────
   app.get('/api/admin/usuarios', conSesion(true), async (req, res) => {
     try { res.json({ usuarios: (await todos()).map(publico) }); } catch (e) { falla(res, e); }
@@ -342,5 +353,5 @@ module.exports = function montarUsuarios(app, d) {
     } catch (e) { falla(res, e); }
   });
 
-  return { porPIN, permisoClave, tieneUsuario, gerentesDeTienda, sesion, tiendasDe, RUTAS: ['/admin/estado', '/admin/inicial', '/sesion', '/sesion/clave', '/sesion/pin', '/admin/usuarios', '/admin/empleados'] };
+  return { conSesion, confirmarClave, permisoReinicio, leerPermisoReinicio, porPIN, permisoClave, tieneUsuario, gerentesDeTienda, sesion, tiendasDe, RUTAS: ['/admin/estado', '/admin/inicial', '/sesion', '/sesion/clave', '/sesion/pin', '/admin/usuarios', '/admin/empleados'] };
 };

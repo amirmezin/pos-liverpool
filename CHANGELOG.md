@@ -2,6 +2,18 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.22.0] - 2026-12-23
+
+### Added
+- `/admin` → Horarios: ver y modificar el horario semanal de cada tienda, copiar la semana anterior y subirlo desde una plantilla de Excel. Admin: todas las tiendas; gerente: las suyas. Es el mismo horario de la tablet. Avisa si alguien más lo guardó mientras se editaba.
+- `/admin` → Tiendas (solo admin): reinicio de una tienda para quitar datos de prueba, con lista previa, respaldo en Excel obligatorio, nombre de la tienda y contraseña. No toca usuarios, empleados, catálogo, precios ni tablets. Los tickets de WhatsApp, historial o foto van desmarcados.
+- Marca "En operación": bloquea el reinicio de esa tienda.
+- Lista de tablets autorizadas, con baja de las que ya no se usan.
+
+### Changed
+- El reporte de movimientos no muestra lo que canceló un reinicio.
+- Al guardar un horario, quien ya no está en la tienda conserva sus turnos de esa semana.
+
 ## [0.21.0] - 2026-12-22
 
 ### Added

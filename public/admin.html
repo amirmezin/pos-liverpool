@@ -66,6 +66,14 @@
   .temporal { background: var(--ambar-bg); border: 1px solid #f3d08a; border-radius: 12px; padding: 14px; margin: 10px 0; }
   .temporal code { font-size: 22px; font-weight: 800; letter-spacing: .05em; }
   .dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+  .en-fila { flex-direction: row; align-items: center; gap: 8px; margin: 0; } .en-fila select { width: auto; }
+  #t-hor { table-layout: fixed; min-width: 1010px; } #t-hor th:first-child { width: 170px; } #t-hor td { padding: 6px 4px; vertical-align: top; } #t-hor th { text-align: center; } #t-hor th:first-child { text-align: left; }
+  .turno { display: flex; flex-direction: column; gap: 4px; } .turno input[type=time] { font-size: 14px; padding: 6px 4px; border-radius: 8px; min-width: 0; }
+  .turno button { min-height: 30px; font-size: 12px; padding: 3px 6px; border-radius: 8px; } .turno.desc button { background: var(--rosa-bg); border-color: var(--rosa); color: var(--rosa-osc); } .turno.desc input { display: none; }
+  .turno.mal input { border-color: #b00020; } .repetir { min-height: 30px; font-size: 12px; padding: 3px 8px; margin-top: 4px; }
+  .lista-check .check { justify-content: flex-start; margin-bottom: 8px; } .lista-check .check b { margin-left: auto; } .lista-check .check small { color: var(--ambar); font-weight: 700; } .lista-check .check.cero { opacity: .5; }
+  .avance { height: 10px; background: var(--borde); border-radius: 99px; overflow: hidden; margin: 12px 0; } .avance i { display: block; height: 100%; width: 0; background: var(--rosa); transition: width .2s; }
+  .peligro { background: #b00020; color: #fff; }
   @media (max-width: 600px) { header .yo { margin-left: 0; width: 100%; } .checks { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -120,7 +128,9 @@
   <div class="oculto" id="v-portal">
     <nav class="pestanas" id="pestanas">
       <button data-p="usuarios" class="solo-admin">Usuarios</button>
+      <button data-p="horarios">Horarios</button>
       <button data-p="rostros">Rostros y check in</button>
+      <button data-p="tiendas" class="solo-admin">Tiendas</button>
       <button data-p="cuenta">Mi cuenta</button>
       <a href="/reportes">Reportes →</a>
     </nav>
@@ -137,6 +147,35 @@
         <div class="scroll"><table id="t-usuarios"></table></div>
         <p class="error" id="u-error"></p>
       </section>
+    </div>
+
+    <div id="p-horarios" class="oculto">
+      <section class="panel">
+        <div class="fila" style="justify-content:space-between;margin-bottom:10px"><h2>Horario de la semana</h2>
+          <div class="fila"><label class="en-fila">Tienda <select id="h-tienda"></select></label>
+            <button type="button" class="suave" id="h-menos" aria-label="Semana anterior">‹</button><b id="h-semana"></b><button type="button" class="suave" id="h-mas" aria-label="Semana siguiente">›</button></div></div>
+        <p class="nota" id="h-estado"></p>
+        <div class="fila" style="margin-bottom:12px"><button type="button" class="suave" id="h-copiar">Copiar la semana anterior</button><button type="button" class="suave" id="h-plantilla">Descargar plantilla de Excel</button><button type="button" class="suave" id="h-subir">Subir Excel</button><input type="file" id="h-archivo" accept=".xlsx" class="oculto"></div>
+        <div id="h-aviso"></div>
+        <div class="scroll"><table id="t-hor"></table></div>
+        <p class="error" id="h-error"></p>
+        <div class="fila"><button type="button" class="primario" id="h-guardar" disabled>Guardar horario</button><span class="nota" style="margin:0" id="h-cambios"></span></div>
+      </section>
+    </div>
+
+    <div id="p-tiendas" class="oculto">
+      <section class="panel">
+        <div class="fila" style="justify-content:space-between;margin-bottom:6px"><h2>Operación y reinicio</h2><label class="en-fila">Tienda <select id="m-tienda"></select></label></div>
+        <p class="error" id="m-error"></p>
+        <div id="m-estado"></div>
+      </section>
+      <section class="panel" id="m-reinicio"><h2>Reiniciar la tienda</h2>
+        <p class="nota">Borra lo que marques para empezar limpio. Nunca toca usuarios, gerentes, empleados, catálogo, precios ni tablets autorizadas.</p>
+        <div id="m-que" class="lista-check"></div><div id="m-confirma"></div></section>
+      <section class="panel"><h2>Tablets autorizadas</h2>
+        <p class="nota">Cada vez que se autoriza un navegador queda aquí. Da de baja las que ya no uses: dejan de funcionar en un minuto y se pueden volver a autorizar con PIN.</p>
+        <div class="scroll"><table id="t-disp"></table></div><p class="error" id="d-disp-error"></p>
+        <div class="fila"><button type="button" class="secundario" id="b-baja-disp" disabled>Dar de baja las marcadas</button></div></section>
     </div>
 
     <div id="p-rostros" class="oculto">
@@ -202,5 +241,6 @@
 </dialog>
 
 <script src="/js/pagina-admin.js"></script>
+<script src="/js/pagina-admin-tiendas.js"></script>
 </body>
 </html>

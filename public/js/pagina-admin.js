@@ -78,12 +78,13 @@
     abrir(pestana || (yo.rol === 'Admin' ? 'usuarios' : 'cuenta'));
   }
   function abrir(p) {
+    if (p !== pestana && window.AdminTiendas.hayCambios() && !window.AdminTiendas.descartar()) return;
     pestana = p;
     document.querySelectorAll('#pestanas button').forEach((b) => b.classList.toggle('sel', b.dataset.p === p));
     $('#p-usuarios').classList.toggle('oculto', p !== 'usuarios');
     $('#p-cuenta').classList.toggle('oculto', p !== 'cuenta');
-    $('#p-rostros').classList.toggle('oculto', p !== 'rostros');
-    if (p === 'usuarios') cargarUsuarios(); else if (p === 'rostros') abrirRostros(); else pintarCuenta();
+    ['rostros', 'horarios', 'tiendas'].forEach((x) => $('#p-' + x).classList.toggle('oculto', p !== x));
+    if (p === 'horarios') window.AdminTiendas.horarios(); else if (p === 'tiendas') window.AdminTiendas.tiendas(); else if (p === 'usuarios') cargarUsuarios(); else if (p === 'rostros') abrirRostros(); else pintarCuenta();
   }
   document.querySelectorAll('#pestanas button').forEach((b) => b.addEventListener('click', () => abrir(b.dataset.p)));
 
@@ -239,5 +240,7 @@
     catch (e) { $('#k-error').textContent = e.message; }
   });
 
-  arrancar();
+  // Lo que usa pagina-admin-tiendas.js (horarios, reinicio y tablets).
+  window.Admin = { $, esc, api, post, corta, yo: () => yo, token: () => token };
+  document.addEventListener('DOMContentLoaded', arrancar);
 }

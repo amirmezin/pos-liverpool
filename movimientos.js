@@ -53,6 +53,8 @@ module.exports = function montarMovimientos(app, d) {
     const almacenes = Object.keys(de);
     const campos = ['name', 'posting_date', 'posting_time', 'docstatus', 'remarks', 'modified', 'owner', 'items.name as renglon', 'items.item_code as articulo', 'items.item_name as nombre', 'items.qty as cantidad', 'items.s_warehouse as sale', 'items.t_warehouse as entra'];
     const pedir = (lado) => listaERP('Stock Entry', campos, [['Stock Entry', 'posting_date', '>=', desde], ['Stock Entry', 'posting_date', '<=', hasta], ['Stock Entry', 'docstatus', 'in', [1, 2]], ['Stock Entry Detail', lado, 'in', almacenes]], { order_by: 'posting_date desc, posting_time desc', limit_page_length: '100000' });
+    const reinicios = {};
+    (await listaERP('Inventario Liverpool', ['tienda', 'reiniciada_en'], [['tienda', 'in', tiendas]]).catch(() => [])).forEach(x => { if (x.reiniciada_en) reinicios[x.tienda] = String(x.reiniciada_en); });
     const [salen, entran, propios, bins, insumos] = await Promise.all([
       pedir('s_warehouse'), pedir('t_warehouse'),
       listaERP('Producto Liverpool', ['nombre', 'articulo', 'sku_liverpool', 'categoria', 'activo'], [], { limit_page_length: '1000' }),
@@ -72,6 +74,8 @@ module.exports = function montarMovimientos(app, d) {
       const base = { folio: f.name, fecha: f.posting_date, hora: String(f.posting_time || '').padStart(8, '0').slice(0, 5), articulo: f.articulo, producto: (cat[f.articulo] || {}).nombre || f.nombre || f.articulo, sku: (cat[f.articulo] || {}).sku || '', cancelado: Number(f.docstatus) === 2, canceladoEn: Number(f.docstatus) === 2 ? String(f.modified || '').slice(0, 16) : '' };
       const nota = limpio(f.remarks);
       const agregar = (tienda, cambios) => {
+        // Lo que canceló un reinicio de tienda ya no cuenta como historia.
+        if (base.cancelado && reinicios[tienda] && `${f.posting_date} ${String(f.posting_time || '').padStart(8, '0').slice(0, 8)}` <= reinicios[tienda]) return;
         const m = Object.assign({}, base, { tienda, enTienda: 0, enMerma: 0, enTester: 0 });
         cambios.forEach(([zona, c]) => { m[zona] += c; });
         m.cambio = m.enTienda || m.enMerma || m.enTester; m.destino = t ? { enMerma: 'merma', enTester: 'tester' }[t.zona] || '' : '';

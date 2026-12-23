@@ -4,6 +4,16 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 23 de diciembre de 2026  ·  `v0.22.0`
+
+- Los horarios ya se pueden modificar o subir por Excel desde el admin.
+- Se puede reiniciar una tienda para quitar los datos de prueba, con respaldo y contraseña.
+- Una tienda "En operación" ya no se puede reiniciar por accidente.
+- Se pueden dar de baja las tablets que sobran.
+- Pendiente: reiniciar Insurgentes, cargar su horario y marcarla en operación.
+
+---
+
 ## 22 de diciembre de 2026  ·  `v0.21.0`
 
 - Ya se puede vender desde el catálogo: se tocan los productos o servicios y la venta sale casi llena.
