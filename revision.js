@@ -81,6 +81,7 @@ module.exports = function montarRevision(app, d) {
     const b = req.body || {}, x = b.datos || {}, comentario = texto(b.comentario, 300);
     if (v.estado === 'Cancelada') throw errorU(400, 'Ese ticket está cancelado');
     if (String(b.version || '') !== String(v.modified || '')) throw errorU(409, 'Alguien más cambió este ticket mientras lo revisabas. Vuelve a abrirlo.', { codigo: 'cambio' });
+    const nomTipo = (t) => (t === 'Mercancía' ? 'Producto' : t); // en ERPNext se guarda "Mercancía"
     const monto = Math.round(Number(String(x.monto == null ? '' : x.monto).replace(/[$,\s]/g, '')) * 100) / 100, dcto = texto(x.dcto, 60), fecha = String(x.fecha || ''), hora = horaDe(x.hora), tipo = x.tipo === 'Servicio' ? 'Servicio' : 'Mercancía';
     if (!(monto > 0)) throw errorU(400, 'Escribe el monto del ticket');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || isNaN(Date.parse(fecha))) throw errorU(400, 'Escribe la fecha del ticket');
@@ -99,7 +100,7 @@ module.exports = function montarRevision(app, d) {
       if (rep.length) throw errorU(409, 'Hay otro ticket con el mismo Dcto y fecha.', { codigo: 'repetido', repetidos: rep });
     }
     const productos = x.productos === undefined ? v.ticket_productos || '' : texto(x.productos, 600), c = [], dif = (n, a, z) => { if (String(a) !== String(z)) c.push(`${n}: ${a || '—'} → ${z || '—'}`); };
-    dif('fecha', v.fecha || '', fecha); if (hora) dif('hora', horaDe(v.hora), hora); dif('Dcto', v.dcto || '', dcto); if (Math.abs((Number(v.monto) || 0) - monto) > 0.004) c.push(`monto: ${dinero(v.monto)} → ${dinero(monto)}`); dif('tipo', v.tipo, tipo); dif('productos', v.ticket_productos || '', productos);
+    dif('fecha', v.fecha || '', fecha); if (hora) dif('hora', horaDe(v.hora), hora); dif('Dcto', v.dcto || '', dcto); if (Math.abs((Number(v.monto) || 0) - monto) > 0.004) c.push(`monto: ${dinero(v.monto)} → ${dinero(monto)}`); dif('tipo', nomTipo(v.tipo), nomTipo(tipo)); dif('productos', v.ticket_productos || '', productos);
     const firma = (l) => l.map(y => y.id + ':' + y.pct).join(','), nombres = Object.fromEntries((await d.carga.vendedoresDe(v.tienda)).map(y => [y.id, y.nombre]));
     if (firma(antes) !== firma(vend)) dif('vendedor', antes.map(y => nombres[y.id] || y.id).join(' y '), vend.map(y => nombres[y.id] || y.id).join(''));
     const ahora = fechaHoraMX(), linea = `${ahora.slice(0, 16)} · ${p.quien}: ${c.length ? c.join('; ') : 'todo correcto'}${b.aceptarRepetido ? '; Dcto repetido aceptado' : ''}${comentario ? ' · ' + comentario : ''}`;

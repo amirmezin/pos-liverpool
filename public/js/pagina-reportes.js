@@ -114,13 +114,13 @@
   function pintar(j) {
     const s = j.resumen;
     const c = (t, v, aviso) => `<div class="cifra${aviso ? ' aviso' : ''}"><span>${t}</span><b>${v}</b></div>`;
-    $('#cifras').innerHTML = c('Venta total', dinero(s.total)) + c('Tickets', s.tickets) + c('Mercancía', dinero(s.mercancia)) +
+    $('#cifras').innerHTML = c('Venta total', dinero(s.total)) + c('Tickets', s.tickets) + c('Productos', dinero(s.mercancia)) +
       c('Servicio', dinero(s.servicio)) + c('Ticket promedio', dinero(s.promedio)) +
       c('Por revisar', s.porRevisar, s.porRevisar > 0) + c('Docto repetido', s.repetidos, s.repetidos > 0) +
       c('Canceladas (no suman)', s.canceladas + (s.canceladas ? ' · ' + dinero(s.montoCanceladas) : ''));
     $('#nota-campos').textContent = j.camposTicket ? '' : 'Aviso: Venta Liverpool todavía no tiene los campos del ticket (TERM, VEND, productos, confianza). El reporte funciona, pero sin esas columnas.';
     const tot = j.porDia.reduce((a, x) => ({ t: a.t + x.tickets, m: a.m + x.mercancia, s: a.s + x.servicio, x: a.x + x.total }), { t: 0, m: 0, s: 0, x: 0 });
-    $('#t-dia').innerHTML = '<tr><th>Fecha</th><th>Tienda</th><th class="num">Tickets</th><th class="num">Mercancía</th><th class="num">Servicio</th><th class="num">Total</th></tr>' +
+    $('#t-dia').innerHTML = '<tr><th>Fecha</th><th>Tienda</th><th class="num">Tickets</th><th class="num">Productos</th><th class="num">Servicio</th><th class="num">Total</th></tr>' +
       (j.porDia.map((x) => `<tr><td>${esc(x.fecha)}</td><td>${esc(x.tienda)}</td><td class="num">${x.tickets}</td><td class="num">${dinero(x.mercancia)}</td><td class="num">${dinero(x.servicio)}</td><td class="num">${dinero(x.total)}</td></tr>`).join('') ||
         '<tr><td colspan="6" class="nota">Sin ventas en este periodo.</td></tr>') +
       `<tr class="total"><td>Total</td><td></td><td class="num">${tot.t}</td><td class="num">${dinero(tot.m)}</td><td class="num">${dinero(tot.s)}</td><td class="num">${dinero(tot.x)}</td></tr>`;
@@ -265,7 +265,7 @@
           <td><input class="h" type="time" data-c="hora" value="${esc(d.hora || '')}"${dis}></td>
           <td><input class="d" data-c="dcto" value="${esc(d.dcto || '')}"${dis}></td>
           <td><input class="m" inputmode="decimal" data-c="monto" value="${esc(d.monto || '')}"${dis}></td>
-          <td><select class="t" data-c="tipo"${dis}><option value="mercancia"${d.tipo !== 'servicio' ? ' selected' : ''}>Mercancía</option><option value="servicio"${d.tipo === 'servicio' ? ' selected' : ''}>Servicio</option></select></td>
+          <td><select class="t" data-c="tipo"${dis}><option value="mercancia"${d.tipo !== 'servicio' ? ' selected' : ''}>Producto</option><option value="servicio"${d.tipo === 'servicio' ? ' selected' : ''}>Servicio</option></select></td>
           <td><select class="v" data-c="vendedor"${dis}>${opVend(d.vendedor)}</select></td>
           <td class="nota tk">${ticket}</td>
           <td class="es">${estado}</td>

@@ -202,7 +202,7 @@ module.exports = function montarReportes(app, d) {
     fila('Tickets', { formula: `COUNTA(${rango('A')})`, result: n });
     // Totales como fórmulas sobre la hoja Detalle: siempre cuadran con los tickets.
     fila('Venta total', { formula: `SUM(${rango('M')})`, result: resumen.total }, MONEDA).font = { bold: true };
-    fila('Mercancía (SECC 706)', { formula: `SUMIFS(${rango('M')},${rango('J')},"Mercancía")`, result: resumen.mercancia }, MONEDA);
+    fila('Productos (SECC 706)', { formula: `SUMIFS(${rango('M')},${rango('J')},"Producto")`, result: resumen.mercancia }, MONEDA);
     fila('Servicio (SECC 708)', { formula: `SUMIFS(${rango('M')},${rango('J')},"Servicio")`, result: resumen.servicio }, MONEDA);
     fila('Ticket promedio', { formula: `IFERROR(B7/B6,0)`, result: resumen.promedio }, MONEDA);
     r.addRow([]);
@@ -215,13 +215,13 @@ module.exports = function montarReportes(app, d) {
 
     // Por día y tienda (fórmulas SUMIFS sobre Detalle)
     const pd = wb.addWorksheet('Por día y tienda');
-    encabezado(pd, [['Fecha', 'fecha', 12], ['Tienda', 'tienda', 24], ['Tickets', 'tickets', 10], ['Mercancía', 'mercancia', 16, MONEDA], ['Servicio', 'servicio', 16, MONEDA], ['Total', 'total', 16, MONEDA]]);
+    encabezado(pd, [['Fecha', 'fecha', 12], ['Tienda', 'tienda', 24], ['Tickets', 'tickets', 10], ['Productos', 'mercancia', 16, MONEDA], ['Servicio', 'servicio', 16, MONEDA], ['Total', 'total', 16, MONEDA]]);
     datos.porDia.forEach((x, i) => {
       const row = i + 2;
       pd.addRow({
         fecha: x.fecha, tienda: x.tienda,
         tickets: { formula: `COUNTIFS(${rango('B')},A${row},${rango('D')},B${row})`, result: x.tickets },
-        mercancia: { formula: `SUMIFS(${rango('M')},${rango('B')},A${row},${rango('D')},B${row},${rango('J')},"Mercancía")`, result: x.mercancia },
+        mercancia: { formula: `SUMIFS(${rango('M')},${rango('B')},A${row},${rango('D')},B${row},${rango('J')},"Producto")`, result: x.mercancia },
         servicio: { formula: `SUMIFS(${rango('M')},${rango('B')},A${row},${rango('D')},B${row},${rango('J')},"Servicio")`, result: x.servicio },
         total: { formula: `D${row}+E${row}`, result: x.total },
       });
@@ -249,7 +249,7 @@ module.exports = function montarReportes(app, d) {
     activas.forEach(v => {
       const row = det.addRow({
         name: v.name, fecha: v.fecha, hora: String(v.hora || '').slice(0, 5), tienda: v.tienda, term: v.ticket_term || '',
-        dcto: v.dcto || '', tda: v.ticket_tda || '', vend: v.ticket_vend || '', origen: origenDe(v), tipo: v.tipo,
+        dcto: v.dcto || '', tda: v.ticket_tda || '', vend: v.ticket_vend || '', origen: origenDe(v), tipo: v.tipo === 'Mercancía' ? 'Producto' : v.tipo,
         productos: v.ticket_productos || '', vendedor: nombreVend(v), monto: Number(v.monto) || 0,
         confianza: v.lectura_confianza || '', verificar: Number(v.por_verificar) ? 'Sí' : '', revisar: v.problemas.join(' · '),
         notas: [v.lectura_notas, v.nota_inventario].filter(Boolean).join(' · '),

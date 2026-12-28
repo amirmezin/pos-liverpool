@@ -48,7 +48,7 @@ function cuadrar(facturas, ventas) {
   // Facturas sin Docto: puede ser el total del día de la tienda.
   faltan().filter(f => !f._d).forEach(f => {
     const l = libres(V.filter(v => v.tienda === f.tienda && v.fecha === f.fecha));
-    for (const [n, g] of [['todas las ventas', l], ['mercancía', l.filter(v => v.tipo === 'Mercancía')], ['servicios', l.filter(v => v.tipo === 'Servicio')]]) {
+    for (const [n, g] of [['todas las ventas', l], ['productos', l.filter(v => v.tipo === 'Mercancía')], ['servicios', l.filter(v => v.tipo === 'Servicio')]]) {
       if (g.length > 1 && igual(suma(g), f.monto)) return asignar(f, 'Total del día', g, `Suma de ${n} del día`);
     }
   });

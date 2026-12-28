@@ -2,6 +2,11 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.27.2] - 2026-12-28
+
+### Changed
+- "Mercancía" ahora dice "Producto" o "Productos" en la tablet, los reportes y los Excel. En ERPNext el valor guardado sigue siendo "Mercancía", para no partir el historial.
+
 ## [0.27.1] - 2026-12-28
 
 ### Changed

@@ -4,8 +4,9 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
-## 28 de diciembre de 2026  ·  `v0.27.1`
+## 28 de diciembre de 2026  ·  `v0.27.2`
 
+- "Mercancía" ahora dice "Producto" en la tablet, los reportes y los Excel.
 - Nueva pestaña Servicios en la administración: nombre, precio, tiempo, foto y tiendas. Todo queda en ERPNext.
 - La tablet muestra solo los servicios de su tienda, con foto y tiempo.
 - La agenda usa el tiempo de cada servicio para avisar si dos citas se enciman.

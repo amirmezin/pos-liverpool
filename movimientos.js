@@ -63,7 +63,7 @@ module.exports = function montarMovimientos(app, d) {
     ]);
     const cat = {};
     insumos.forEach(i => { cat[i.name] = { nombre: i.item_name || i.name, sku: '', grupo: 'Insumo' }; });
-    propios.forEach(p => { cat[p.articulo] = { nombre: p.nombre, sku: p.sku_liverpool, grupo: p.categoria || 'Mercancía' }; });
+    propios.forEach(p => { cat[p.articulo] = { nombre: p.nombre, sku: p.sku_liverpool, grupo: p.categoria || 'Productos' }; });
 
     const vistos = new Set(), movs = [];
     for (const f of salen.concat(entran)) {

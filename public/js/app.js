@@ -304,11 +304,11 @@
     app.innerHTML = encabezado('Ventas', Datos.tienda().nombre, { atras: true }) + bandaPruebas() +
       '<main class="cuerpo"><section class="panel crece">' +
       '<div class="fila-sb"><div><h2>Resumen del día por vendedor</h2><p class="nota">Ventas registradas hoy en esta isla</p></div><div style="display:flex;align-items:center;gap:14px"><button type="button" id="b-reportes" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:12px;border:1.5px solid var(--acento);background:#fff;color:var(--acento-osc);font:inherit;font-weight:800">' + ico('grafica', 20) + 'Reportes</button><div class="dato-grande"><span>Total del día</span><span>' + dinero(merc + serv) + '</span></div></div></div>' +
-      '<div class="cifras"><div class="cifra"><span>Mercancía</span><span>' + dinero(merc) + '</span></div><div class="cifra"><span>Servicios</span><span>' + dinero(serv) + '</span></div><div class="cifra"><span>Canceladas</span><span>' + ventas.filter(v => v.cancelada).length + '</span></div><div class="cifra"><span>Cortesías</span><span>' + cortesias.length + '</span></div><button type="button" class="cifra ambar" id="b-verificar" style="border:none;text-align:left"><span>Por verificar</span><span>' + ventas.filter(v => v.porVerificar && !v.cancelada).length + '</span></button></div>' +
-      '<div class="tabla"><div class="cab" style="' + cols + '"><span>Vendedor</span><span class="der">Mercancía</span><span class="der">Servicios</span><span class="der">Total</span></div>' + filas + '</div>' +
+      '<div class="cifras"><div class="cifra"><span>Productos</span><span>' + dinero(merc) + '</span></div><div class="cifra"><span>Servicios</span><span>' + dinero(serv) + '</span></div><div class="cifra"><span>Canceladas</span><span>' + ventas.filter(v => v.cancelada).length + '</span></div><div class="cifra"><span>Cortesías</span><span>' + cortesias.length + '</span></div><button type="button" class="cifra ambar" id="b-verificar" style="border:none;text-align:left"><span>Por verificar</span><span>' + ventas.filter(v => v.porVerificar && !v.cancelada).length + '</span></button></div>' +
+      '<div class="tabla"><div class="cab" style="' + cols + '"><span>Vendedor</span><span class="der">Productos</span><span class="der">Servicios</span><span class="der">Total</span></div>' + filas + '</div>' +
       '<p class="nota">Las ventas divididas se reparten en la fila de cada vendedor.</p></section>' +
       '<aside class="lado">' +
-      '<button type="button" class="mosaico primario" id="b-registrar"><span class="ico">' + ico('camara', 36) + '</span><span><span class="tit" style="font-size:30px">Registrar venta</span><span class="sub" style="display:block">Toma foto del voucher · la IA detecta si es mercancía o servicio</span></span></button>' +
+      '<button type="button" class="mosaico primario" id="b-registrar"><span class="ico">' + ico('camara', 36) + '</span><span><span class="tit" style="font-size:30px">Registrar venta</span><span class="sub" style="display:block">Toma foto del voucher · la IA detecta si es producto o servicio</span></span></button>' +
       accion('b-buscar', 'lupa', 'Buscar ticket', 'Historial de tickets registrados', 'background:var(--fondo);color:var(--acento-osc)') +
       accion('b-dividir', 'personas', 'Dividir venta', 'Repartir una venta entre vendedores', 'background:var(--azul-bg);color:var(--azul)') +
       accion('b-manual', 'sinwifi', 'Registro manual', 'Sin internet · luego pedirá foto del ticket', 'background:var(--ambar-bg);color:var(--ambar)') +
@@ -353,7 +353,7 @@
         if (!r.ok) throw new Error(j.error || 'No se pudo generar el reporte');
         const s = j.resumen;
         const c = (t, x, amb) => '<div class="cifra' + (amb ? ' ambar' : '') + '"><span>' + t + '</span><span>' + x + '</span></div>';
-        res.innerHTML = '<div class="cifras">' + c('Venta total', dinero(s.total)) + c('Tickets', s.tickets) + c('Mercancía', dinero(s.mercancia)) + c('Servicio', dinero(s.servicio)) + c('Por revisar', s.porRevisar, s.porRevisar > 0) + '</div>' +
+        res.innerHTML = '<div class="cifras">' + c('Venta total', dinero(s.total)) + c('Tickets', s.tickets) + c('Productos', dinero(s.mercancia)) + c('Servicios', dinero(s.servicio)) + c('Por revisar', s.porRevisar, s.porRevisar > 0) + '</div>' +
           (s.canceladas ? '<p class="nota">Canceladas (no suman): ' + s.canceladas + ' · ' + dinero(s.montoCanceladas) + '</p>' : '') +
           '<p class="nota">El Excel trae el detalle de cada ticket, totales por día, por vendedor y lo que hay que revisar.</p>';
       } catch (e) { if (yo === n) res.innerHTML = '<p class="nota" style="color:var(--rojo)">' + esc(e.message) + '</p>'; }
@@ -385,7 +385,7 @@
       '<div id="paso1"><div class="v-cols"><div class="col">' +
       (manual ? '<div class="grupo"><span class="etiqueta">Sin foto por ahora</span><p class="nota" style="margin:0;color:var(--gris);font-weight:600">La venta queda como <b>por verificar</b>. Cuando regrese el internet, se pedirá la foto del ticket para confirmarla.</p></div>'
         : '<div class="grupo"><span class="etiqueta">Voucher</span>' + campoFoto('foto-voucher', 'Toma la foto del voucher dentro del marco') + '<p class="nota" id="nota-ia" style="display:none;margin:6px 0 0;font-weight:600"></p></div>') +
-      '<div class="grupo"><span class="etiqueta">Tipo de venta <small>' + (manual ? '' : 'La IA lo propondrá; confírmalo') + '</small></span><div id="g-tipo">' + opcionesHTML([{ valor: 'mercancia', texto: 'Mercancía' }, { valor: 'servicio', texto: 'Servicio' }], { cols: 2, centro: true }) + '</div></div>' +
+      '<div class="grupo"><span class="etiqueta">Tipo de venta <small>' + (manual ? '' : 'La IA lo propondrá; confírmalo') + '</small></span><div id="g-tipo">' + opcionesHTML([{ valor: 'mercancia', texto: 'Producto' }, { valor: 'servicio', texto: 'Servicio' }], { cols: 2, centro: true }) + '</div></div>' +
       (delCat ? '<div class="grupo"><span class="etiqueta">Del catálogo <small>' + dinero(delCat.total) + '</small></span><p class="nota" style="margin:0;font-weight:700">' + delCat.items.map(a => a.cantidad + ' × ' + esc(a.nombre)).join('<br>') + '</p></div>' : '') +
       '</div><div class="sep"></div><div class="col">' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div class="grupo"><label class="etiqueta" for="f-monto">Monto</label><input id="f-monto" class="campo" inputmode="decimal" placeholder="0.00"></div>' +
@@ -499,7 +499,7 @@
       $('#l-res', v).innerHTML = lista.map(x => {
         const nombres = (x.vendedores || []).map(p => (Datos.vendedor(p.id) || {}).nombre + (p.pct !== 100 ? ' ' + p.pct + '%' : '')).join(', ');
         const boton = modo === 'dividir' ? 'Dividir' : modo === 'cancelar' ? 'Cancelar' : modo === 'verificar' ? 'Subir foto' : '';
-        return '<div class="op" style="justify-content:space-between;cursor:default"><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span>' + dinero(x.monto) + ' · ' + (x.tipo === 'servicio' ? 'Servicio' : 'Mercancía') + (x.dcto ? ' · Dcto ' + esc(x.dcto) : '') + '</span><span style="font-size:13px;font-weight:600;color:var(--gris)">' + esc(x.fecha + ' ' + x.hora + ' · ' + nombres) + (x.cancelada ? ' · CANCELADA' : '') + (x.pendiente ? ' · en la tablet, por subir' : (x.porVerificar ? ' · por verificar' : '')) + (x.notaInventario ? ' · ' + esc(x.notaInventario) : '') + '</span></span>' +
+        return '<div class="op" style="justify-content:space-between;cursor:default"><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span>' + dinero(x.monto) + ' · ' + (x.tipo === 'servicio' ? 'Servicio' : 'Producto') + (x.dcto ? ' · Dcto ' + esc(x.dcto) : '') + '</span><span style="font-size:13px;font-weight:600;color:var(--gris)">' + esc(x.fecha + ' ' + x.hora + ' · ' + nombres) + (x.cancelada ? ' · CANCELADA' : '') + (x.pendiente ? ' · en la tablet, por subir' : (x.porVerificar ? ' · por verificar' : '')) + (x.notaInventario ? ' · ' + esc(x.notaInventario) : '') + '</span></span>' +
           (boton ? '<button type="button" class="chip ' + (modo === 'cancelar' ? '' : 'sel') + '" data-id="' + esc(x.id) + '"' + (modo === 'cancelar' ? ' style="color:var(--rojo);border-color:var(--rojo)"' : '') + '>' + boton + '</button>' : '') + '</div>';
       }).join('') || '<div class="vacio">No hay ventas que coincidan.</div>';
       $$('[data-id]', v).forEach(b => b.addEventListener('click', () => {
@@ -1086,11 +1086,11 @@
     app.innerHTML = encabezado('Inventario', Datos.tienda().nombre, { atras: true, derecha: '<span class="pildora"><span style="color:var(--acento-osc);display:flex;align-items:center;gap:6px">' + pill + '</span></span>' }) + bandaPruebas() +
       '<main class="rejilla-inicio">' +
       mosaico({ href: '#/existencias/insumos', icono: 'matraz', titulo: 'Existencias insumos', sub: 'Lo que hay para cabina y servicios' }) +
-      mosaico({ href: '#/existencias/mercancia', icono: 'caja', titulo: 'Existencias mercancía', sub: 'Producto para venta en la isla' }) +
-      mosaico({ id: 'b-contar', clase: 'primario', icono: 'portapapeles', titulo: 'Contar inventario', sub: 'Insumos, mercancía, merma, tester o total' }) +
+      mosaico({ href: '#/existencias/mercancia', icono: 'caja', titulo: 'Existencias productos', sub: 'Producto para venta en la isla' }) +
+      mosaico({ id: 'b-contar', clase: 'primario', icono: 'portapapeles', titulo: 'Contar inventario', sub: 'Insumos, productos, merma, tester o total' }) +
       mosaico({ href: '#/existencias/merma', icono: 'alerta', titulo: 'Existencias merma', sub: 'Producto dañado o no vendible' }) +
       mosaico({ href: '#/existencias/tester', icono: 'etiqueta', titulo: 'Existencias tester', sub: 'Abierto para mostrar, no se vende' }) +
-      mosaico({ id: 'b-recibir', icono: 'camion', titulo: 'Recibir', sub: 'Mercancía, insumos, tester o merma' }) +
+      mosaico({ id: 'b-recibir', icono: 'camion', titulo: 'Recibir', sub: 'Productos, insumos, tester o merma' }) +
       mosaico({ id: 'b-baja', clase: 'peligro', icono: 'basura', titulo: 'Tester o baja', sub: 'Pasar a tester, a merma o sacar · PIN de gerente' }) +
       mosaico({ id: 'b-movs', icono: 'grafica', titulo: 'Movimientos', sub: 'Qué entró, qué salió y quién · PIN de gerente' }) +
       '</main>';
@@ -1132,7 +1132,7 @@
     $('#mv-q', v).addEventListener('input', pintar);
     cargar('semana');
   }
-  const NOMBRE_TIPO = { insumos: 'Insumos', mercancia: 'Mercancía', merma: 'Merma', tester: 'Tester', total: 'Inventario total' };
+  const NOMBRE_TIPO = { insumos: 'Insumos', mercancia: 'Productos', merma: 'Merma', tester: 'Tester', total: 'Inventario total' };
 
   function modalContar() {
     const ops = [['insumos', 'matraz', 'Material de cabina y servicios'], ['mercancia', 'caja', 'Producto para venta'], ['merma', 'alerta', 'Producto dañado o no vendible'], ['tester', 'etiqueta', 'Abierto para mostrar'], ['total', 'cuadros', 'Todo lo anterior']];
@@ -1261,8 +1261,8 @@
   }
 
   async function modalBaja() {
-    const v = abrirModal(encModal('basura', 'Tester o baja', 'De mercancía o insumos pasa a tester o merma; de ahí ya sale del inventario', 'background:var(--rojo-bg);color:var(--rojo)') +
-      '<div class="grupo"><span class="etiqueta">¿De dónde sale?</span><div id="g-o">' + opcionesHTML([{ valor: 'mercancia', texto: 'Mercancía' }, { valor: 'insumos', texto: 'Insumos' }, { valor: 'tester', texto: 'Tester' }, { valor: 'merma', texto: 'Merma' }], { cols: 4, centro: true }) + '</div></div>' +
+    const v = abrirModal(encModal('basura', 'Tester o baja', 'De productos o insumos pasa a tester o merma; de ahí ya sale del inventario', 'background:var(--rojo-bg);color:var(--rojo)') +
+      '<div class="grupo"><span class="etiqueta">¿De dónde sale?</span><div id="g-o">' + opcionesHTML([{ valor: 'mercancia', texto: 'Productos' }, { valor: 'insumos', texto: 'Insumos' }, { valor: 'tester', texto: 'Tester' }, { valor: 'merma', texto: 'Merma' }], { cols: 4, centro: true }) + '</div></div>' +
       '<div class="grupo" id="c-dest" style="display:none"><span class="etiqueta">¿A dónde va?</span><div id="g-dest">' + opcionesHTML([{ valor: 'tester', texto: 'Tester' }, { valor: 'merma', texto: 'Merma' }], { cols: 2, centro: true }) + '</div></div>' +
       '<div class="grupo"><label class="etiqueta" for="f-art">Artículo</label><select id="f-art" class="campo"><option value="">Elige primero de dónde sale</option></select></div>' +
       '<div style="display:grid;grid-template-columns:140px 1fr;gap:12px"><div class="grupo"><label class="etiqueta" for="f-cant">Cantidad</label><input id="f-cant" class="campo" inputmode="numeric" placeholder="0"></div><div class="grupo"><label class="etiqueta" for="f-mot">Motivo</label><input id="f-mot" class="campo" placeholder="¿Por qué?"></div></div>' +

@@ -37,7 +37,7 @@
       <form id="rv-form"><div class="rev-dos">
         <label>Monto<input name="monto" inputmode="decimal" value="${d.monto || ''}"></label><label>No. de Dcto<input name="dcto" value="${esc(d.dcto)}"></label>
         <label>Fecha<input name="fecha" type="date" value="${esc(d.fecha)}"></label><label>Hora<input name="hora" type="time" value="${esc(d.hora)}"></label>
-        <label>Tipo<select name="tipo"${T.conInventario ? ' disabled title="Ya descontó inventario"' : ''}><option${d.tipo !== 'Servicio' ? ' selected' : ''}>Mercancía</option><option${d.tipo === 'Servicio' ? ' selected' : ''}>Servicio</option></select></label>
+        <label>Tipo<select name="tipo"${T.conInventario ? ' disabled title="Ya descontó inventario"' : ''}><option value="Mercancía"${d.tipo !== 'Servicio' ? ' selected' : ''}>Producto</option><option${d.tipo === 'Servicio' ? ' selected' : ''}>Servicio</option></select></label>
         <label>Vendedor<select name="vendedor">${varios ? `<option value="*" selected>Repartida: ${esc(d.vendedores.map((v) => `${nom(v.id)} ${v.pct}%`).join(', '))}</option>` : ''}<option value="">Sin vendedor</option>${T.vendedores.map((v) => `<option value="${esc(v.id)}"${!varios && d.vendedores[0] && d.vendedores[0].id === v.id ? ' selected' : ''}>${esc(v.nombre)}${v.puesto !== 'Vendedor' ? ` (${esc(v.puesto.toLowerCase())})` : ''}</option>`).join('')}</select></label></div>
         ${!d.vendedores.length && (l.vendedorBot || T.sugerido) ? `<p class="nota" style="margin:-4px 0 12px">${l.vendedorBot ? `Lo mandó: <b>${esc(l.vendedorBot)}</b>. ` : ''}${T.sugerido ? `El VEND ${esc(l.vend)} antes fue de ${esc(nom(T.sugerido))}. <button type="button" class="secundario" id="rv-sug" style="padding:3px 10px;font-size:13px">Usarlo</button>` : ''}</p>` : ''}
         <label>Productos o servicios<textarea name="productos" rows="3">${esc(d.productos)}</textarea></label>
@@ -66,7 +66,7 @@
     });
   }
   function repetidos(l) {
-    q('#rv-rep').innerHTML = l.length ? `<div class="rev-rep"><b>Mismo Dcto y fecha que:</b>${l.map((r) => `<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:6px"><span>${esc(r.id)} · ${dinero(r.monto)} · ${esc(r.tipo)} · ${esc(r.productos.split(' · Códigos')[0].slice(0, 60) || 'sin productos')}</span><button type="button" class="secundario" data-otro="${esc(r.id)}" style="padding:4px 10px;font-size:13px">Ver</button></div>`).join('')}<p class="nota" style="margin:8px 0 0">Si es el mismo ticket, cancela uno. Si son compras distintas, confirma este.</p></div>` : '';
+    q('#rv-rep').innerHTML = l.length ? `<div class="rev-rep"><b>Mismo Dcto y fecha que:</b>${l.map((r) => `<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:6px"><span>${esc(r.id)} · ${dinero(r.monto)} · ${r.tipo === 'Mercancía' ? 'Producto' : esc(r.tipo)} · ${esc(r.productos.split(' · Códigos')[0].slice(0, 60) || 'sin productos')}</span><button type="button" class="secundario" data-otro="${esc(r.id)}" style="padding:4px 10px;font-size:13px">Ver</button></div>`).join('')}<p class="nota" style="margin:8px 0 0">Si es el mismo ticket, cancela uno. Si son compras distintas, confirma este.</p></div>` : '';
     q('#rv-rep').querySelectorAll('[data-otro]').forEach((b) => b.addEventListener('click', () => { if (sucio() && W.dataset.avisado !== '1') { W.dataset.avisado = '1'; q('#rv-err').textContent = 'Tienes correcciones sin guardar. Toca otra vez para descartarlas.'; return; } abrir(b.dataset.otro); }));
   }
   function cambios() {

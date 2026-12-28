@@ -147,7 +147,7 @@ module.exports = function montarConciliacion(app, d) {
       const wb = new ExcelJS.Workbook();
       const a = wb.addWorksheet('Facturas'); reportes.encabezado(a, [['Resultado', 'estado', 24], ['¿Cuadra?', 'ok', 10], ['Fecha', 'fecha', 12], ['Tienda', 'tienda', 22], ['Dcto', 'dcto', 10], ['Monto factura', 'monto', 15, MON], ['Folio de factura', 'folio', 22], ['Monto tickets', 'montoTickets', 15, MON], ['Diferencia', 'diferencia', 14, MON], ['Tickets', 'tk', 34], ['Productos', 'prod', 44], ['Nota', 'nota', 34], ['Decisión', 'decision', 12], ['Comentario', 'comentario', 34]]);
       facturas.forEach(x => a.addRow(Object.assign({}, x, { ok: x.cuadra ? 'Sí' : 'No', tk: x.tickets.map(t => t.id).join(', '), prod: x.tickets.map(t => t.productos).join(' | ') })));
-      const b = wb.addWorksheet('Tickets sin factura'); reportes.encabezado(b, [['Fecha', 'fecha', 12], ['Tienda', 'tienda', 22], ['Dcto', 'dcto', 10], ['Monto', 'monto', 14, MON], ['Tipo', 'tipo', 12], ['Productos', 'productos', 50], ['Vendedor', 'vendedor', 30], ['Folio', 'id', 16]]); sinFactura.forEach(v => b.addRow(v));
+      const b = wb.addWorksheet('Tickets sin factura'); reportes.encabezado(b, [['Fecha', 'fecha', 12], ['Tienda', 'tienda', 22], ['Dcto', 'dcto', 10], ['Monto', 'monto', 14, MON], ['Tipo', 'tipo', 12], ['Productos', 'productos', 50], ['Vendedor', 'vendedor', 30], ['Folio', 'id', 16]]); sinFactura.forEach(v => b.addRow(Object.assign({}, v, { tipo: v.tipo === 'Mercancía' ? 'Producto' : v.tipo })));
       return mandarExcel(res, wb, 'Facturas contra tickets Liverpool', f);
     }
     res.json({ ok: true, admin: !!p.todas, filtros: f, resumen, facturas, sinFactura });
