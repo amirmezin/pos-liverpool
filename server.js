@@ -365,16 +365,16 @@ app.get('/api/checkins', async (req, res) => {
   if (!ERP_CONFIGURADO) return res.json({ modo: 'prueba', checkins: [] });
   try {
     const ids = (await conCache('vendids:' + tienda, 60 * 1000, () => personalDeTienda(tienda))).map(p => p.name);
-    if (!ids.length) return res.json({ checkins: [] });
     const hoy = fechaHoraMX().slice(0, 10);
-    const filas = await listaERP('Employee Checkin', ['employee', 'time', 'custom_metodo'], [['employee', 'in', ids], ['time', '>=', hoy + ' 00:00:00'], ['log_type', 'in', ['IN', 'OUT']]], { order_by: 'time asc' });
+    if (!ids.length) return res.json({ fecha: hoy, checkins: [] });
+    const filas = await listaERP('Employee Checkin', ['employee', 'time', 'log_type', 'custom_metodo'], [['employee', 'in', ids], ['time', '>=', hoy + ' 00:00:00'], ['log_type', 'in', ['IN', 'OUT']]], { order_by: 'time asc' });
     const de = new Map();
     filas.forEach(f => {
       const h = String(f.time).slice(11, 16);
       if (f.log_type === 'OUT') { if (de.has(f.employee)) de.get(f.employee).salida = h; }
       else if (!de.has(f.employee)) de.set(f.employee, { vendedorId: f.employee, hora: h, metodo: f.custom_metodo || '', salida: null });
     });
-    res.json({ modo: 'erpnext', checkins: [...de.values()] });
+    res.json({ modo: 'erpnext', fecha: hoy, checkins: [...de.values()] });
   } catch (e) { errorERP(res, e); }
 });
 // Salidas que faltan de los últimos 7 días (sin contar hoy). El gerente pone
@@ -413,6 +413,18 @@ app.post('/api/checkin/faltantes', async (req, res) => {
     res.json({ ok: true, autorizadoPor: g });
   } catch (e) { e.estado === 429 ? res.status(429).json({ error: e.message }) : errorERP(res, e); }
 });
+// Check in hecho sin internet: la tablet manda la hora de su reloj, cuánto
+// difería del servidor la última vez que habló con él, y su reloj de ahora.
+// Si la diferencia cambió, alguien movió la hora: se guarda, pero marcado.
+function momentoSinConexion(b) {
+  const num = (x) => (x == null || x === '' ? NaN : Number(x)), ahora = Date.now();
+  const m = num(b.momento), desfaseHoy = ahora - num(b.relojAlSubir);
+  if (!Number.isFinite(m) || !Number.isFinite(desfaseHoy)) return null;
+  const desfase = Number.isFinite(num(b.desfase)) ? num(b.desfase) : desfaseHoy;
+  let t = m + desfase, revisar = !!b.relojMovido || Math.abs(desfaseHoy - desfase) > 5 * 60000;
+  if (t > ahora) { if (t - ahora > 2 * 60000) revisar = true; t = ahora; }
+  return ahora - t > 31 * 864e5 ? null : { hora: fechaHoraMX(new Date(t)), revisar };
+}
 app.post('/api/checkin', async (req, res) => {
   const b = req.body || {};
   if (!ERP_CONFIGURADO) return res.status(400).json({ error: 'ERPNext no está configurado' });
@@ -424,19 +436,29 @@ app.post('/api/checkin', async (req, res) => {
       gerente = await validarPIN(b.pin, req.ip, req.tienda || b.tienda);
       if (!gerente) return res.status(401).json({ error: 'PIN incorrecto' });
     } else if (!(Number(b.similitud) > 0)) return res.status(400).json({ error: 'Falta la similitud facial' });
-    const hoy = fechaHoraMX().slice(0, 10);
-    const deHoy = await listaERP('Employee Checkin', ['name', 'time', 'log_type'], [['employee', '=', b.empleado], ['time', '>=', hoy + ' 00:00:00'], ['log_type', 'in', ['IN', 'OUT']]], { order_by: 'time asc' });
+    let fuera = null;
+    if (b.sinConexion) {
+      if (b.metodo !== 'facial') return res.status(400).json({ error: 'Sin conexión solo se registra con el rostro' });
+      if (!(fuera = momentoSinConexion(b))) return res.status(400).json({ error: 'La hora guardada en la tablet no es válida' });
+    }
+    const cuando = fuera ? fuera.hora : fechaHoraMX(), hoy = cuando.slice(0, 10);
+    const deHoy = await listaERP('Employee Checkin', ['name', 'time', 'log_type'], [['employee', '=', b.empleado], ['time', '>=', hoy + ' 00:00:00'], ['time', '<=', hoy + ' 23:59:59'], ['log_type', 'in', ['IN', 'OUT']]], { order_by: 'time asc' });
     const horaDe = (t) => { const x = deHoy.find(f => f.log_type === t); return x ? String(x.time).slice(11, 16) : null; };
     const entrada = horaDe('IN'), salida = horaDe('OUT'), esSalida = b.tipo === 'salida';
     if (esSalida && !entrada) return res.status(400).json({ error: 'Todavía no tienes entrada de hoy: primero registra tu llegada' });
-    if (esSalida ? salida : entrada) return res.json({ ok: true, repetido: true, tipo: esSalida ? 'salida' : 'entrada', hora: esSalida ? salida : entrada });
+    // Lo guardado sin conexión puede ser anterior a lo que ya está: la llegada
+    // real es la primera. (5 min: el mismo registro que sí alcanzó a subir.)
+    const antes = (h) => fuera && h && (Number(h.slice(0, 2)) * 60 + Number(h.slice(3))) - (Number(cuando.slice(11, 13)) * 60 + Number(cuando.slice(14, 16))) > 5;
+    if (esSalida && entrada > cuando.slice(11, 16)) return res.status(400).json({ error: `La salida (${cuando.slice(11, 16)}) es anterior a la entrada (${entrada})` });
+    if (esSalida ? salida : entrada && !antes(entrada)) return res.json({ ok: true, repetido: true, tipo: esSalida ? 'salida' : 'entrada', hora: esSalida ? salida : entrada });
     const doc = {
-      employee: b.empleado, time: fechaHoraMX(), log_type: esSalida ? 'OUT' : 'IN', device_id: ('POS ' + b.tienda).slice(0, 140),
+      employee: b.empleado, time: cuando, log_type: esSalida ? 'OUT' : 'IN', device_id: ('POS ' + b.tienda).slice(0, 140),
       custom_metodo: b.metodo === 'facial' ? 'Reconocimiento facial' : 'Manual autorizado',
       custom_similitud: b.metodo === 'facial' ? Number(b.similitud) : null,
       custom_autorizado_por: gerente && gerente.id !== 'demo' ? gerente.id : null,
       custom_tienda: b.tienda,
     };
+    if (fuera) Object.assign(doc, { custom_sin_conexion: 1, custom_subido_en: fechaHoraMX(), custom_revisar_reloj: fuera.revisar ? 1 : 0 });
     const creado = (await erp('/api/resource/Employee%20Checkin', { method: 'POST', body: JSON.stringify(doc) })).data;
     let foto = false;
     if (b.foto) { try { foto = await subirFoto(b.foto, 'Employee Checkin', creado.name, `checkin-${creado.name}.jpg`); } catch (e) { console.error('Foto de check in:', e.message); } }
@@ -469,6 +491,11 @@ app.get('/entorno.js', sinCache, (req, res) => {
   res.type('application/javascript');
   res.send(`window.ENTORNO=${JSON.stringify(ENTORNO)};window.VERSION_APP=${JSON.stringify(PAQUETE.version)};`);
 });
+
+// Service worker: abre el POS sin internet (ver sw.js).
+const versionDe = (p) => { try { return JSON.parse(require('fs').readFileSync(path.join(__dirname, 'node_modules', p, 'package.json'), 'utf8')).version; } catch (e) { return '0'; } };
+const SW = require('fs').readFileSync(path.join(__dirname, 'sw.js'), 'utf8').replace('__VERSION__', PAQUETE.version).replace('__MOTOR__', versionDe('@vladmandic/face-api') + '-' + versionDe('@tensorflow/tfjs-backend-wasm'));
+app.get('/sw.js', sinCache, (req, res) => res.type('application/javascript').send(SW));
 
 // Librería de reconocimiento facial servida desde este mismo servidor (sin
 // depender de un CDN externo en la tienda).

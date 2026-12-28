@@ -4,6 +4,16 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 28 de diciembre de 2026  ·  `v0.25.0`
+
+- El check in y la salida funcionan sin internet, con el rostro. Se suben solos con su hora real.
+- La app abre aunque no haya conexión.
+- Asistencia marca lo que se hizo sin conexión y avisa si movieron el reloj de la tablet.
+- Las ventas pendientes ya no se borran si el servidor las rechaza.
+- Se corrigió que quien ya salió seguía apareciendo para ventas.
+
+---
+
 ## 23 de diciembre de 2026  ·  `v0.24.1`
 
 - Reportes ya tiene botón para regresar a Horarios, Usuarios y lo demás.

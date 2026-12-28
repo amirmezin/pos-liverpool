@@ -150,17 +150,22 @@ module.exports = function montarMovimientos(app, d) {
 
   // ── Asistencia ────────────────────────────────────────────────────────
   async function leerAsistencia(desde, hasta, tiendas) {
-    const filas = await listaERP('Employee Checkin', ['name', 'employee', 'time', 'log_type', 'custom_metodo', 'custom_tienda'], [['custom_tienda', 'in', tiendas], ['time', '>=', desde + ' 00:00:00'], ['time', '<=', hasta + ' 23:59:59']], { order_by: 'time asc', limit_page_length: '100000' });
+    const filas = await listaERP('Employee Checkin', ['name', 'employee', 'time', 'log_type', 'custom_metodo', 'custom_tienda', 'custom_sin_conexion', 'custom_revisar_reloj', 'custom_subido_en'], [['custom_tienda', 'in', tiendas], ['time', '>=', desde + ' 00:00:00'], ['time', '<=', hasta + ' 23:59:59']], { order_by: 'time asc', limit_page_length: '100000' });
     const nom = await nombresEmpleados(filas.map(f => f.employee)), dias = {}, hoy = hoyMX();
     filas.forEach(f => {
       const fecha = String(f.time).slice(0, 10), k = fecha + '|' + f.employee;
       const x = dias[k] || (dias[k] = { fecha, empleado: f.employee, nombre: nom[f.employee] || f.employee, tienda: f.custom_tienda, entrada: '', salida: '' });
       const h = String(f.time).slice(11, 16);
+      if (Number(f.custom_sin_conexion)) {
+        (x.notas = x.notas || []).push(`${f.log_type === 'OUT' ? 'Salida' : 'Entrada'} sin conexión, subida el ${String(f.custom_subido_en || '').slice(8, 10)}/${String(f.custom_subido_en || '').slice(5, 7)} ${String(f.custom_subido_en || '').slice(11, 16)}`);
+        x.sinConexion = true; if (Number(f.custom_revisar_reloj)) x.revisarReloj = true;
+      }
       if (f.log_type === 'OUT') { x.salida = h; x.metodoSalida = f.custom_metodo || ''; }
       else if (!x.entrada) { x.entrada = h; x.metodoEntrada = f.custom_metodo || ''; }
     });
     const min = (h) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
     const lista = Object.values(dias).map(x => Object.assign(x, {
+      nota: (x.notas || []).concat(x.revisarReloj ? ['Revisar: se movió el reloj de la tablet'] : []).join(' · '),
       minutos: x.entrada && x.salida ? min(x.salida) - min(x.entrada) : null,
       estado: x.salida ? 'Completo' : x.fecha === hoy ? 'En la isla' : x.fecha < INICIO_SALIDAS ? 'Sin dato' : 'Sin salida',
     })).sort((a, b) => b.fecha.localeCompare(a.fecha) || a.nombre.localeCompare(b.nombre, 'es'));
@@ -169,7 +174,7 @@ module.exports = function montarMovimientos(app, d) {
   async function excelAsistencia(x) {
     const wb = new ExcelJS.Workbook(); wb.creator = 'POS Liverpool';
     const a = wb.addWorksheet('Asistencia');
-    reportes.encabezado(a, [['Fecha', 'fecha', 12], ['Persona', 'nombre', 32], ['Tienda', 'tienda', 24], ['Entrada', 'entrada', 10], ['Salida', 'salida', 10], ['Horas', 'horas', 10, '0.00'], ['Estado', 'estado', 14], ['Entrada con', 'metodoEntrada', 22], ['Salida con', 'metodoSalida', 22]]);
+    reportes.encabezado(a, [['Fecha', 'fecha', 12], ['Persona', 'nombre', 32], ['Tienda', 'tienda', 24], ['Entrada', 'entrada', 10], ['Salida', 'salida', 10], ['Horas', 'horas', 10, '0.00'], ['Estado', 'estado', 14], ['Entrada con', 'metodoEntrada', 22], ['Salida con', 'metodoSalida', 22], ['Nota', 'nota', 60]]);
     x.dias.forEach(r => a.addRow(Object.assign({}, r, { horas: r.minutos == null ? null : r.minutos / 60 })));
     return wb.xlsx.writeBuffer();
   }

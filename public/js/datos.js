@@ -14,8 +14,22 @@
   const PIN_GERENTE_DEMO = '1234';
 
   // Hora del negocio: la del servidor, no la del reloj de la tablet.
-  let desfaseMs = 0;
-  fetch('/api/hora').then(r => r.json()).then(j => { desfaseMs = new Date(j.iso).getTime() - Date.now(); }).catch(() => {});
+  // Se recuerda la diferencia por si la tablet se abre sin internet.
+  const CLAVE_DESFASE = 'posLiverpool.desfase', CLAVE_RELOJ = 'posLiverpool.reloj', CLAVE_MOVIDO = 'posLiverpool.relojMovido';
+  const lee = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const pon = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} };
+  let desfaseMs = Number(lee(CLAVE_DESFASE)) || 0;
+  function sincronizarHora() {
+    const t0 = Date.now();
+    return fetch('/api/hora', { cache: 'no-store', signal: AbortSignal.timeout(8000) }).then(r => r.json()).then(j => {
+      const t1 = Date.now(); if (t1 - t0 > 5000 || t1 < t0) return;
+      desfaseMs = new Date(j.iso).getTime() - (t0 + t1) / 2; pon(CLAVE_DESFASE, String(Math.round(desfaseMs)));
+    }).catch(() => {});
+  }
+  // Si el reloj retrocede más de 5 minutos, alguien movió la hora.
+  function vigilarReloj() { const n = Date.now(); if (n < (Number(lee(CLAVE_RELOJ)) || 0) - 5 * 60000) pon(CLAVE_MOVIDO, '1'); pon(CLAVE_RELOJ, String(n)); }
+  vigilarReloj(); setInterval(vigilarReloj, 20000);
+  sincronizarHora(); setInterval(sincronizarHora, 10 * 60000); window.addEventListener('online', sincronizarHora);
   function ahora() { return new Date(Date.now() + desfaseMs); }
   function fechaISO(d) {
     const x = d || ahora();
@@ -100,6 +114,8 @@
   }
   // fetch con la credencial de la tablet. Si el servidor dice que la tablet
   // ya no está autorizada, se borra la credencial y se pide darla de alta.
+  let falloRed = 0; // última vez que una petición no llegó al servidor
+  const enLinea = () => navigator.onLine && Date.now() - falloRed > 30000;
   async function apiFetch(url, opciones) {
     opciones = opciones || {};
     const disp = leerDispositivo();
@@ -108,10 +124,14 @@
     const ses = leerSesion();
     if (ses && ses.token) headers['X-POS-Sesion'] = ses.token;
     if (opciones.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
-    const r = await fetch(url, Object.assign({ cache: 'no-store' }, opciones, { headers }));
+    // Con Wi-Fi pero sin internet la petición se quedaría colgada: hay límite.
+    const { espera: limite, ...resto } = opciones;
+    let r;
+    try { r = await fetch(url, Object.assign({ cache: 'no-store', signal: AbortSignal.timeout(limite || (opciones.method && opciones.method !== 'GET' ? 60000 : 20000)) }, resto, { headers })); falloRed = 0; }
+    catch (e) { falloRed = Date.now(); throw e; }
     if (r.status === 401) {
       const j = await r.clone().json().catch(() => ({}));
-      if (j.codigo === 'dispositivo') { localStorage.removeItem(CLAVE_DISPOSITIVO); if (location.hash !== '#/tienda') location.hash = '#/tienda'; }
+      if (j.codigo === 'dispositivo') { localStorage.removeItem(CLAVE_DISPOSITIVO); olvidarRostros(); if (location.hash !== '#/tienda') location.hash = '#/tienda'; }
     }
     return r;
   }
@@ -123,12 +143,17 @@
   const CLAVE_RESP = 'posLiverpool.resp.';
   function guardarResp(url, j) { try { localStorage.setItem(CLAVE_RESP + url, JSON.stringify(j)); } catch (e) {} }
   function leerResp(url) { try { return JSON.parse(localStorage.getItem(CLAVE_RESP + url)); } catch (e) { return null; } }
-  async function obtenerJSON(url) {
+  // Una tablet dada de baja no conserva los rostros guardados.
+  function olvidarRostros() { try { Object.keys(localStorage).filter(k => k.startsWith(CLAVE_RESP + '/api/rostros')).forEach(k => localStorage.removeItem(k)); } catch (e) {} }
+  async function obtenerJSON(url, limite) {
     let r;
-    try { r = await apiFetch(url); }
+    try { r = await apiFetch(url, { espera: limite }); }
     catch (e) { const c = leerResp(url); if (c) return c; const x = new Error('Sin conexión'); x.sinRed = true; throw x; }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { const x = new Error(j.error || ('Error ' + r.status)); x.estado = r.status; throw x; }
+    if (!r.ok) {
+      if (r.status >= 500 && /^\/api\/(rostros|vendedores|horarios|checkins|config)/.test(url)) { const c = leerResp(url); if (c) return c; }
+      const x = new Error(j.error || ('Error ' + r.status)); x.estado = r.status; throw x;
+    }
     guardarResp(url, j);
     return j;
   }
@@ -138,7 +163,7 @@
     fuentePersonal: 'prueba',
     ahora, fechaISO, horaTexto, lunesDe,
     async iniciar() {
-      try { const c = await obtenerJSON('/api/config'); this.fuentePersonal = c.erpnext ? 'erpnext' : 'prueba'; } catch (e) { this.fuentePersonal = 'prueba'; }
+      try { const c = await obtenerJSON('/api/config'); this.fuentePersonal = c.erpnext ? 'erpnext' : 'prueba'; } catch (e) { this.fuentePersonal = leerDispositivo() ? 'erpnext' : 'prueba'; }
       if (this.fuentePersonal === 'erpnext' && leerSesion()) await this.refrescarSesion().catch(() => {});
       return this.fuentePersonal;
     },
@@ -275,7 +300,7 @@
         const j = await r.json().catch(() => ({}));
         if (r.status === 429) throw new Error(j.error);
         return j.ok ? j.gerente : null;
-      } catch (e) { if (/intentos/.test(e.message)) throw e; return pin === PIN_GERENTE_DEMO ? { id: 'demo', nombre: 'Gerente de prueba' } : null; }
+      } catch (e) { if (/intentos/.test(e.message)) throw e; if (this.fuentePersonal === 'erpnext') throw new Error('Sin conexión: el PIN necesita internet'); return pin === PIN_GERENTE_DEMO ? { id: 'demo', nombre: 'Gerente de prueba' } : null; }
     },
     // ── Rostros ──
     async rostros() {
@@ -387,46 +412,112 @@
   const demo = Object.assign({}, window.Datos);
   const D = window.Datos;
   const enERP = () => D.fuentePersonal === 'erpnext';
-  async function pedir(url, metodo, cuerpo, encabezados) {
+  async function pedir(url, metodo, cuerpo, encabezados, limite) {
     if (!metodo) return obtenerJSON(url);
     let r;
-    try { r = await apiFetch(url, { method: metodo, body: cuerpo ? JSON.stringify(cuerpo) : undefined, headers: encabezados || undefined }); }
+    try { r = await apiFetch(url, { method: metodo, body: cuerpo ? JSON.stringify(cuerpo) : undefined, headers: encabezados || undefined, espera: limite }); }
     catch (e) { const x = new Error('Sin conexión'); x.sinRed = true; throw x; }
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { const x = new Error(j.error || ('Error ' + r.status)); x.estado = r.status; x.codigo = j.codigo; throw x; }
     return j;
   }
 
-  // Cola de envíos pendientes (ventas y cortesías hechas sin internet o que
-  // no alcanzaron a subir). Cada una lleva un id único: si se reintenta, el
-  // servidor no la duplica.
-  const CLAVE_COLA = 'posLiverpool.cola.v1';
+  // Cola de envíos pendientes (ventas, cortesías y check in hechos sin
+  // internet o que no alcanzaron a subir). Cada uno lleva un id único: si se
+  // reintenta, el servidor no lo duplica. Nada se borra solo: lo que el
+  // servidor no acepta queda como "rechazado" para que alguien lo revise.
+  const CLAVE_COLA = 'posLiverpool.cola.v1', INTENTOS = 5;
   const leerCola = () => { try { return JSON.parse(localStorage.getItem(CLAVE_COLA)) || []; } catch (e) { return []; } };
-  const guardarCola = (c) => { try { localStorage.setItem(CLAVE_COLA, JSON.stringify(c)); } catch (e) { console.error('No cupo la cola', e); } };
-  function encolar(tipo, datos) { const c = leerCola(); c.push({ tipo, datos, en: new Date().toISOString(), intentos: 0 }); guardarCola(c); }
+  const guardarCola = (c) => localStorage.setItem(CLAVE_COLA, JSON.stringify(c));
+  const avisarCola = () => window.dispatchEvent(new CustomEvent('cola-cambio'));
+  // Las fotos van aparte (IndexedDB): en localStorage solo caben unas cuantas.
+  let bd = null;
+  function fotos(modo, fn) {
+    if (!bd) { bd = new Promise((ok, mal) => { const r = indexedDB.open('posLiverpool', 1); r.onupgradeneeded = () => r.result.createObjectStore('fotos'); r.onsuccess = () => ok(r.result); r.onerror = () => mal(r.error); }); bd.catch(() => { bd = null; }); }
+    return bd.then(b => new Promise((ok, mal) => { const t = b.transaction('fotos', modo), q = fn(t.objectStore('fotos')); t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => mal(t.error); }));
+  }
+  async function encolar(tipo, datos) {
+    const item = { tipo, datos: Object.assign({}, datos), en: new Date().toISOString(), intentos: 0 };
+    if (datos.foto) try { await fotos('readwrite', a => a.put(datos.foto, datos.idLocal)); delete item.datos.foto; item.conFoto = true; } catch (e) { console.warn('Foto en la cola:', e && e.message); }
+    const meter = () => guardarCola(leerCola().concat([item]));
+    try { meter(); }
+    catch (e) {
+      // Sin espacio: se guarda el registro aunque sea sin la foto.
+      delete item.datos.foto;
+      try { meter(); } catch (e2) { throw new Error('No se guardó: la tablet no tiene espacio. Avisa a sistemas.'); }
+    }
+    avisarCola();
+  }
+  function quitar(id) { guardarCola(leerCola().filter(x => x.datos.idLocal !== id)); fotos('readwrite', a => a.delete(id)).catch(() => {}); }
+  const cambiar = (id, x) => guardarCola(leerCola().map(y => (y.datos.idLocal === id ? Object.assign(y, x) : y)));
+  const RUTA_COLA = { venta: '/api/ventas', cortesia: '/api/cortesias', checkin: '/api/checkin' };
   let procesando = false;
-  async function procesarCola() {
+  async function procesarCola(todo) {
     if (!enERP() || procesando || !navigator.onLine) return;
-    procesando = true;
+    const lista = leerCola().filter(x => todo === true || !x.rechazado); if (!lista.length) return;
+    procesando = true; let cambios = false;
     try {
-      let cola = leerCola(), cambios = false;
-      for (const item of cola.slice()) {
-        try {
-          await pedir(item.tipo === 'venta' ? '/api/ventas' : '/api/cortesias', 'POST', item.datos);
-          cola = cola.filter(x => x !== item); cambios = true;
-        } catch (e) {
-          if (e.sinRed || e.estado >= 500 || e.estado === 429) break;
-          item.intentos++; item.error = e.message; cambios = true;
-          if (item.intentos >= 5) { cola = cola.filter(x => x !== item); console.error('Descartado de la cola', item, e.message); }
+      for (const item of lista) {
+        const id = item.datos.idLocal, cuerpo = Object.assign({}, item.datos);
+        if (item.conFoto) try { cuerpo.foto = await fotos('readonly', a => a.get(id)); } catch (e) { /* se sube sin foto */ }
+        if (item.tipo === 'checkin') { vigilarReloj(); cuerpo.relojAlSubir = Date.now(); cuerpo.relojMovido = lee(CLAVE_MOVIDO) === '1'; }
+        try { await pedir(RUTA_COLA[item.tipo], 'POST', cuerpo); quitar(id); cambios = true; }
+        catch (e) {
+          if (e.sinRed || e.estado >= 500 || e.estado === 429 || e.estado === 401) break;
+          cambiar(id, { intentos: item.intentos + 1, error: e.message, rechazado: item.intentos + 1 >= INTENTOS }); cambios = true;
         }
       }
-      if (cambios) { guardarCola(cola); window.dispatchEvent(new CustomEvent('cola-cambio')); }
-    } finally { procesando = false; }
+      if (!leerCola().some(x => x.tipo === 'checkin')) pon(CLAVE_MOVIDO, null);
+    } finally { procesando = false; if (cambios) avisarCola(); }
   }
-  window.addEventListener('online', procesarCola);
+  window.addEventListener('online', () => { falloRed = 0; procesarCola(); });
   setInterval(procesarCola, 60000);
   D.procesarCola = procesarCola;
+  D.enLinea = enLinea;
   D.pendientesDeSubir = () => leerCola().length;
+  D.colaPendiente = leerCola;
+  D.quitarDeCola = (id) => { quitar(id); avisarCola(); };
+
+  // Deja en la tablet lo necesario para el check in sin internet.
+  D.prepararSinConexion = async function () {
+    if (!enERP() || !D.tienda().elegida || !navigator.onLine) return;
+    await Promise.allSettled([D.rostros(), D.vendedores(true), D.checkinsDe(), D.horariosDe(fechaISO(lunesDe(fechaISO())))]);
+  };
+  setInterval(() => D.prepararSinConexion(), 15 * 60000);
+  window.addEventListener('online', () => D.prepararSinConexion());
+
+  // ── Check in (con o sin internet) ──
+  D.checkinsDe = async function (fecha, limite) {
+    if (!enERP() || (fecha && fecha !== fechaISO())) return demo.checkinsDe.call(D, fecha);
+    let lista = [];
+    try {
+      const j = await obtenerJSON('/api/checkins?tienda=' + encodeURIComponent(D.tienda().nombre), limite);
+      if (j.fecha === fechaISO()) lista = j.checkins || []; // lo guardado de ayer no sirve hoy
+    } catch (e) { if (!e.sinRed && !(e.estado >= 500)) throw e; }
+    leerCola().filter(x => x.tipo === 'checkin' && x.datos.tienda === D.tienda().nombre && x.datos.fecha === fechaISO()).forEach(({ datos: d }) => {
+      let c = lista.find(y => y.vendedorId === d.empleado);
+      if (d.tipo === 'salida') { if (c && !c.salida) { c.salida = d.hora; c.pendiente = true; } }
+      else if (!c) lista.push({ vendedorId: d.empleado, hora: d.hora, metodo: 'Reconocimiento facial', salida: null, pendiente: true });
+    });
+    return lista;
+  };
+  D.registrarCheckin = async function (datos) {
+    if (!enERP()) return demo.registrarCheckin.call(D, datos);
+    vigilarReloj();
+    const momento = Date.now(), base = Object.assign({ tienda: D.tienda().nombre }, datos);
+    const guardarAqui = async () => {
+      const cuando = new Date(momento + desfaseMs), hora = horaTexto(cuando);
+      await encolar('checkin', Object.assign({ idLocal: idLocal('K'), sinConexion: true, momento, desfase: lee(CLAVE_DESFASE), fecha: fechaISO(cuando), hora }, base));
+      return { ok: true, enCola: true, hora };
+    };
+    if (base.metodo !== 'facial') {
+      try { return await pedir('/api/checkin', 'POST', base); }
+      catch (e) { if (e.sinRed) throw new Error('Sin conexión: con PIN no se puede. Usa el reconocimiento facial.'); throw e; }
+    }
+    if (!enLinea()) { const r = await guardarAqui(); procesarCola(); return r; }
+    try { return await pedir('/api/checkin', 'POST', base, null, 12000); }
+    catch (e) { if (e.sinRed || e.estado >= 500) return guardarAqui(); throw e; }
+  };
   const idLocal = (pref) => pref + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
   function ventaDeCola(item) {
     const v = item.datos;
@@ -443,9 +534,9 @@
   D.registrarVenta = async function (v) {
     if (!enERP()) return demo.registrarVenta.call(D, v);
     const datos = Object.assign({ idLocal: idLocal('V'), fecha: fechaISO(), hora: horaTexto() }, v);
-    if (v.manual || !navigator.onLine) { encolar('venta', datos); procesarCola(); return { ok: true, enCola: true }; }
+    if (v.manual || !navigator.onLine) { await encolar('venta', datos); procesarCola(); return { ok: true, enCola: true }; }
     try { return await pedir('/api/ventas', 'POST', datos); }
-    catch (e) { if (e.sinRed || e.estado >= 500) { encolar('venta', datos); return { ok: true, enCola: true }; } throw e; }
+    catch (e) { if (e.sinRed || e.estado >= 500) { await encolar('venta', datos); return { ok: true, enCola: true }; } throw e; }
   };
   // Lectura del voucher con IA. Sin internet o sin IA configurada regresa
   // null y la venta se captura a mano como siempre.
@@ -483,9 +574,9 @@
   D.registrarCortesia = async function (c) {
     if (!enERP()) return demo.registrarCortesia.call(D, c);
     const datos = { idLocal: idLocal('C'), fecha: fechaISO(), hora: horaTexto(), empleado: c.vendedorId, insumos: c.insumos || [] };
-    if (!navigator.onLine) { encolar('cortesia', datos); return { ok: true, enCola: true }; }
+    if (!navigator.onLine) { await encolar('cortesia', datos); return { ok: true, enCola: true }; }
     try { return await pedir('/api/cortesias', 'POST', datos); }
-    catch (e) { if (e.sinRed || e.estado >= 500) { encolar('cortesia', datos); return { ok: true, enCola: true }; } throw e; }
+    catch (e) { if (e.sinRed || e.estado >= 500) { await encolar('cortesia', datos); return { ok: true, enCola: true }; } throw e; }
   };
 
   // Personas que ya salieron y el gerente volvió a incluir (30 min).

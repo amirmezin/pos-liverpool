@@ -278,8 +278,9 @@
     $('#b-cortesia').addEventListener('click', modalCortesia);
     activarBotonSesion();
   }
+  const enRed = () => (Datos.enLinea ? Datos.enLinea() : navigator.onLine);
   function pie() {
-    return '<footer class="pie"><span>Hogar y Spa · POS Liverpool · v' + esc(window.VERSION_APP || '') + (Datos.fuentePersonal === 'erpnext' ? ' · <a href="#/tienda">Cambiar tienda</a>' : '') + '</span><span><span class="punto ' + (navigator.onLine ? '' : 'off') + '"></span>' + (navigator.onLine ? 'En línea' : 'Sin conexión') + (Datos.pendientesDeSubir && Datos.pendientesDeSubir() ? ' · ' + Datos.pendientesDeSubir() + ' por subir' : '') + '</span></footer>';
+    return '<footer class="pie"><span>Hogar y Spa · POS Liverpool · v' + esc(window.VERSION_APP || '') + (Datos.fuentePersonal === 'erpnext' ? ' · <a href="#/tienda">Cambiar tienda</a>' : '') + '</span><span><span class="punto ' + (enRed() ? '' : 'off') + '"></span>' + (enRed() ? 'En línea' : 'Sin conexión') + (Datos.pendientesDeSubir && Datos.pendientesDeSubir() ? ' · <a href="#" data-pendientes>' + Datos.pendientesDeSubir() + ' por subir</a>' : '') + '</span></footer>';
   }
 
   // ── PANTALLA: Ventas ───────────────────────────────────────────────────
@@ -580,7 +581,7 @@
   async function pantallaCheckin() {
     const ref = semanaVista || Datos.fechaISO();
     const [h, checkins, faltantes] = await Promise.all([Datos.horarioSemana(ref), Datos.checkinsDe(), Datos.salidasFaltantes().catch(() => [])]);
-    const marcas = (c) => '<span class="check">✓ ' + c.hora + (c.salida ? ' – ' + c.salida : '') + '</span>';
+    const marcas = (c) => '<span class="check"' + (c.pendiente ? ' title="Guardado en la tablet, falta subirlo"' : '') + '>' + (c.pendiente ? '↑ ' : '✓ ') + c.hora + (c.salida ? ' – ' + c.salida : '') + '</span>';
     const salieron = checkins.filter(c => c.salida);
     const hoy = Datos.fechaISO();
     const idxHoy = h.dias.findIndex(d => d.fecha === hoy);
@@ -609,7 +610,8 @@
       '<div class="panel" style="padding:20px 22px;border-radius:24px;gap:12px;flex-grow:0"><span style="font-size:15px;font-weight:800;color:var(--tinta-2)">Hoy en la isla</span><div style="display:flex;align-items:baseline;gap:8px"><span style="font-size:32px;font-weight:800;color:var(--acento-osc);line-height:1">' + registrados + '</span><span style="font-size:16px;font-weight:700;color:var(--gris)">de ' + esperados + ' registrados' + (salieron.length ? ' · ' + salieron.length + ' ya ' + (salieron.length === 1 ? 'salió' : 'salieron') : '') + '</span></div><div class="barra"><div style="width:' + (esperados ? Math.min(100, registrados / esperados * 100) : 0) + '%"></div></div>' +
       (salieron.length ? '<button type="button" class="btn sec" id="b-salieron" style="flex:none">Ver quién ya salió</button>' : '') + '</div>' +
       (faltantes.length ? '<button type="button" class="accion" id="b-faltan"><span class="ico" style="background:var(--ambar-bg);color:var(--ambar)">' + ico('alerta', 24) + '</span><span><span class="tit">' + faltantes.length + (faltantes.length === 1 ? ' salida sin registrar' : ' salidas sin registrar') + '</span><span class="sub">De días anteriores · autoriza el gerente</span></span></button>' : '') +
-      '</aside></main>';
+      avisoSinConexion() + '</aside></main>';
+    activarPendientes();
     if (salieron.length) $('#b-salieron').addEventListener('click', () => modalSalieron(salieron));
     if (faltantes.length) $('#b-faltan').addEventListener('click', () => modalFaltantes(faltantes));
     const mover = (dias) => { const d = new Date(h.dias[0].fecha + 'T12:00:00'); d.setDate(d.getDate() + dias); semanaVista = Datos.fechaISO(d); pantallaCheckin(); };
@@ -618,6 +620,23 @@
     $('#b-check').addEventListener('click', () => modalCheckin(h, idxHoy));
     const bh = $('#b-horarios');
     if (bh) bh.addEventListener('click', () => pedirClave(h.existe ? 'El horario de esta semana está bloqueado. Escribe tu contraseña para cambiarlo.' : 'Para definir el horario de la semana', () => { semanaEdicion = h.semana; irA('#/horarios'); }));
+  }
+
+  // Sin internet el check in sigue con el rostro y se sube solo después.
+  function avisoSinConexion() {
+    const n = Datos.colaPendiente ? Datos.colaPendiente().length : 0, fuera = Datos.enLinea && !Datos.enLinea();
+    if (!n && !fuera) return '';
+    return '<button type="button" class="accion" data-pendientes><span class="ico" style="background:var(--ambar-bg);color:var(--ambar)">' + ico('alerta', 24) + '</span><span><span class="tit">' + (fuera ? 'Sin conexión' : n + ' por subir') + '</span><span class="sub">' + (fuera ? 'El check in con rostro sí funciona' + (n ? ' · ' + n + ' por subir' : '') : 'Toca para ver el detalle') + '</span></span></button>';
+  }
+  function activarPendientes() { $$('[data-pendientes]').forEach(b => b.addEventListener('click', modalPendientes)); }
+  function modalPendientes() {
+    const lista = Datos.colaPendiente(), nombre = (id) => (Datos.vendedor(id) || {}).nombre || id;
+    const que = ({ tipo, datos: d }) => tipo === 'checkin' ? (d.tipo === 'salida' ? 'Salida de ' : 'Llegada de ') + nombre(d.empleado) : tipo === 'venta' ? 'Venta de ' + dinero(d.monto) + (d.dcto ? ' · Dcto ' + d.dcto : '') : 'Cortesía de ' + nombre(d.empleado);
+    const v = abrirModal(encModal('reloj', 'Por subir', 'Guardado en esta tablet. Se sube solo cuando hay internet.') +
+      '<div class="lista-scroll" style="max-height:380px">' + (lista.length ? lista.map(x => '<div class="op" style="justify-content:space-between;cursor:default;gap:10px"><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span>' + esc(que(x)) + '</span><span style="font-size:13px;font-weight:600;color:' + (x.error ? 'var(--rojo, #B00020)' : 'var(--gris)') + '">' + esc(fechaLarga(new Date(x.datos.fecha + 'T12:00:00'))) + ' · ' + esc(String(x.datos.hora).slice(0, 5)) + (x.error ? ' · No se aceptó: ' + esc(x.error) : '') + '</span></span>' + (x.rechazado ? '<button type="button" class="chip" data-quitar="' + esc(x.datos.idLocal) + '">Quitar</button>' : '') + '</div>').join('') : '<div class="vacio">Todo está subido.</div>') + '</div>' +
+      '<div class="v-pie"><button type="button" class="btn sec" data-cerrar>Cerrar</button>' + (lista.length ? '<button type="button" class="btn pri" id="pe-subir">Subir ahora</button>' : '') + '</div>');
+    if (lista.length) $('#pe-subir', v).addEventListener('click', async (e) => { e.target.disabled = true; await Datos.procesarCola(true); const n = Datos.pendientesDeSubir(); aviso(n ? (Datos.enLinea() ? 'Quedan ' + n + ' por subir' : 'Todavía no hay internet') : 'Todo quedó subido'); cerrarModal(); router(); });
+    $$('[data-quitar]', v).forEach(b => b.addEventListener('click', () => { const x = lista.find(y => y.datos.idLocal === b.dataset.quitar); pedirPinGerente('Quitar: ' + que(x) + '. Ya no se va a registrar.', () => { Datos.quitarDeCola(b.dataset.quitar); aviso('Se quitó de la tablet'); router(); }); }));
   }
 
   // Quien ya salió no aparece en ventas ni faciales; el gerente puede
@@ -767,7 +786,7 @@
     }
 
     async function terminar(promesa, mensajeOk) {
-      try { const r = await promesa; aviso(r.repetido ? (r.tipo === 'salida' ? 'Ya tenías salida hoy a las ' : 'Ya tenías check in hoy a las ') + r.hora + ' (no se registró otro)' : mensajeOk(r)); }
+      try { const r = await promesa; aviso(r.repetido ? (r.tipo === 'salida' ? 'Ya tenías salida hoy a las ' : 'Ya tenías check in hoy a las ') + r.hora + ' (no se registró otro)' : mensajeOk(r) + (r.enCola ? ' · se sube al volver el internet' : '')); }
       catch (e) { aviso(e.message); }
       router();
     }
@@ -792,7 +811,7 @@
 
     // ── Salida: quien ya entró hoy confirma antes de registrarla ──
     async function deHoy(empleado) {
-      try { return (await Datos.checkinsDe()).find(c => c.vendedorId === empleado) || null; } catch (e) { return null; }
+      try { return (await Datos.checkinsDe(null, 5000)).find(c => c.vendedorId === empleado) || null; } catch (e) { return null; }
     }
     function avisarCompleto(reg) { cerrarModal(); aviso('Ya registraste tu entrada (' + reg.hora + ') y tu salida (' + reg.salida + ') de hoy'); }
     function confirmarSalida(nombre, reg, alConfirmar) {
@@ -1409,6 +1428,11 @@
   }
   window.addEventListener('hashchange', () => { cerrarModal(); semanaVista = null; router(); });
   window.addEventListener('online', router); window.addEventListener('offline', router);
-  window.addEventListener('cola-cambio', () => { if (!raizModal.innerHTML && /^#\/(ventas|inicio)?$/.test(location.hash || '#/')) router(); });
-  Datos.iniciar().then(() => { router(); if (Datos.procesarCola) Datos.procesarCola(); }, router);
+  window.addEventListener('cola-cambio', () => { if (!raizModal.innerHTML && /^#\/(ventas|inicio|checkin)?$/.test(location.hash || '#/')) router(); });
+  // El enlace del pie se dibuja en varias pantallas: una sola escucha.
+  app.addEventListener('click', (e) => { const a = e.target.closest('a[data-pendientes]'); if (a) { e.preventDefault(); modalPendientes(); } });
+  Datos.iniciar().then(() => { router(); if (Datos.procesarCola) Datos.procesarCola(); if (Datos.prepararSinConexion) Datos.prepararSinConexion(); }, router);
+  // Guarda la app en la tablet para poder abrirla sin internet.
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch((e) => console.warn('Sin conexión no disponible:', e.message));
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 })();

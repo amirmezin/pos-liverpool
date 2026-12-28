@@ -2,6 +2,24 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.25.0] - 2026-12-28
+
+### Added
+- Check in y salida sin internet: la tablet reconoce el rostro, guarda la hora real y la foto, y los sube sola al volver la conexión.
+- La app abre sin internet (`sw.js` guarda la app y el motor de reconocimiento facial).
+- "Por subir": lista de lo guardado en la tablet, con botón para subirlo y el motivo si el servidor no lo aceptó.
+- Reportes → Asistencia marca "Sin conexión" y "Revisar reloj" (si se movió la hora de la tablet); el Excel trae la nota.
+- Campos en `Employee Checkin`: `custom_sin_conexion`, `custom_subido_en`, `custom_revisar_reloj`.
+
+### Changed
+- Nada de lo guardado en la tablet se borra solo: tras 5 rechazos queda en la lista hasta que un gerente lo quite con su PIN.
+- Con Wi-Fi pero sin internet la app ya no se queda esperando.
+
+### Fixed
+- La tablet no recibía las salidas de hoy: quien ya se fue seguía apareciendo para ventas y se le volvía a preguntar.
+- Una venta guardada justo mientras se subía otra se podía perder.
+- Sin internet, el PIN de prueba 1234 se aceptaba en pantalla (el servidor nunca lo aceptó).
+
 ## [0.24.1] - 2026-12-23
 
 ### Fixed
