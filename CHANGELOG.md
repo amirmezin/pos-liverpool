@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.28.1] - 2026-12-28
+
+### Fixed
+- Las citas con un servicio dado de alta en Servicios (como Glow Passport) fallaban con "ERPNext respondió 417": `servicio_codigo` exigía que el servicio existiera como artículo de ERPNext. El campo de Cita Liverpool ahora es de texto.
+- Si ERPNext rechaza una cita o sesión, la tablet muestra el motivo y no solo el número de error.
+
 ## [0.28.0] - 2026-12-28
 
 ### Added

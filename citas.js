@@ -27,8 +27,10 @@ module.exports = function montarCitas(app, d) {
   const errorU = (estado, msg) => Object.assign(new Error(msg), { estado, usuario: true });
   function falla(res, e) {
     if (e.usuario) return res.status(e.estado).json(Object.assign({ error: e.message }, e.extra || {}));
-    console.error('[citas]', e.message);
-    res.status(502).json({ error: 'No se pudo guardar en ERPNext: ' + e.message });
+    let motivo = ''; // lo que explica ERPNext, no solo el número de error
+    try { motivo = JSON.parse(e.cuerpo._server_messages).map(x => JSON.parse(x).message).join(' ').replace(/<[^>]+>/g, '').slice(0, 200); } catch (x) { /* sin detalle */ }
+    console.error('[citas]', e.message, motivo);
+    res.status(502).json({ error: 'No se pudo guardar en ERPNext: ' + (motivo || e.message) });
   }
   const sinConfig = (res) => res.status(400).json({ error: 'ERPNext no está configurado' });
   const fechaValida = (f) => /^\d{4}-\d{2}-\d{2}$/.test(String(f || ''));

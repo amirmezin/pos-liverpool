@@ -4,6 +4,13 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 28 de diciembre de 2026  ·  `v0.28.1`
+
+- Ya se pueden agendar citas con servicios nuevos, como Glow Passport. Antes salía el error 417.
+- Si algo falla al guardar una cita, la tablet ya dice el motivo.
+
+---
+
 ## 28 de diciembre de 2026  ·  `v0.28.0`
 
 - Las sesiones ya se registran en la tablet con firma del cliente y calculan su pago: $1 por minuto.
