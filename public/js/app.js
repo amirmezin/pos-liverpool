@@ -909,7 +909,7 @@
     const [h, citas, sinCita] = await Promise.all([Datos.horarioSemana(hoy), Datos.citasDe(dia), Datos.facialesSinCitaDe(dia)]);
     const cuenta = (e) => citas.filter(c => estadoDe(c) === e).length;
     const textoDia = fechaLarga(new Date(dia + 'T12:00:00'));
-    const etqs = (c) => [c.servicio ? c.servicio + (c.precio ? ' · ' + dinero(c.precio) : '') : '', c.vendedorId && !c.realizado ? 'Atiende ' + ((Datos.vendedor(c.vendedorId) || {}).nombre || '') : '', c.dcto ? 'Dcto ' + c.dcto : '', c.facialNum ? 'Facial ' + c.facialNum + (c.facialTotal ? ' de ' + c.facialTotal : '') : '',
+    const etqs = (c) => [c.servicio ? c.servicio + (c.precio ? ' · ' + dinero(c.precio) : '') : '', c.vendedorId && !c.realizado ? 'Atiende ' + ((Datos.vendedor(c.vendedorId) || {}).nombre || '') : '', c.lugar && !c.realizado ? c.lugar : '', c.dcto ? 'Dcto ' + c.dcto : '', c.facialNum ? 'Facial ' + c.facialNum + (c.facialTotal ? ' de ' + c.facialTotal : '') : '',
       c.realizado ? ((Datos.vendedor(c.realizado.facialistaId) || {}).nombre || '') + (c.realizado.lugar ? ' · ' + c.realizado.lugar : '') : '']
       .filter(Boolean).map(t => '<span class="etq">' + esc(t) + '</span>').join('');
     app.innerHTML = encabezado('Agenda de faciales', 'Floww Liverpool · ' + Datos.tienda().nombre, {
@@ -950,43 +950,73 @@
       const acc = b.dataset.acc;
       if (acc === 'realizada') return modalFacialRealizado(c);
       if (acc === 'editar') return modalCita(c, c.fecha);
-      enviar(b, () => Datos.cambiarEstadoCita(c.id, acc), () => { cerrarModal(); aviso(acc === 'Agendada' ? 'La cita vuelve a estar pendiente' : 'Cita marcada: ' + (ESTADO_TXT[acc] || acc)); router(); });
+      enviar(b, () => siSeEncima(Datos.cambiarEstadoCita(c.id, acc, b.dataset.igual === '1')), (r) => {
+        if (r && r.choques) { b.disabled = false; b.dataset.igual = '1'; b.textContent = 'Dejarla pendiente de todos modos'; if (!$('[role="alert"]', v)) b.insertAdjacentHTML('beforebegin', cajaEncimada(r.choques)); return; }
+        cerrarModal(); aviso(acc === 'Agendada' ? 'La cita vuelve a estar pendiente' : 'Cita marcada: ' + (ESTADO_TXT[acc] || acc)); router(); });
     }));
   }
 
+  // Explica con qué citas se encima la que se quiere guardar.
+  function textoEncimada(choques) {
+    return choques.map(x => {
+      const n = x.persona ? (Datos.vendedor(x.persona) || {}).nombre || 'Esa persona' : '';
+      return '<li>' + (n ? '<b>' + esc(n) + '</b>' + (x.lugar ? ' y <b>' + esc(x.lugar) + '</b>' : '') : '<b>' + esc(x.lugar) + '</b>') + ': de ' + x.hora + ' a ' + x.fin + ' con ' + esc(x.cliente) + '</li>';
+    }).join('');
+  }
+  const cajaEncimada = (choques) => '<div role="alert" style="background:var(--ambar-bg);color:var(--ambar-txt);border-radius:16px;padding:12px 16px;font-weight:600;font-size:15px"><b>Ya hay una cita a esa hora</b><ul style="margin:4px 0 0;padding-left:20px">' + textoEncimada(choques) + '</ul></div>';
+  // Guarda; si se encima regresa { choques } en vez de fallar.
+  const siSeEncima = (promesa) => promesa.catch(e => { if (e.codigo === 'encimada') return { choques: e.datos.choques }; throw e; });
+
   // Alta o cambio de una cita.
   async function modalCita(c, fechaInicial) {
-    let servicios = [], personal = [];
-    try { [servicios, personal] = await Promise.all([Datos.serviciosAgenda(), Datos.vendedores()]); } catch (e) { aviso('No se pudo leer el catálogo: ' + e.message); }
+    let servicios = [], personal = [], lugares = [];
+    try { [servicios, personal, lugares] = await Promise.all([Datos.serviciosAgenda(), Datos.vendedores(), Datos.lugares()]); } catch (e) { aviso('No se pudo leer el catálogo: ' + e.message); }
     const grupos = {}; servicios.forEach(s => { (grupos[s.grupo || 'Servicios'] = grupos[s.grupo || 'Servicios'] || []).push(s); });
     const horas = []; for (let m = 9 * 60; m <= 21 * 60; m += 15) horas.push(String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'));
     const horaSel = c ? c.hora : '';
     const v = abrirModal(encModal('calendario', c ? 'Cambiar cita' : 'Nueva cita', c ? c.cliente : 'Agenda un facial en ' + Datos.tienda().nombre) +
       '<form id="f-cita" class="v-cols"><div class="col">' +
       '<div class="grupo"><label class="etiqueta" for="ci-cli">Nombre del cliente</label><input id="ci-cli" class="campo" required maxlength="120" autocomplete="off" placeholder="Nombre completo"></div>' +
-      '<div class="grupo"><label class="etiqueta" for="ci-vend">Vendedor o facialista <small>Opcional</small></label><select id="ci-vend" class="campo"><option value="">Sin asignar</option>' + personal.map(p => '<option value="' + esc(p.id) + '">' + esc(p.nombre) + (p.rol === 'gerente' ? ' (gerente)' : '') + '</option>').join('') + '</select></div>' +
+      '<div style="display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:10px"><div class="grupo"><label class="etiqueta" for="ci-vend">Quién atiende <small>Opcional</small></label><select id="ci-vend" class="campo"><option value="">Sin asignar</option>' + personal.map(p => '<option value="' + esc(p.id) + '">' + esc(p.nombre) + (p.rol === 'gerente' ? ' (gerente)' : '') + '</option>').join('') + '</select></div>' +
+      '<div class="grupo"><label class="etiqueta" for="ci-lug">Cabina o silla</label><select id="ci-lug" class="campo"><option value="">Sin asignar</option>' + lugares.map(l => '<option>' + esc(l) + '</option>').join('') + '</select></div></div>' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div class="grupo"><label class="etiqueta" for="ci-fecha">Fecha</label><input id="ci-fecha" class="campo" type="date" required></div>' +
       '<div class="grupo"><label class="etiqueta" for="ci-hora">Hora</label><select id="ci-hora" class="campo" required><option value="">Elige…</option>' + horas.map(x => '<option' + (x === horaSel ? ' selected' : '') + '>' + x + '</option>').join('') + (horaSel && !horas.includes(horaSel) ? '<option selected>' + esc(horaSel) + '</option>' : '') + '</select></div></div>' +
+      '<div id="ci-dia" style="font-size:14px;font-weight:600;color:var(--gris)"></div>' +
       '</div><div class="sep"></div><div class="col">' +
       '<div class="grupo"><label class="etiqueta" for="ci-srv">Servicio o paquete <span class="precio-cita" id="ci-precio"></span></label><select id="ci-srv" class="campo"><option value="">Elige el servicio…</option>' +
         Object.keys(grupos).map(g => '<optgroup label="' + esc(g) + '">' + grupos[g].map(s => '<option value="' + esc(s.codigo) + '">' + esc(s.nombre) + (s.precio ? ' — ' + dinero(s.precio) : '') + '</option>').join('') + '</optgroup>').join('') +
         (c && c.servicio && !c.servicioCodigo ? '<option value="" selected>' + esc(c.servicio) + '</option>' : '') + '</select></div>' +
       '<div class="grupo"><span class="etiqueta">Paquete <small>Si ya lo compró</small></span><div style="display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:10px"><input id="ci-dcto" class="campo" inputmode="numeric" maxlength="30" placeholder="Dcto" aria-label="Número de documento de la venta"><input id="ci-num" class="campo" inputmode="numeric" maxlength="2" placeholder="Facial #" aria-label="Número de facial"><input id="ci-tot" class="campo" inputmode="numeric" maxlength="2" placeholder="De" aria-label="Total de faciales"></div></div>' +
       '<div class="grupo"><label class="etiqueta" for="ci-notas">Notas <small>Opcional</small></label><input id="ci-notas" class="campo" maxlength="500" autocomplete="off"></div>' +
-      '</div></form>' +
+      '</div></form><div id="ci-choque"></div>' +
       '<div class="v-pie"><button type="button" class="btn sec" data-cerrar>Cancelar</button><button type="submit" form="f-cita" class="btn pri" id="ci-ok">' + ico('palomita', 22, 2.6) + (c ? 'Guardar cambios' : 'Agendar cita') + '</button></div>');
-    const val = { 'ci-cli': c && c.cliente, 'ci-vend': c && c.vendedorId, 'ci-fecha': (c && c.fecha) || fechaInicial || Datos.fechaISO(), 'ci-srv': c && c.servicioCodigo, 'ci-dcto': c && c.dcto, 'ci-num': c && c.facialNum, 'ci-tot': c && c.facialTotal, 'ci-notas': c && c.notas };
+    const val = { 'ci-cli': c && c.cliente, 'ci-vend': c && c.vendedorId, 'ci-lug': c && c.lugar, 'ci-fecha': (c && c.fecha) || fechaInicial || Datos.fechaISO(), 'ci-srv': c && c.servicioCodigo, 'ci-dcto': c && c.dcto, 'ci-num': c && c.facialNum, 'ci-tot': c && c.facialTotal, 'ci-notas': c && c.notas };
     Object.keys(val).forEach(k => { if (val[k] != null) $('#' + k, v).value = val[k]; });
     $('#ci-fecha', v).min = Datos.fechaISO();
     const verPrecio = () => { const s = servicios.find(x => x.codigo === $('#ci-srv', v).value); $('#ci-precio', v).textContent = s && s.precio ? dinero(s.precio) : ''; };
     $('#ci-srv', v).addEventListener('change', verPrecio); verPrecio();
+    // Otras citas a esa hora, aunque nadie tenga persona ni cabina asignada.
+    let vuelta = 0;
+    async function verDia() {
+      const mia = ++vuelta, f = $('#ci-fecha', v).value, hr = $('#ci-hora', v).value, el = $('#ci-dia', v); el.textContent = '';
+      if (!f || !hr) return;
+      let l; try { l = await Datos.citasDe(f); } catch (e) { return; }
+      if (mia !== vuelta) return;
+      l = l.filter(x => (!c || x.id !== c.id) && ['Agendada', 'Realizada'].includes(estadoDe(x)) && x.hora <= hr && hr < (x.fin || x.hora + ':'));
+      if (l.length) el.textContent = 'A las ' + hr + ' ya hay: ' + l.map(x => { const q = x.realizado ? x.realizado.facialistaId : x.vendedorId; return x.cliente + ' (' + [q ? (Datos.vendedor(q) || {}).nombre : 'sin asignar', x.lugar].filter(Boolean).join(', ') + ')'; }).join(' · ');
+    }
+    $('#ci-fecha', v).addEventListener('change', verDia); $('#ci-hora', v).addEventListener('change', verDia); verDia();
+    // Si cambian los datos, se vuelve a revisar si se encima.
+    let igual = false; const textoOk = $('#ci-ok', v).innerHTML;
+    $('#f-cita', v).addEventListener('change', () => { if (igual) { igual = false; $('#ci-choque', v).innerHTML = ''; $('#ci-ok', v).innerHTML = textoOk; } });
     $('#f-cita', v).addEventListener('submit', (ev) => {
       ev.preventDefault();
       const srv = servicios.find(x => x.codigo === $('#ci-srv', v).value);
-      const datos = { id: c ? c.id : undefined, cliente: $('#ci-cli', v).value.trim(), vendedor: $('#ci-vend', v).value || null, fecha: $('#ci-fecha', v).value, hora: $('#ci-hora', v).value,
+      const datos = { id: c ? c.id : undefined, cliente: $('#ci-cli', v).value.trim(), vendedor: $('#ci-vend', v).value || null, lugar: $('#ci-lug', v).value, aceptarEncimada: igual, fecha: $('#ci-fecha', v).value, hora: $('#ci-hora', v).value,
         servicioCodigo: srv ? srv.codigo : '', servicio: srv ? srv.nombre : (c && !c.servicioCodigo ? c.servicio : ''), precio: srv ? srv.precio : null, dcto: $('#ci-dcto', v).value.trim(), facialNum: $('#ci-num', v).value.trim(), facialTotal: $('#ci-tot', v).value.trim(), notas: $('#ci-notas', v).value.trim() };
       if (!datos.cliente || !datos.fecha || !datos.hora) return aviso('Faltan cliente, fecha u hora');
-      enviar($('#ci-ok', v), () => Datos.guardarCita(datos), () => {
+      enviar($('#ci-ok', v), () => siSeEncima(Datos.guardarCita(datos)), (r) => {
+        if (r && r.choques) { igual = true; $('#ci-choque', v).innerHTML = cajaEncimada(r.choques); $('#ci-ok', v).disabled = false; $('#ci-ok', v).textContent = c ? 'Guardar de todos modos' : 'Agendar de todos modos'; return; }
         cerrarModal();
         const enSemana = $$('[data-dia]').some(b => b.dataset.dia === datos.fecha);
         if (enSemana) diaFloww = datos.fecha;
@@ -1010,6 +1040,8 @@
     const getL = activarOpciones($('#g-l', v), false, validar);
     const firma = activarFirma($('.firma', v), validar);
     $('#b-borrar', v).addEventListener('click', () => firma.borrar());
+    // Lo que se eligió al agendar ya viene marcado.
+    [['#g-f', cita.vendedorId], ['#g-l', cita.lugar]].forEach(([g, x]) => { const b = x && $$(g + ' [data-valor]', v).find(y => y.dataset.valor === x); if (b) b.click(); });
     function validar() { $('#b-ok', v).disabled = !(getF() && getL() && firma.tieneFirma()); }
     $('#b-ok', v).addEventListener('click', (ev) => {
       enviar(ev.currentTarget, () => Datos.registrarFacialRealizado(cita.id, { facialistaId: getF(), lugar: getL(), firma: firma.imagen() }),

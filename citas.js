@@ -18,7 +18,7 @@ module.exports = function montarCitas(app, d) {
   const enc = encodeURIComponent;
   const errorU = (estado, msg) => Object.assign(new Error(msg), { estado, usuario: true });
   function falla(res, e) {
-    if (e.usuario) return res.status(e.estado).json({ error: e.message });
+    if (e.usuario) return res.status(e.estado).json(Object.assign({ error: e.message }, e.extra || {}));
     console.error('[citas]', e.message);
     res.status(502).json({ error: 'No se pudo guardar en ERPNext: ' + e.message });
   }
@@ -27,11 +27,29 @@ module.exports = function montarCitas(app, d) {
   const horaValida = (h) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(h || ''));
   const texto = (x, n) => String(x == null ? '' : x).trim().slice(0, n);
   const entero = (x) => { const n = parseInt(x, 10); return Number.isFinite(n) && n > 0 && n < 100 ? n : null; };
+  // Cuánto dura: lo dice el nombre del servicio ("… 30 min"); si no, 50.
+  const DURA = 50;
+  function duracion(servicio) { const n = [...String(servicio || '').matchAll(/(\d{2,3})\s*(?:min|m\b)/gi)].map(m => Number(m[1])).filter(x => x >= 10 && x <= 240); return n.length ? Math.max(...n) : DURA; }
+  const aMin = (h) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(h || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : 0; };
+  const aHora = (m) => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  // Citas del mismo día que se enciman con la misma persona o el mismo lugar.
+  async function revisarEncimadas(tienda, c, propia) {
+    if (!c.vendedor && !c.lugar) return;
+    const ini = aMin(c.hora), fin = ini + duracion(c.servicio);
+    const filas = await listaERP(DT, CAMPOS, [['tienda', '=', tienda], ['fecha', '=', c.fecha], ['estado', 'in', ['Agendada', 'Realizada']]], { order_by: 'hora asc', limit_page_length: '300' });
+    const choques = filas.filter(f => f.name !== propia).map(f => {
+      const i = aMin(f.hora), t = i + duracion(f.servicio), quien = f.facialista || f.vendedor;
+      if (i >= fin || ini >= t) return null;
+      const persona = !!c.vendedor && quien === c.vendedor, lugar = !!c.lugar && f.lugar === c.lugar;
+      return persona || lugar ? { id: f.name, cliente: f.cliente, hora: aHora(i), fin: aHora(t), persona: persona ? quien : null, lugar: lugar ? f.lugar : null } : null;
+    }).filter(Boolean);
+    if (choques.length) throw Object.assign(errorU(409, 'Se encima con otra cita'), { extra: { codigo: 'encimada', choques } });
+  }
   const aCita = (f) => ({
     id: f.name, fecha: f.fecha, hora: f.hora, estado: f.estado, sinCita: !!Number(f.sin_cita), cliente: f.cliente,
     servicio: f.servicio || '', servicioCodigo: f.servicio_codigo || '', precio: f.precio == null ? null : Number(f.precio), vendedorId: f.vendedor || null, dcto: f.dcto || '', facialNum: f.facial_num || null, facialTotal: f.facial_total || null,
     realizado: f.estado === 'Realizada' ? { facialistaId: f.facialista || null, lugar: f.lugar || '', hora: f.hora_realizado || '' } : null,
-    notas: f.notas || '',
+    lugar: f.lugar || '', fin: aHora(aMin(f.hora) + duracion(f.servicio)), notas: f.notas || '',
   });
   async function deLaTienda(req, id) {
     let c;
@@ -62,7 +80,7 @@ module.exports = function montarCitas(app, d) {
     }
     return {
       fecha: b.fecha, hora: b.hora, cliente, servicio, servicio_codigo: codigo, precio, vendedor: texto(b.vendedor, 30) || null,
-      dcto: texto(b.dcto, 30), facial_num: entero(b.facialNum), facial_total: entero(b.facialTotal), notas: texto(b.notas, 500),
+      dcto: texto(b.dcto, 30), facial_num: entero(b.facialNum), facial_total: entero(b.facialTotal), lugar: texto(b.lugar, 40), notas: texto(b.notas, 500),
     };
   }
 
@@ -89,6 +107,7 @@ module.exports = function montarCitas(app, d) {
       if (b.id) { // cambio (reprogramar o corregir)
         const c = await deLaTienda(req, b.id);
         if (c.estado === 'Realizada') throw errorU(400, 'Esa cita ya se realizó; no se puede cambiar');
+        if (!b.aceptarEncimada) await revisarEncimadas(req.tienda, datos, c.name);
         await erp(`${URL_DT}/${enc(c.name)}`, { method: 'PUT', body: JSON.stringify(Object.assign(datos, { estado: 'Agendada' })) });
         return res.json({ ok: true, id: c.name });
       }
@@ -96,6 +115,7 @@ module.exports = function montarCitas(app, d) {
         const ya = await listaERP(DT, ['name'], [['id_local', '=', texto(b.idLocal, 60)]]);
         if (ya.length) return res.json({ ok: true, id: ya[0].name, repetida: true });
       }
+      if (!b.aceptarEncimada) await revisarEncimadas(req.tienda, datos);
       const doc = (await erp(URL_DT, { method: 'POST', body: JSON.stringify(Object.assign(datos, { tienda: req.tienda, estado: 'Agendada', agendado_por: texto(b.agendadoPor, 30) || null, id_local: texto(b.idLocal, 60) || null })) })).data;
       res.json({ ok: true, id: doc.name });
     } catch (e) { falla(res, e); }
@@ -145,6 +165,7 @@ module.exports = function montarCitas(app, d) {
       if (!['Agendada', 'No asistió', 'Cancelada'].includes(estado)) throw errorU(400, 'Estado inválido');
       const c = await deLaTienda(req, req.params.id);
       if (c.estado === 'Realizada') throw errorU(400, 'Esa cita ya se realizó');
+      if (estado === 'Agendada' && c.estado !== 'Agendada' && !req.body.aceptarEncimada) await revisarEncimadas(req.tienda, c, c.name);
       await erp(`${URL_DT}/${enc(c.name)}`, { method: 'PUT', body: JSON.stringify({ estado }) });
       res.json({ ok: true });
     } catch (e) { falla(res, e); }

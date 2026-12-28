@@ -2,6 +2,13 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.26.0] - 2026-12-28
+
+### Added
+- Agenda: avisa si una cita se encima con otra de la misma persona o la misma cabina o silla, tomando en cuenta la duración del servicio (50 min si el nombre no la dice). Dice con quién choca y permite agendar de todos modos. También avisa al reactivar una cita.
+- Al agendar se puede elegir la cabina o silla; al registrar el facial ya aparece marcada, igual que quien atiende.
+- Al elegir la hora se ven las otras citas de ese momento, aunque no tengan persona ni cabina.
+
 ## [0.25.1] - 2026-12-28
 
 ### Fixed

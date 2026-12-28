@@ -418,7 +418,7 @@
     try { r = await apiFetch(url, { method: metodo, body: cuerpo ? JSON.stringify(cuerpo) : undefined, headers: encabezados || undefined, espera: limite }); }
     catch (e) { const x = new Error('Sin conexión'); x.sinRed = true; throw x; }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { const x = new Error(j.error || ('Error ' + r.status)); x.estado = r.status; x.codigo = j.codigo; throw x; }
+    if (!r.ok) { const x = new Error(j.error || ('Error ' + r.status)); x.estado = r.status; x.codigo = j.codigo; x.datos = j; throw x; }
     return j;
   }
 
@@ -644,7 +644,7 @@
     if (!enERP()) return demo.guardarCita.call(D, c);
     return pedir('/api/citas', 'POST', Object.assign({ idLocal: c.id ? undefined : idLocal('CI') }, c));
   };
-  D.cambiarEstadoCita = async function (id, estado) { if (!enERP()) return demo.cambiarEstadoCita.call(D, id, estado); return pedir('/api/citas/' + encodeURIComponent(id) + '/estado', 'POST', { estado }); };
+  D.cambiarEstadoCita = async function (id, estado, aceptarEncimada) { if (!enERP()) return demo.cambiarEstadoCita.call(D, id, estado); return pedir('/api/citas/' + encodeURIComponent(id) + '/estado', 'POST', { estado, aceptarEncimada }); };
   D.registrarFacialRealizado = async function (id, datos) {
     if (!enERP()) return demo.registrarFacialRealizado.call(D, id, datos);
     return pedir('/api/citas/' + encodeURIComponent(id) + '/realizada', 'POST', { facialista: datos.facialistaId, lugar: datos.lugar, firma: datos.firma });
