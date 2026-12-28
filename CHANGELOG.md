@@ -2,6 +2,11 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.26.1] - 2026-12-28
+
+### Fixed
+- La duración de la cita se lee como viene en el catálogo ("LIV Contour Glow 30").
+
 ## [0.26.0] - 2026-12-28
 
 ### Added

@@ -27,9 +27,10 @@ module.exports = function montarCitas(app, d) {
   const horaValida = (h) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(h || ''));
   const texto = (x, n) => String(x == null ? '' : x).trim().slice(0, n);
   const entero = (x) => { const n = parseInt(x, 10); return Number.isFinite(n) && n > 0 && n < 100 ? n : null; };
-  // Cuánto dura: lo dice el nombre del servicio ("… 30 min"); si no, 50.
+  // Cuánto dura: lo dice el nombre del servicio ("… 30 min" o, como en
+  // el catálogo, "LIV Contour Glow 30"); si no, 50.
   const DURA = 50;
-  function duracion(servicio) { const n = [...String(servicio || '').matchAll(/(\d{2,3})\s*(?:min|m\b)/gi)].map(m => Number(m[1])).filter(x => x >= 10 && x <= 240); return n.length ? Math.max(...n) : DURA; }
+  function duracion(servicio) { const n = [...String(servicio || '').matchAll(/(\d{2,3})\s*(?:min|m\b|$)/gi)].map(m => Number(m[1])).filter(x => x >= 10 && x <= 240); return n.length ? Math.max(...n) : DURA; }
   const aMin = (h) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(h || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : 0; };
   const aHora = (m) => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
   // Citas del mismo día que se enciman con la misma persona o el mismo lugar.
