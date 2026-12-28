@@ -272,7 +272,7 @@
       mosaico({ id: 'b-cortesia', icono: 'regalo', titulo: 'Registrar cortesía', sub: 'Producto o servicio sin costo' }) +
       mosaico({ href: '#/floww', icono: 'calendario', titulo: 'Agenda de faciales', sub: 'Citas, faciales realizados y sin cita' }) +
       mosaico({ href: '#/inventario', icono: 'caja', titulo: 'Inventario', sub: 'Existencias, conteos y movimientos' }) +
-      mosaico({ href: '#/catalogo/servicios', icono: 'destellos', titulo: 'Catálogo de servicios', sub: 'Tratamientos y precios' }) +
+      mosaico({ href: '#/catalogo/servicios', icono: 'destellos', titulo: 'Procedimientos', sub: 'Tratamientos, precios y tiempos' }) +
       mosaico({ href: '#/catalogo/productos', icono: 'etiqueta', titulo: 'Catálogo de productos', sub: 'Productos, precios y promociones' }) +
       '</main>' + pie();
     $('#b-cortesia').addEventListener('click', modalCortesia);
@@ -985,7 +985,7 @@
       '</div><div class="sep"></div><div class="col">' +
       '<div class="grupo"><label class="etiqueta" for="ci-srv">Servicio o paquete <span class="precio-cita" id="ci-precio"></span></label><select id="ci-srv" class="campo"><option value="">Elige el servicio…</option>' +
         Object.keys(grupos).map(g => '<optgroup label="' + esc(g) + '">' + grupos[g].map(s => '<option value="' + esc(s.codigo) + '">' + esc(s.nombre) + (s.precio ? ' — ' + dinero(s.precio) : '') + '</option>').join('') + '</optgroup>').join('') +
-        (c && c.servicio && !c.servicioCodigo ? '<option value="" selected>' + esc(c.servicio) + '</option>' : '') + '</select></div>' +
+        (c && c.servicio && !servicios.some(s => s.codigo === c.servicioCodigo) ? '<option value="' + esc(c.servicioCodigo || '') + '" selected>' + esc(c.servicio) + '</option>' : '') + '</select></div>' +
       '<div class="grupo"><span class="etiqueta">Paquete <small>Si ya lo compró</small></span><div style="display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:10px"><input id="ci-dcto" class="campo" inputmode="numeric" maxlength="30" placeholder="Dcto" aria-label="Número de documento de la venta"><input id="ci-num" class="campo" inputmode="numeric" maxlength="2" placeholder="Facial #" aria-label="Número de facial"><input id="ci-tot" class="campo" inputmode="numeric" maxlength="2" placeholder="De" aria-label="Total de faciales"></div></div>' +
       '<div class="grupo"><label class="etiqueta" for="ci-notas">Notas <small>Opcional</small></label><input id="ci-notas" class="campo" maxlength="500" autocomplete="off"></div>' +
       '</div></form><div id="ci-choque"></div>' +
@@ -1013,7 +1013,7 @@
       ev.preventDefault();
       const srv = servicios.find(x => x.codigo === $('#ci-srv', v).value);
       const datos = { id: c ? c.id : undefined, cliente: $('#ci-cli', v).value.trim(), vendedor: $('#ci-vend', v).value || null, lugar: $('#ci-lug', v).value, aceptarEncimada: igual, fecha: $('#ci-fecha', v).value, hora: $('#ci-hora', v).value,
-        servicioCodigo: srv ? srv.codigo : '', servicio: srv ? srv.nombre : (c && !c.servicioCodigo ? c.servicio : ''), precio: srv ? srv.precio : null, dcto: $('#ci-dcto', v).value.trim(), facialNum: $('#ci-num', v).value.trim(), facialTotal: $('#ci-tot', v).value.trim(), notas: $('#ci-notas', v).value.trim() };
+        servicioCodigo: $('#ci-srv', v).value, servicio: srv ? srv.nombre : (c && !c.servicioCodigo ? c.servicio : ''), precio: srv ? srv.precio : null, dcto: $('#ci-dcto', v).value.trim(), facialNum: $('#ci-num', v).value.trim(), facialTotal: $('#ci-tot', v).value.trim(), notas: $('#ci-notas', v).value.trim() };
       if (!datos.cliente || !datos.fecha || !datos.hora) return aviso('Faltan cliente, fecha u hora');
       enviar($('#ci-ok', v), () => siSeEncima(Datos.guardarCita(datos)), (r) => {
         if (r && r.choques) { igual = true; $('#ci-choque', v).innerHTML = cajaEncimada(r.choques); $('#ci-ok', v).disabled = false; $('#ci-ok', v).textContent = c ? 'Guardar de todos modos' : 'Agendar de todos modos'; return; }
@@ -1346,15 +1346,15 @@
 
   async function pantallaCatalogo(tipo) {
     if (carrito.tienda !== Datos.tienda().nombre) vaciarCarrito();
-    const titulo = tipo === 'servicios' ? 'Catálogo de servicios' : 'Catálogo de productos';
+    const titulo = tipo === 'servicios' ? 'Procedimientos' : 'Catálogo de productos';
     app.innerHTML = encabezado(titulo, Datos.tienda().nombre, { atras: true }) + bandaPruebas() +
-      '<main class="panel crece"><input class="campo" id="f-b" placeholder="Buscar por nombre, SKU o categoría"><div class="catalogo" id="t"></div><div class="carrito" id="carrito" hidden></div></main>';
+      '<main class="panel crece"><input class="campo" id="f-b" placeholder="' + (tipo === 'servicios' ? 'Buscar procedimiento' : 'Buscar por nombre, SKU o categoría') + '"><div class="catalogo" id="t"></div><div class="carrito" id="carrito" hidden></div></main>';
     let n = 0, espera, lista = [];
     async function pintar() {
       const yo = ++n;
       try { lista = await Datos.buscarArticulos(tipo === 'servicios' ? 'servicio' : 'mercancia', $('#f-b').value.trim()); } catch (e) { $('#t').innerHTML = '<div class="vacio">' + esc(e.message) + '</div>'; return; }
       if (yo !== n) return;
-      $('#t').innerHTML = lista.map((e, i) => '<div class="tarjeta-caja"><button type="button" class="tarjeta-art" data-i="' + i + '"><span class="foto">' + imagenArticulo(e) + '</span><span class="nom">' + esc(e.nombre) + '</span>' + (e.precio ? '<span class="pre">' + dinero(e.precio) + '</span>' : '') + '<span class="det">' + (e.existencia == null ? esc((e.grupo || '').split('·').pop().trim()) : (e.existencia > 0 ? 'Hay ' + e.existencia : '<span class="agotado">Sin existencia</span>')) + '</span></button><button type="button" class="mas-venta" data-mas="' + i + '" data-cuenta="' + esc(e.codigo) + '" aria-label="Agregar ' + esc(e.nombre) + ' a la venta">+</button></div>').join('') || '<div class="vacio">Sin resultados.</div>';
+      $('#t').innerHTML = lista.map((e, i) => '<div class="tarjeta-caja"><button type="button" class="tarjeta-art" data-i="' + i + '"><span class="foto">' + imagenArticulo(e) + '</span><span class="nom">' + esc(e.nombre) + '</span>' + (e.precio ? '<span class="pre">' + dinero(e.precio) + '</span>' : '') + '<span class="det">' + (tipo === 'servicios' && e.minutos ? e.minutos + ' min' : e.existencia == null ? esc((e.grupo || '').split('·').pop().trim()) : (e.existencia > 0 ? 'Hay ' + e.existencia : '<span class="agotado">Sin existencia</span>')) + '</span></button><button type="button" class="mas-venta" data-mas="' + i + '" data-cuenta="' + esc(e.codigo) + '" aria-label="Agregar ' + esc(e.nombre) + ' a la venta">+</button></div>').join('') || '<div class="vacio">Sin resultados.</div>';
       $$('[data-i]', $('#t')).forEach(b => b.addEventListener('click', () => verArticulo(lista[Number(b.dataset.i)], tipo)));
       $$('[data-mas]', $('#t')).forEach(b => b.addEventListener('click', () => agregarAVenta(lista[Number(b.dataset.mas)], tipo, 1)));
       pintarCarrito();
@@ -1364,12 +1364,12 @@
   }
   // Vista grande para enseñársela al cliente.
   function verArticulo(a, tipo) {
-    const v = abrirModal('<div class="v-enc"><div class="izq"><div><h2>' + esc(a.nombre) + '</h2><p>' + esc((a.grupo || '').replace(/ · /g, ' › ')) + '</p></div></div><button class="cerrar" data-cerrar aria-label="Cerrar">' + ico('cerrar', 22, 2.2) + '</button></div>' +
+    const v = abrirModal('<div class="v-enc"><div class="izq"><div><h2>' + esc(a.nombre) + '</h2><p>' + (a.minutos ? 'Dura ' + a.minutos + ' minutos' : esc((a.grupo || '').replace(/ · /g, ' › '))) + '</p></div></div><button class="cerrar" data-cerrar aria-label="Cerrar">' + ico('cerrar', 22, 2.2) + '</button></div>' +
       '<div class="foto-grande">' + imagenArticulo(a, 120) + '</div>' +
       (a.precio ? '<div style="font-size:32px;font-weight:800;color:var(--acento-osc);line-height:1">' + dinero(a.precio) + '</div>' : '') +
       (a.descripcion ? '<p style="margin:0;font-size:15px;font-weight:600;color:var(--tinta-2);line-height:1.4;max-height:6em;overflow-y:auto">' + esc(a.descripcion) + '</p>' : '') +
-      '<div class="fila-sb" style="align-items:center"><span style="font-size:14px;font-weight:700;color:var(--gris)">' + (a.sku ? 'SKU Liverpool ' + esc(a.sku) : 'Clave ' + esc(a.codigo)) + '</span>' + (a.existencia == null ? '' : '<span class="contador">' + (a.existencia > 0 ? 'Hay ' + a.existencia + ' en tienda' : 'Sin existencia en tienda') + '</span>') + '</div>' +
-      (a.imagen ? '' : '<p style="margin:0;font-size:12.5px;font-weight:600;color:var(--gris);text-align:center">Imagen ilustrativa: este producto todavía no tiene foto.</p>') +
+      '<div class="fila-sb" style="align-items:center"><span style="font-size:14px;font-weight:700;color:var(--gris)">' + (a.sku ? (tipo === 'servicios' ? 'Código Liverpool ' : 'SKU Liverpool ') + esc(a.sku) : tipo === 'servicios' ? '' : 'Clave ' + esc(a.codigo)) + '</span>' + (a.existencia == null ? '' : '<span class="contador">' + (a.existencia > 0 ? 'Hay ' + a.existencia + ' en tienda' : 'Sin existencia en tienda') + '</span>') + '</div>' +
+      (a.imagen ? '' : '<p style="margin:0;font-size:12.5px;font-weight:600;color:var(--gris);text-align:center">Imagen ilustrativa: ' + (tipo === 'servicios' ? 'este procedimiento' : 'este producto') + ' todavía no tiene foto.</p>') +
       '<div class="v-pie"><button type="button" class="btn sec" data-cerrar>Cerrar</button><button type="button" class="btn pri" id="va-mas">Agregar a la venta</button></div>', 'chica');
     $('#va-mas', v).addEventListener('click', () => { if (agregarAVenta(a, tipo, 1)) { cerrarModal(); aviso(a.nombre + ' · agregado a la venta'); } });
   }

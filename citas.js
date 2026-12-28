@@ -14,7 +14,7 @@ const URL_DT = '/api/resource/' + encodeURIComponent(DT);
 const CAMPOS = ['name', 'fecha', 'hora', 'estado', 'sin_cita', 'cliente', 'servicio', 'servicio_codigo', 'precio', 'vendedor', 'dcto', 'facial_num', 'facial_total', 'facialista', 'lugar', 'hora_realizado', 'agendado_por', 'notas'];
 
 module.exports = function montarCitas(app, d) {
-  const { erp, listaERP, fechaHoraMX, subirFoto } = d; // d.conCache para el catálogo de servicios
+  const { erp, listaERP, fechaHoraMX, subirFoto } = d;
   const enc = encodeURIComponent;
   const errorU = (estado, msg) => Object.assign(new Error(msg), { estado, usuario: true });
   function falla(res, e) {
@@ -27,19 +27,23 @@ module.exports = function montarCitas(app, d) {
   const horaValida = (h) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(h || ''));
   const texto = (x, n) => String(x == null ? '' : x).trim().slice(0, n);
   const entero = (x) => { const n = parseInt(x, 10); return Number.isFinite(n) && n > 0 && n < 100 ? n : null; };
-  // Cuánto dura: lo dice el nombre del servicio ("… 30 min" o, como en
+  // Cuánto dura: el tiempo del procedimiento; si no lo tiene, el nombre del servicio ("… 30 min" o, como en
   // el catálogo, "LIV Contour Glow 30"); si no, 50.
   const DURA = 50;
+  let MIN = new Map(); // código → minutos, de procedimientos.js
+  const cargarMinutos = async () => { MIN = new Map((await d.procedimientos.lista().catch(() => [])).map(p => [p.codigo, p.minutos])); };
+  const dura = (c) => MIN.get(c.servicio_codigo) || duracion(c.servicio);
   function duracion(servicio) { const n = [...String(servicio || '').matchAll(/(\d{2,3})\s*(?:min|m\b|$)/gi)].map(m => Number(m[1])).filter(x => x >= 10 && x <= 240); return n.length ? Math.max(...n) : DURA; }
   const aMin = (h) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(h || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : 0; };
   const aHora = (m) => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
   // Citas del mismo día que se enciman con la misma persona o el mismo lugar.
   async function revisarEncimadas(tienda, c, propia) {
     if (!c.vendedor && !c.lugar) return;
-    const ini = aMin(c.hora), fin = ini + duracion(c.servicio);
+    await cargarMinutos();
+    const ini = aMin(c.hora), fin = ini + dura(c);
     const filas = await listaERP(DT, CAMPOS, [['tienda', '=', tienda], ['fecha', '=', c.fecha], ['estado', 'in', ['Agendada', 'Realizada']]], { order_by: 'hora asc', limit_page_length: '300' });
     const choques = filas.filter(f => f.name !== propia).map(f => {
-      const i = aMin(f.hora), t = i + duracion(f.servicio), quien = f.facialista || f.vendedor;
+      const i = aMin(f.hora), t = i + dura(f), quien = f.facialista || f.vendedor;
       if (i >= fin || ini >= t) return null;
       const persona = !!c.vendedor && quien === c.vendedor, lugar = !!c.lugar && f.lugar === c.lugar;
       return persona || lugar ? { id: f.name, cliente: f.cliente, hora: aHora(i), fin: aHora(t), persona: persona ? quien : null, lugar: lugar ? f.lugar : null } : null;
@@ -50,7 +54,7 @@ module.exports = function montarCitas(app, d) {
     id: f.name, fecha: f.fecha, hora: f.hora, estado: f.estado, sinCita: !!Number(f.sin_cita), cliente: f.cliente,
     servicio: f.servicio || '', servicioCodigo: f.servicio_codigo || '', precio: f.precio == null ? null : Number(f.precio), vendedorId: f.vendedor || null, dcto: f.dcto || '', facialNum: f.facial_num || null, facialTotal: f.facial_total || null,
     realizado: f.estado === 'Realizada' ? { facialistaId: f.facialista || null, lugar: f.lugar || '', hora: f.hora_realizado || '' } : null,
-    lugar: f.lugar || '', fin: aHora(aMin(f.hora) + duracion(f.servicio)), notas: f.notas || '',
+    lugar: f.lugar || '', fin: aHora(aMin(f.hora) + dura(f)), notas: f.notas || '',
   });
   async function deLaTienda(req, id) {
     let c;
@@ -58,26 +62,21 @@ module.exports = function montarCitas(app, d) {
     if (c.tienda !== req.tienda) throw errorU(403, 'Esa cita es de otra tienda');
     return c;
   }
-  // Nombres de ERPNext que llegaron con acentos mal codificados ("Ã³" → "ó").
-  const arreglar = (s) => { s = String(s || ''); if (!/[ÃÂ]/.test(s)) return s; try { const t = Buffer.from(s, 'latin1').toString('utf8'); return t.includes('\uFFFD') ? s : t; } catch (e) { return s; } };
-  // Servicios Liverpool (faciales y paquetes) con su precio de lista.
-  async function servicios() {
-    return d.conCache('citas:servicios', 10 * 60 * 1000, async () => {
-      const filas = await listaERP('Item', ['name', 'item_name', 'item_group', 'standard_rate'], [['disabled', '=', 0], ['is_stock_item', '=', 0], ['is_sales_item', '=', 1], ['item_name', 'like', 'LIV %']], { order_by: 'item_name asc', limit_page_length: '300' });
-      return filas.map(f => ({ codigo: f.name, nombre: arreglar(f.item_name), grupo: arreglar(String(f.item_group || '').replace(/^Olié · /, '')), precio: Number(f.standard_rate) || null }));
-    });
-  }
+  // Procedimientos que se ofrecen en la tienda (ver procedimientos.js).
+  const servicios = async (tienda) => (await d.procedimientos.deTienda(tienda)).map(p => ({ codigo: p.codigo, nombre: p.nombre, grupo: p.grupo, precio: p.precio, minutos: p.minutos }));
   // La cita guarda el nombre y el precio del servicio tal como estaban al agendar.
-  async function datosCita(b) {
+  async function datosCita(b, tienda, antes) {
     const cliente = texto(b.cliente, 120);
     if (!cliente) throw errorU(400, 'Falta el nombre del cliente');
     if (!fechaValida(b.fecha)) throw errorU(400, 'Fecha inválida');
     if (!horaValida(b.hora)) throw errorU(400, 'Hora inválida');
     let servicio = texto(b.servicio, 140), codigo = texto(b.servicioCodigo, 40) || null, precio = null;
     if (codigo) {
-      const s = (await servicios()).find(x => x.codigo === codigo);
-      if (!s) throw errorU(400, 'Ese servicio ya no está en el catálogo');
-      servicio = s.nombre; precio = s.precio;
+      const s = (await servicios(tienda)).find(x => x.codigo === codigo);
+      // Al cambiar una cita se conserva su servicio aunque ya no se ofrezca.
+      if (!s && antes && antes.servicio_codigo === codigo) { servicio = antes.servicio; precio = antes.precio; }
+      else if (!s) throw errorU(400, 'Ese servicio ya no se ofrece en esta tienda');
+      else { servicio = s.nombre; precio = s.precio; }
     }
     return {
       fecha: b.fecha, hora: b.hora, cliente, servicio, servicio_codigo: codigo, precio, vendedor: texto(b.vendedor, 30) || null,
@@ -87,7 +86,7 @@ module.exports = function montarCitas(app, d) {
 
   app.get('/api/citas/servicios', async (req, res) => {
     if (!d.ERP_CONFIGURADO) return res.json({ servicios: [] });
-    try { res.json({ servicios: await servicios() }); } catch (e) { falla(res, e); }
+    try { res.json({ servicios: await servicios(req.tienda) }); } catch (e) { falla(res, e); }
   });
 
   app.get('/api/citas', async (req, res) => {
@@ -95,6 +94,7 @@ module.exports = function montarCitas(app, d) {
     const fecha = fechaValida(req.query.fecha) ? req.query.fecha : fechaHoraMX().slice(0, 10);
     try {
       const filas = await listaERP(DT, CAMPOS, [['tienda', '=', req.tienda], ['fecha', '=', fecha]], { order_by: 'hora asc', limit_page_length: '300' });
+      await cargarMinutos();
       const todas = filas.map(aCita);
       res.json({ fecha, citas: todas.filter(c => !c.sinCita), sinCita: todas.filter(c => c.sinCita) });
     } catch (e) { falla(res, e); }
@@ -104,9 +104,8 @@ module.exports = function montarCitas(app, d) {
     if (!d.ERP_CONFIGURADO) return sinConfig(res);
     const b = req.body || {};
     try {
-      const datos = await datosCita(b);
-      if (b.id) { // cambio (reprogramar o corregir)
-        const c = await deLaTienda(req, b.id);
+      const c = b.id ? await deLaTienda(req, b.id) : null, datos = await datosCita(b, req.tienda, c);
+      if (c) { // cambio (reprogramar o corregir)
         if (c.estado === 'Realizada') throw errorU(400, 'Esa cita ya se realizó; no se puede cambiar');
         if (!b.aceptarEncimada) await revisarEncimadas(req.tienda, datos, c.name);
         await erp(`${URL_DT}/${enc(c.name)}`, { method: 'PUT', body: JSON.stringify(Object.assign(datos, { estado: 'Agendada' })) });
@@ -127,7 +126,7 @@ module.exports = function montarCitas(app, d) {
     const b = req.body || {};
     try {
       const ahora = fechaHoraMX();
-      const datos = await datosCita(Object.assign({}, b, { fecha: ahora.slice(0, 10), hora: ahora.slice(11, 16), vendedor: b.facialista }));
+      const datos = await datosCita(Object.assign({}, b, { fecha: ahora.slice(0, 10), hora: ahora.slice(11, 16), vendedor: b.facialista }), req.tienda);
       if (!datos.dcto) throw errorU(400, 'Falta el número de documento (Dcto) del ticket');
       if (!texto(b.facialista, 30)) throw errorU(400, 'Falta la facialista');
       if (b.idLocal) {

@@ -470,12 +470,14 @@ app.post('/api/checkin', async (req, res) => {
 usuarios = require('./usuarios')(app, { erp, listaERP, cache, fechaHoraMX, ERP_CONFIGURADO });
 personalPOS.montar(app, usuarios);
 
+const procedimientos = require('./procedimientos')(app, { erp, listaERP, cache, usuarios, ERP_URL: ERP.url, ERP_AUTH: `token ${ERP.llave}:${ERP.secreto}` });
+
 // Ventas, cortesías, inventario y tablets autorizadas.
-const operacion = require('./operacion')(app, { erp, listaERP, conCache, cache, fechaHoraMX, validarPIN, subirFoto, errorERP, ERP_CONFIGURADO, usuarios, personalDeTienda, ERP_URL: ERP.url, ERP_AUTH: `token ${ERP.llave}:${ERP.secreto}` });
+const operacion = require('./operacion')(app, { erp, listaERP, conCache, cache, fechaHoraMX, validarPIN, subirFoto, errorERP, ERP_CONFIGURADO, usuarios, personalDeTienda, procedimientos, ERP_URL: ERP.url, ERP_AUTH: `token ${ERP.llave}:${ERP.secreto}` });
 // Agenda propia de faciales (mientras no hay Flowww).
 // Horarios semanales del personal (los define un gerente o admin con contraseña).
 require('./horarios')(app, { erp, listaERP, fechaHoraMX, personalDeTienda, ERP_CONFIGURADO, usuarios });
-require('./citas')(app, { erp, listaERP, conCache, fechaHoraMX, subirFoto, ERP_CONFIGURADO });
+require('./citas')(app, { erp, listaERP, procedimientos, fechaHoraMX, subirFoto, ERP_CONFIGURADO });
 const voucher = require('./voucher')(app, { personalPOS, erp, listaERP, conCache, fechaHoraMX, subirFoto, errorERP, ERP_CONFIGURADO });
 const reportes = require('./reportes')(app, { erp, listaERP, conCache, fechaHoraMX, validarPIN, ERP_CONFIGURADO, usuarios });
 const { tiendasPermitidas } = require('./movimientos')(app, { listaERP, conCache, fechaHoraMX, reportes, ERP_CONFIGURADO });

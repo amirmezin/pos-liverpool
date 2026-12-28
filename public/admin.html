@@ -75,6 +75,11 @@
   .lista-check .check { justify-content: flex-start; margin-bottom: 8px; } .lista-check .check b { margin-left: auto; } .lista-check .check small { color: var(--ambar); font-weight: 700; } .lista-check .check.cero { opacity: .5; }
   .avance { height: 10px; background: var(--borde); border-radius: 99px; overflow: hidden; margin: 12px 0; } .avance i { display: block; height: 100%; width: 0; background: var(--rosa); transition: width .2s; }
   .peligro { background: #b00020; color: #fff; }
+  .procs { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+  .proc { display: flex; flex-direction: column; align-items: stretch; text-align: left; padding: 0; overflow: hidden; background: #fff; color: var(--tinta); border: 1px solid var(--borde); border-radius: 14px; } .proc:hover { border-color: var(--rosa); }
+  .proc .cuadro { width: 100%; aspect-ratio: 4 / 3; } .proc .txt { padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; } .proc .pre { color: var(--rosa-osc); font-size: 18px; } .proc small { color: var(--gris); font-weight: 700; }
+  .cuadro { background: var(--rosa-bg); color: var(--rosa-osc); display: grid; place-items: center; font-size: 13px; font-weight: 700; overflow: hidden; } .cuadro img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .proc-foto { display: flex; gap: 14px; align-items: center; margin: 10px 0 14px; } .proc-foto .cuadro { width: 150px; height: 112px; border-radius: 12px; flex: none; }
   @media (max-width: 600px) { header .yo { margin-left: 0; width: 100%; } .checks { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -130,6 +135,7 @@
     <nav class="pestanas" id="pestanas">
       <button data-p="usuarios" class="solo-admin">Usuarios</button>
       <button data-p="personal" class="solo-admin">Altas y bajas</button>
+      <button data-p="procedimientos" class="solo-admin">Procedimientos</button>
       <button data-p="horarios">Horarios</button>
       <button data-p="rostros">Rostros y check in</button>
       <button data-p="tiendas" class="solo-admin">Tiendas</button>
@@ -160,6 +166,16 @@
         <div class="scroll"><table id="t-per"></table></div><p class="error" id="a-error"></p>
       </section>
       <section class="panel"><h2>Historial</h2><p class="nota">Quién hizo cada cambio, cuándo y por qué.</p><div class="scroll"><table id="t-mov"></table></div></section>
+    </div>
+
+    <div id="p-procedimientos" class="oculto">
+      <section class="panel">
+        <div class="fila" style="justify-content:space-between;margin-bottom:6px"><h2>Procedimientos</h2><button type="button" class="primario" id="x-nuevo">+ Agregar procedimiento</button></div>
+        <p class="nota">Lo que se vende y se agenda en las tablets. Lo que guardes queda en ERPNext y se ve en las tiendas en un minuto.</p>
+        <p class="ok" id="x-aviso" role="status"></p>
+        <div class="fila" style="margin-bottom:14px"><input id="x-q" placeholder="Buscar procedimiento" aria-label="Buscar procedimiento" style="width:240px"><select id="x-tienda" aria-label="Tienda" style="width:auto"></select><select id="x-ver" aria-label="Mostrar" style="width:auto"><option value="activos">Activos</option><option value="ocultos">Ocultos</option><option value="sinfoto">Sin foto</option></select><span class="nota" style="margin:0" id="x-n"></span></div>
+        <div class="procs" id="x-lista"></div><p class="error" id="x-error"></p>
+      </section>
     </div>
 
     <div id="p-horarios" class="oculto">
@@ -229,6 +245,20 @@
   </div>
 </main>
 
+<!-- Procedimiento -->
+<dialog id="dlg-proc"><form class="dlg" id="f-proc">
+  <h2 id="y-titulo"></h2>
+  <div class="proc-foto"><div class="cuadro" id="y-foto"></div><div><input type="file" id="y-archivo" accept="image/*" class="oculto"><div class="fila"><button type="button" class="suave" id="y-elegir">Elegir foto</button><button type="button" class="suave oculto" id="y-quitar">Quitar foto</button></div><p class="nota" style="margin:8px 0 0">JPG o PNG. Se ajusta sola.</p></div></div>
+  <label>Nombre<input id="y-nombre" maxlength="120" required autocomplete="off" placeholder="ej. Contour Glow"></label>
+  <div class="checks"><label>Precio<input id="y-precio" type="number" min="1" step="0.01" inputmode="decimal" required></label><label>Tiempo (minutos)<input id="y-min" type="number" min="5" max="480" step="1" inputmode="numeric" required></label></div>
+  <label>¿Dónde se ofrece?<select id="y-donde"><option value="todas">En todas las tiendas</option><option value="algunas">Solo en algunas</option></select></label>
+  <div class="checks oculto" id="y-tiendas"></div>
+  <label>Código en el ticket de Liverpool <span style="font-weight:600">(opcional; sirve para contar sus sesiones)</span><input id="y-cod" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="ej. 1170199789"></label>
+  <label class="check" style="margin-bottom:12px"><input type="checkbox" id="y-activo"> Activo (se ve en las tablets)</label>
+  <p class="error" id="y-error"></p>
+  <div class="fila"><button class="primario" id="y-ok">Guardar</button><button type="button" class="suave" id="y-no" style="margin-left:auto">Cancelar</button></div>
+</form></dialog>
+
 <!-- Alta, cambio de tienda y baja de personal -->
 <dialog id="dlg-per"><form class="dlg" id="f-per">
   <h2 id="q-titulo"></h2><p class="nota" id="q-sub"></p>
@@ -268,5 +298,6 @@
 <script src="/js/pagina-admin.js"></script>
 <script src="/js/pagina-admin-tiendas.js"></script>
 <script src="/js/pagina-admin-personal.js"></script>
+<script src="/js/pagina-admin-procedimientos.js"></script>
 </body>
 </html>

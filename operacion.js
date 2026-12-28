@@ -20,9 +20,7 @@ module.exports = function montarOperacion(app, d) {
   const almacenMerma = (tienda) => `Merma ${tienda} - HYS`;
   const almacenTester = (tienda) => `Tester ${tienda} - HYS`; // abierto para mostrar, no se vende
   const almacenDe = (tienda, zona) => (zona === 'merma' ? almacenMerma : zona === 'tester' ? almacenTester : almacen)(tienda);
-  const CODIGO_LIV = require('./servicios-liv');
   const arreglar = (s) => { s = String(s || ''); if (!/[ÃÂ]/.test(s)) return s; const t = Buffer.from(s, 'latin1').toString('utf8'); return t.includes('\uFFFD') ? s : t; };
-  const nombreServicio = (s) => arreglar(s).replace(/^LIV\s+/, '');
   const firmar = (id) => crypto.createHmac('sha256', SECRETO).update(id).digest('hex').slice(0, 32);
   const enc = encodeURIComponent;
   const hoyMX = () => fechaHoraMX().slice(0, 10);
@@ -125,11 +123,16 @@ module.exports = function montarOperacion(app, d) {
       .filter(p => { const t = sinAcentos([p.nombre, p.categoria, p.sku_liverpool, p.codigo_barras].join(' ')); return palabras.every(w => t.includes(w)); })
       .map(p => ({ name: p.articulo, item_name: p.nombre, item_group: p.categoria, stock_uom: '', image: p.imagen, standard_rate: p.precio, sku: p.sku_liverpool, descripcion: p.descripcion }));
   }
+  // Servicios: los de procedimientos.js que se ofrecen en esta tienda.
+  async function buscarServicios(tienda, q) {
+    const palabras = sinAcentos(q).split(/\s+/).filter(Boolean);
+    return (await d.procedimientos.deTienda(tienda))
+      .filter(p => { const t = sinAcentos([p.nombre, p.grupo, p.codigoLiverpool].join(' ')); return palabras.every(w => t.includes(w)); })
+      .map(p => ({ name: p.codigo, item_name: p.nombre, item_group: p.grupo, stock_uom: '', image: p.imagen, standard_rate: p.precio, sku: p.codigoLiverpool, minutos: p.minutos }));
+  }
   async function buscarArticulos(tipo, q, limite) {
-    if (tipo === 'mercancia') return buscarMercancia(q);
     const filtros = [['disabled', '=', 0]];
-    if (tipo === 'servicio') filtros.push(['is_stock_item', '=', 0], ['is_sales_item', '=', 1], ['item_name', 'like', 'LIV %']);
-    else if (tipo === 'insumo') filtros.push(['item_group', '=', GRUPO_INSUMOS]);
+    if (tipo === 'insumo') filtros.push(['item_group', '=', GRUPO_INSUMOS]);
     else return [];
     const extra = { limit_page_length: String(limite || 40), order_by: 'item_name asc' };
     if (q) extra.or_filters = JSON.stringify([['item_name', 'like', `%${q}%`], ['name', 'like', `%${q}%`], ['item_group', 'like', `%${q}%`]]);
@@ -140,12 +143,12 @@ module.exports = function montarOperacion(app, d) {
     try {
       const tipo = String(req.query.tipo || 'mercancia');
       const q = String(req.query.q || '').trim().slice(0, 60);
-      const filas = tipo === 'mercancia' ? await buscarMercancia(q) : await conCache(`art:${tipo}:${q}`, 5 * 60 * 1000, () => buscarArticulos(tipo, q, Number(req.query.limite) || 40));
+      const filas = tipo === 'mercancia' ? await buscarMercancia(q) : tipo === 'servicio' ? await buscarServicios(req.tienda, q) : await conCache(`art:${tipo}:${q}`, 5 * 60 * 1000, () => buscarArticulos(tipo, q, Number(req.query.limite) || 40));
       let stock = {};
       if (tipo !== 'servicio' && filas.length) {
         (await existenciasDe([almacen(req.tienda)], filas.map(f => f.name))).forEach(b => { stock[b.item_code] = b.actual_qty; });
       }
-      res.json({ articulos: filas.map(f => ({ codigo: f.name, nombre: tipo === 'servicio' ? nombreServicio(f.item_name || f.name) : f.item_name || f.name, grupo: arreglar(f.item_group), unidad: f.stock_uom, imagen: f.image ? '/api/imagen?ruta=' + enc(f.image) : null, precio: Number(f.standard_rate) || null, sku: f.sku || null, descripcion: f.descripcion || null, existencia: tipo === 'servicio' ? null : (stock[f.name] || 0) })) });
+      res.json({ articulos: filas.map(f => ({ codigo: f.name, nombre: f.item_name || f.name, minutos: f.minutos || null, grupo: arreglar(f.item_group), unidad: f.stock_uom, imagen: f.image ? '/api/imagen?ruta=' + enc(f.image) : null, precio: Number(f.standard_rate) || null, sku: f.sku || null, descripcion: f.descripcion || null, existencia: tipo === 'servicio' ? null : (stock[f.name] || 0) })) });
     } catch (e) { fallo(res, e); }
   });
 
@@ -300,11 +303,11 @@ module.exports = function montarOperacion(app, d) {
       let productos = '';
       const pedidos = esMerc ? [] : (b.servicios || []).filter(s => s && s.codigo && Number(s.cantidad) > 0 && Number(s.cantidad) < 21).slice(0, 20);
       if (pedidos.length) {
-        const info = await nombresDe(pedidos.map(s => String(s.codigo)));
-        const val = pedidos.filter(s => info[s.codigo]), cods = val.flatMap(s => Array(Math.floor(Number(s.cantidad))).fill(CODIGO_LIV[s.codigo]).filter(Boolean));
+        const info = Object.fromEntries((await d.procedimientos.lista()).map(p => [p.codigo, p]));
+        const val = pedidos.filter(s => info[s.codigo]), cods = val.flatMap(s => Array(Math.floor(Number(s.cantidad))).fill(info[s.codigo].codigoLiverpool).filter(Boolean));
         // Si a alguno le falta código no se manda ninguno: contaría sesiones de menos.
-        const completos = val.every(s => CODIGO_LIV[s.codigo]);
-        productos = val.map(s => nombreServicio(info[s.codigo].item_name) + ' x' + Math.floor(Number(s.cantidad))).join(', ') + (completos && cods.length ? ' · Códigos: ' + cods.join(', ') : '');
+        const completos = val.every(s => info[s.codigo].codigoLiverpool);
+        productos = val.map(s => info[s.codigo].nombre + ' x' + Math.floor(Number(s.cantidad))).join(', ') + (completos && cods.length ? ' · Códigos: ' + cods.join(', ') : '');
       }
       const fecha = /^\d{4}-\d{2}-\d{2}$/.test(String(b.fecha || '')) ? b.fecha : hoyMX();
       const venta = (await erp('/api/resource/Venta%20Liverpool', { method: 'POST', body: JSON.stringify({

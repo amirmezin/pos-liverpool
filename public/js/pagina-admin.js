@@ -88,8 +88,8 @@
     document.querySelectorAll('#pestanas button').forEach((b) => b.classList.toggle('sel', b.dataset.p === p));
     $('#p-usuarios').classList.toggle('oculto', p !== 'usuarios');
     $('#p-cuenta').classList.toggle('oculto', p !== 'cuenta');
-    ['rostros', 'horarios', 'tiendas', 'personal'].forEach((x) => $('#p-' + x).classList.toggle('oculto', p !== x));
-    if (p === 'personal') window.AdminPersonal.abrir(); else if (p === 'horarios') window.AdminTiendas.horarios(); else if (p === 'tiendas') window.AdminTiendas.tiendas(); else if (p === 'usuarios') cargarUsuarios(); else if (p === 'rostros') abrirRostros(); else pintarCuenta();
+    ['rostros', 'horarios', 'tiendas', 'personal', 'procedimientos'].forEach((x) => $('#p-' + x).classList.toggle('oculto', p !== x));
+    if (p === 'procedimientos') window.AdminProcedimientos.abrir(); else if (p === 'personal') window.AdminPersonal.abrir(); else if (p === 'horarios') window.AdminTiendas.horarios(); else if (p === 'tiendas') window.AdminTiendas.tiendas(); else if (p === 'usuarios') cargarUsuarios(); else if (p === 'rostros') abrirRostros(); else pintarCuenta();
   }
   document.querySelectorAll('#pestanas button').forEach((b) => b.addEventListener('click', () => abrir(b.dataset.p)));
   window.addEventListener('popstate', () => { const p = location.hash.slice(1); if (yo && p !== pestana && puede(p)) abrir(p); });

@@ -2,6 +2,17 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.27.0] - 2026-12-28
+
+### Added
+- `/admin` → Procedimientos (solo administrador): ver, agregar, editar y ocultar, con nombre, precio, tiempo, foto y si va en todas las tiendas o solo en algunas. Se guardan en ERPNext en `Procedimiento Liverpool`.
+- Los servicios "LIV …" que ya existían aparecen solos y conservan su código; el artículo original de ERPNext no se modifica.
+- Código del ticket de Liverpool opcional, para que sus sesiones se cuenten en Citas por ticket.
+
+### Changed
+- En la tablet, "Catálogo de servicios" ahora se llama "Procedimientos" y muestra foto y tiempo. Cada tienda ve, vende y agenda solo los suyos.
+- El aviso de citas encimadas usa el tiempo del procedimiento.
+
 ## [0.26.1] - 2026-12-28
 
 ### Fixed
