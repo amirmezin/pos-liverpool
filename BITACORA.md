@@ -4,7 +4,7 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
-## 28 de diciembre de 2026  ·  `v0.25.0`
+## 28 de diciembre de 2026  ·  `v0.25.1`
 
 - El check in y la salida funcionan sin internet, con el rostro. Se suben solos con su hora real.
 - La app abre aunque no haya conexión.

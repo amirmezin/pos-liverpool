@@ -2,6 +2,11 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.25.1] - 2026-12-28
+
+### Fixed
+- La copia de la app para abrir sin internet lleva su número de versión, para que se renueve completa en cada actualización.
+
 ## [0.25.0] - 2026-12-28
 
 ### Added

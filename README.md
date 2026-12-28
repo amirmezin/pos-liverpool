@@ -49,7 +49,7 @@ public/js/app.js     Pantallas, ventanas emergentes y navegación
 |---|---|
 | `#/inicio` | Inicio con los 7 botones |
 | `#/ventas` | Resumen del día, registrar venta, buscar, dividir, manual, cancelar (PIN), verificar |
-| `#/checkin` | Horario semanal y check in |
+| `#/checkin` | Horario semanal y check in (con rostro funciona sin internet; ver `sw.js` y la cola en `datos.js`) |
 | `#/floww` | Citas del día, facial realizado (facialista, cabina, firma), facial sin cita |
 | `#/inventario` | Existencias, contar, recibir, dar de baja |
 | `#/existencias/:tipo` | insumos · mercancia · merma |

@@ -494,7 +494,7 @@ app.get('/entorno.js', sinCache, (req, res) => {
 
 // Service worker: abre el POS sin internet (ver sw.js).
 const versionDe = (p) => { try { return JSON.parse(require('fs').readFileSync(path.join(__dirname, 'node_modules', p, 'package.json'), 'utf8')).version; } catch (e) { return '0'; } };
-const SW = require('fs').readFileSync(path.join(__dirname, 'sw.js'), 'utf8').replace('__VERSION__', PAQUETE.version).replace('__MOTOR__', versionDe('@vladmandic/face-api') + '-' + versionDe('@tensorflow/tfjs-backend-wasm'));
+const SW = require('fs').readFileSync(path.join(__dirname, 'sw.js'), 'utf8').replaceAll('__VERSION__', PAQUETE.version).replaceAll('__MOTOR__', versionDe('@vladmandic/face-api') + '-' + versionDe('@tensorflow/tfjs-backend-wasm'));
 app.get('/sw.js', sinCache, (req, res) => res.type('application/javascript').send(SW));
 
 // Librería de reconocimiento facial servida desde este mismo servidor (sin
