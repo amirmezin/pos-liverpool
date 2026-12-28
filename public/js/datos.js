@@ -647,12 +647,19 @@
   D.cambiarEstadoCita = async function (id, estado, aceptarEncimada) { if (!enERP()) return demo.cambiarEstadoCita.call(D, id, estado); return pedir('/api/citas/' + encodeURIComponent(id) + '/estado', 'POST', { estado, aceptarEncimada }); };
   D.registrarFacialRealizado = async function (id, datos) {
     if (!enERP()) return demo.registrarFacialRealizado.call(D, id, datos);
-    return pedir('/api/citas/' + encodeURIComponent(id) + '/realizada', 'POST', { facialista: datos.facialistaId, lugar: datos.lugar, firma: datos.firma });
+    return pedir('/api/citas/' + encodeURIComponent(id) + '/realizada', 'POST', datos);
   };
-  D.registrarFacialSinCita = async function (f) {
-    if (!enERP()) return demo.registrarFacialSinCita.call(D, f);
-    return pedir('/api/citas/sin-cita', 'POST', { idLocal: idLocal('SC'), cliente: f.cliente, dcto: f.dcto, servicio: f.paquete, facialNum: f.facialNum, facialTotal: f.facialTotal, facialista: f.vendedorId, lugar: f.lugar, foto: f.foto });
+  // ── Sesiones (pago por minuto a quien la da) ──
+  D.paqueteDe = async function (dcto, id) { return enERP() ? pedir('/api/citas/paquete?dcto=' + encodeURIComponent(dcto) + (id ? '&id=' + encodeURIComponent(id) : '')) : { ticket: null, sesiones: [], total: null, siguiente: null }; };
+  D.revisarSesion = async function (id, x) { return enERP() ? pedir('/api/citas/revisar', 'POST', Object.assign({ id: id || undefined }, x)) : { razones: [], minutos: x.minutos || 50, pago: x.tipo === 'Pagada' ? x.minutos || 50 : 0 }; };
+  D.registrarSesion = async function (id, x) {
+    if (id) return D.registrarFacialRealizado(id, Object.assign({ facialistaId: x.facialista }, x));
+    if (!enERP()) return demo.registrarFacialSinCita.call(D, { cliente: x.cliente, dcto: x.dcto, vendedorId: x.facialista, facialNum: x.facialNum, facialTotal: x.facialTotal });
+    return pedir('/api/citas/sin-cita', 'POST', x);
   };
+  D.corregirSesion = async function (id, x) { return pedir('/api/citas/' + encodeURIComponent(id) + '/corregir', 'POST', x); };
+  D.anularSesion = async function (id, x) { return pedir('/api/citas/' + encodeURIComponent(id) + '/anular', 'POST', x); };
+  D.idLocal = idLocal;
 
   // ── Inventario ──
   D.existencias = async function (tipo) { if (!enERP()) return demo.existencias.call(D, tipo); return (await pedir('/api/existencias?tipo=' + tipo)).existencias || []; };

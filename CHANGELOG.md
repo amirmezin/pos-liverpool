@@ -2,6 +2,20 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.28.0] - 2026-12-28
+
+### Added
+- Sesiones: $1 por minuto a quien da la sesión (facialista o vendedor), aparte de la comisión por venta. Solo se pagan las realizadas con firma del cliente; regalo y cortesía van en $0.
+- Al registrar una sesión, con o sin cita: tipo, Dcto y número de sesión (obligatorios si es pagada), servicio, quién la dio, cabina o silla y firma. Los minutos salen del servicio; solo se eligen (30, 50 o 60) si el servicio no tiene tiempo.
+- Pide PIN del gerente si la sesión está repetida, pasa de las que trae el ticket, el total no coincide con el ticket o la cita era de otro día.
+- Hoja de sesiones por día en la tablet, con total por persona. Desde ahí se corrige o anula con PIN y motivo; queda el historial.
+- `/reportes` → Sesiones: totales de 30, 50 y 60 min, pago por persona y por semana (lunes a domingo), firma y Excel con la hoja del día.
+- Cita Liverpool: campos `tipo_sesion`, `minutos`, `pago`, `firmada`, `autorizado_por` e `historial_sesion`.
+
+### Changed
+- Al dividir una venta aparece todo el personal de la tienda; quien no ha hecho check in sale marcado "Sin check in hoy".
+- Citas por ticket ya no cuenta las sesiones de regalo o cortesía, y cuenta bien dos sesiones distintas del mismo ticket el mismo día.
+
 ## [0.27.2] - 2026-12-28
 
 ### Changed

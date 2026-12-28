@@ -70,7 +70,7 @@ Para empezar de cero: en la consola del navegador, `Datos.reiniciarDemo()`.
 | Usuario POS Liverpool (+ *Usuario POS Liverpool Tienda*) | Usuarios de `/admin`: gerentes y administradores, sus tiendas, y el hash de su contraseña y PIN. Se administran desde `/admin`, no a mano |
 | Horario Liverpool (+ *Horario Liverpool Turno*) | Horario semanal por tienda (entrada, salida o descanso por persona y día). Lo guarda un gerente o admin con su contraseña y queda bloqueado |
 | Inventario Liverpool | Bloqueo del inventario por tienda: después de confirmar un conteo, el siguiente pide contraseña de gerente o admin |
-| Cita Liverpool | Agenda propia de faciales (mientras no hay Flowww): citas por tienda, estado (Agendada, Realizada, No asistió, Cancelada), facialista, cabina y firma adjunta; los faciales sin cita llevan *Llegó sin cita* y la foto del ticket |
+| Cita Liverpool | Agenda propia de faciales (mientras no hay Flowww): citas por tienda, estado (Agendada, Realizada, No asistió, Cancelada), facialista, cabina y firma adjunta; los faciales sin cita llevan *Llegó sin cita*. Guarda también el tipo de sesión, minutos, pago ($1 por minuto), quién autorizó y el historial de correcciones; el reporte está en `sesiones.js` |
 | Dispositivo POS Liverpool | Tablets autorizadas (desmarcar *Activo* bloquea una tablet) |
 | Venta Liverpool | Ventas registradas (con vendedores y artículos) |
 | Cortesia Liverpool | Cortesías (vendedor e insumos usados; el campo *tipo* ya no se usa) |

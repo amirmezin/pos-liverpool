@@ -15,7 +15,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 const ExcelJS = require('exceljs');
 const crypto = require('crypto');
-const { cuadrar, citasPorTicket, sinCeros } = require('./cuadre');
+const { cuadrar, citasPorTicket, sinCeros, incluidas } = require('./cuadre');
 
 // Sesiones propuestas: lo que más se repite en las hojas de servicio de
 // Tezontle (jun–dic 2026) ligadas a su ticket. null = hay que definirlo.
@@ -123,6 +123,15 @@ module.exports = function montarConciliacion(app, d) {
   }
   const MON = '"$"#,##0.00;[Red]-"$"#,##0.00';
 
+  // Sesiones que trae un ticket (lo usa citas.js al registrar cada sesión).
+  async function ticketDe(tienda, dcto) {
+    const n = sinCeros(dcto), desde = new Date(Date.parse(hoyMX() + 'T12:00:00Z') - 366 * 864e5).toISOString().slice(0, 10);
+    const [vs, cat] = await Promise.all([listaERP('Venta Liverpool', ['name', 'fecha', 'dcto', 'monto', 'tipo', 'ticket_productos', 'sesiones_ticket'], [['tienda', '=', tienda], ['dcto', 'like', '%' + n], ['estado', '!=', 'Cancelada'], ['fecha', '>=', desde]], { order_by: 'fecha desc', limit_page_length: '100' }), catalogo()]);
+    const l = vs.filter(v => sinCeros(v.dcto) === n && (v.tipo === 'Servicio' || (v.sesiones_ticket != null && v.sesiones_ticket !== '') || /Códigos:.*117/.test(v.ticket_productos || ''))); if (!l.length) return null;
+    const x = l.filter(v => v.fecha === l[0].fecha).map(v => incluidas({ productos: v.ticket_productos || '', monto: Number(v.monto) || 0, sesiones: v.sesiones_ticket == null ? '' : v.sesiones_ticket }, cat).incluidas);
+    return { id: l[0].name, fecha: l[0].fecha, incluidas: x.every(k => k != null) ? x.reduce((a, k) => a + k, 0) : null };
+  }
+
   // ── Reporte: facturas contra tickets ──────────────────────────────────
   ruta('get', '/api/reportes/facturas', async (req, res, p) => {
     const { desde, hasta } = filtros(req), tiendas = await d.tiendasPermitidas(p, corto(req.query.tienda, 80));
@@ -160,7 +169,7 @@ module.exports = function montarConciliacion(app, d) {
     const [vs, ss, cs, cat] = await Promise.all([
       ventasDe(desde, hoy > hasta ? hoy : hasta, L),
       listaERP('Sesion Liverpool', ['name', 'tienda', 'fecha', 'dcto', 'fecha_compra', 'cliente', 'servicio', 'sesiones_hoja', 'facialista', 'lugar', 'monto', 'venta'], [['tienda', 'in', L], ['fecha', '>=', desde]], LIM),
-      listaERP('Cita Liverpool', ['tienda', 'fecha', 'hora', 'dcto', 'estado', 'cliente', 'servicio', 'facialista', 'lugar'], [['tienda', 'in', L], ['fecha', '>=', desde]], LIM),
+      listaERP('Cita Liverpool', ['tienda', 'fecha', 'hora', 'dcto', 'estado', 'cliente', 'servicio', 'facialista', 'lugar', 'facial_num', 'tipo_sesion'], [['tienda', 'in', L], ['fecha', '>=', desde]], LIM),
       catalogo(),
     ]);
     const ids = [...new Set(cs.map(c => c.facialista).filter(Boolean))];
@@ -336,4 +345,5 @@ module.exports = function montarConciliacion(app, d) {
     } else throw errorU(400, 'Tipo inválido');
     res.json({ ok: true, creadas, repetidas, errores });
   }, true);
+  return { ticketDe };
 };

@@ -127,10 +127,11 @@ function citasPorTicket(ventas, sesiones, citas, cat, hoy) {
     if (s.sesiones_hoja) t._hoja.push(Number(s.sesiones_hoja));
   });
   citas.forEach(c => {
+    if (c.tipo_sesion && c.tipo_sesion !== 'Pagada') return; // regalo o cortesía: no gasta el paquete
     const t = c.dcto ? ticketDe(c.tienda, c.dcto, c.fecha, null) : null;
-    if (!t) { if (c.estado === 'Realizada') sueltas.push({ tienda: c.tienda, fecha: c.fecha, dcto: c.dcto || '', cliente: c.cliente, servicio: c.servicio, facialista: c.facialista, origen: 'Agenda' }); return; }
+    if (!t) { if (c.estado === 'Realizada') sueltas.push({ num: c.facial_num || '', tienda: c.tienda, fecha: c.fecha, dcto: c.dcto || '', cliente: c.cliente, servicio: c.servicio, facialista: c.facialista, origen: 'Agenda' }); return; }
     if (!t.cliente && c.cliente) t.cliente = c.cliente;
-    if (c.estado === 'Realizada') { if (!t.aplicadas.some(a => a.fecha === c.fecha)) t.aplicadas.push({ fecha: c.fecha, facialista: c.facialista || '', lugar: c.lugar || '', de: 'Agenda' }); }
+    if (c.estado === 'Realizada') { const num = Number(c.facial_num) || null; if (!t.aplicadas.some(a => a.fecha === c.fecha && (a.de !== 'Agenda' || a.num === num))) t.aplicadas.push({ num, fecha: c.fecha, facialista: c.facialista || '', lugar: c.lugar || '', de: 'Agenda' }); }
     else if (c.estado === 'Agendada' && c.fecha >= hoy) t.agendadas.push({ fecha: c.fecha, hora: c.hora });
     else t.noAplicadas.push({ fecha: c.fecha, motivo: c.estado === 'Agendada' ? 'Pasó la fecha y no se cerró' : c.estado });
   });
@@ -146,7 +147,7 @@ function citasPorTicket(ventas, sesiones, citas, cat, hoy) {
   T.sort((a, b) => b.fecha.localeCompare(a.fecha) || String(b.dcto).localeCompare(String(a.dcto)));
   // Lo aplicado que no tiene ticket registrado (paquetes comprados antes, o Docto mal leído).
   const clave = (s) => [s.tienda, sinCeros(s.dcto) || String(s.cliente || '').toLowerCase(), s.fecha_compra || ''].join('|');
-  const sinTicket = [...agrupar(sueltas, clave).values()].map(l => ({ ids: l.map(x => x.id).filter(Boolean), monto: Number((l.find(x => Number(x.monto)) || {}).monto) || 0, tienda: l[0].tienda, dcto: l[0].dcto || '', cliente: (l.find(x => x.cliente) || {}).cliente || '', servicio: (l.find(x => x.servicio) || {}).servicio || '', compra: l[0].fecha_compra || '', aplicadas: new Set(l.map(x => x.fecha)).size, segunHoja: Math.max(...l.map(x => Number(x.sesiones_hoja) || 0)) || null, fechas: [...new Set(l.map(x => x.fecha))].sort() })).sort((a, b) => b.fechas[b.fechas.length - 1].localeCompare(a.fechas[a.fechas.length - 1]));
+  const sinTicket = [...agrupar(sueltas, clave).values()].map(l => ({ ids: l.map(x => x.id).filter(Boolean), monto: Number((l.find(x => Number(x.monto)) || {}).monto) || 0, tienda: l[0].tienda, dcto: l[0].dcto || '', cliente: (l.find(x => x.cliente) || {}).cliente || '', servicio: (l.find(x => x.servicio) || {}).servicio || '', compra: l[0].fecha_compra || '', aplicadas: new Set(l.map(x => x.fecha + '|' + (x.num || ''))).size, segunHoja: Math.max(...l.map(x => Number(x.sesiones_hoja) || 0)) || null, fechas: [...new Set(l.map(x => x.fecha))].sort() })).sort((a, b) => b.fechas[b.fechas.length - 1].localeCompare(a.fechas[a.fechas.length - 1]));
   // A qué ticket sin sesiones se parece: mismo monto y fecha, o un Docto con un dígito distinto.
   const libres = T.filter(t => !t.aplicadas.length);
   sinTicket.forEach(x => {
@@ -158,4 +159,4 @@ function citasPorTicket(ventas, sesiones, citas, cat, hoy) {
   });
   return { tickets: T, sinTicket };
 }
-module.exports = { cuadrar, citasPorTicket, sinCeros, codigosDe, buscarCodigo, CUADRA };
+module.exports = { incluidas, cuadrar, citasPorTicket, sinCeros, codigosDe, buscarCodigo, CUADRA };

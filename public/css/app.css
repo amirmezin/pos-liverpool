@@ -108,7 +108,7 @@ main.panel>.campo{flex-shrink:0}
 .mas-venta.con{background:var(--acento);color:#fff;font-size:18px}
 .mas-venta:active{transform:scale(.94)}
 .carrito{display:flex;align-items:center;gap:14px;border-top:2px solid var(--borde);padding-top:14px;flex-shrink:0}
-.carrito[hidden]{display:none}
+.carrito[hidden],.grupo[hidden]{display:none}
 .carrito .tot{flex-grow:1;text-align:right;font-size:24px;font-weight:800}
 .carrito .tot small{font-size:12px;color:var(--gris)}
 .tarjeta-art .det{font-size:12px;font-weight:700;color:var(--gris)}

@@ -21,7 +21,7 @@
   function url(formato) {
     const p = new URLSearchParams({ ...acceso(), desde: $('#desde').value, hasta: $('#hasta').value, formato });
     if ($('#tienda').value) p.set('tienda', $('#tienda').value);
-    return '/api/reportes/' + (['movimientos', 'asistencia', 'facturas', 'citas'].includes(pestana) ? pestana : 'ventas') + '?' + p.toString();
+    return '/api/reportes/' + (['movimientos', 'asistencia', 'facturas', 'citas', 'sesiones'].includes(pestana) ? pestana : 'ventas') + '?' + p.toString();
   }
   function actualizarExcel() {
     const ok = (clave || sesion) && $('#desde').value && $('#hasta').value;
@@ -53,13 +53,13 @@
 
   let turno = 0;
   async function verOtro() {
-    const cual = pestana, yo = ++turno, err = $({ movimientos: '#e-mov', asistencia: '#e-asi', facturas: '#e-fac', citas: '#e-cit' }[cual]);
+    const cual = pestana, yo = ++turno, err = $({ movimientos: '#e-mov', asistencia: '#e-asi', facturas: '#e-fac', citas: '#e-cit', sesiones: '#e-ses' }[cual]);
     err.textContent = ''; $('#b-ver').disabled = true; $('#b-ver').textContent = 'Cargando…';
     try {
       const r = await fetch(url('json')); const j = await r.json();
       if (yo !== turno) return;
       if (!r.ok) throw new Error(j.error || 'No se pudo generar el reporte');
-      ({ movimientos: pintarMovs, asistencia: pintarAsistencia, facturas: window.Cuadre.facturas, citas: window.Cuadre.citas })[cual](j);
+      ({ movimientos: pintarMovs, asistencia: pintarAsistencia, facturas: window.Cuadre.facturas, citas: window.Cuadre.citas, sesiones: window.Sesiones.pintar })[cual](j);
     } catch (e) { if (yo === turno) err.textContent = e.message; }
     finally { if (yo === turno) { $('#b-ver').disabled = false; $('#b-ver').textContent = 'Ver reporte'; } }
   }
@@ -151,7 +151,7 @@
   document.querySelectorAll('[data-pestana]').forEach((b) => b.addEventListener('click', () => {
     document.querySelectorAll('[data-pestana]').forEach((x) => x.classList.toggle('activa', x === b));
     pestana = b.dataset.pestana; if ((location.hash.slice(1) || 'reportes') !== pestana) history.pushState(null, '', '#' + pestana);
-    ['reportes', 'facturas', 'citas', 'movimientos', 'asistencia', 'carga', 'historial'].forEach((x) => $('#v-' + x).classList.toggle('oculto', pestana !== x));
+    ['reportes', 'facturas', 'citas', 'sesiones', 'movimientos', 'asistencia', 'carga', 'historial'].forEach((x) => $('#v-' + x).classList.toggle('oculto', pestana !== x));
     $('#p-filtros').classList.toggle('oculto', pestana === 'carga' || pestana === 'historial');
     actualizarExcel(); ver();
   }));

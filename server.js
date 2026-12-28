@@ -477,11 +477,13 @@ const operacion = require('./operacion')(app, { erp, listaERP, conCache, cache, 
 // Agenda propia de faciales (mientras no hay Flowww).
 // Horarios semanales del personal (los define un gerente o admin con contraseña).
 require('./horarios')(app, { erp, listaERP, fechaHoraMX, personalDeTienda, ERP_CONFIGURADO, usuarios });
-require('./citas')(app, { erp, listaERP, procedimientos, fechaHoraMX, subirFoto, ERP_CONFIGURADO });
+let conciliacion = null;
+require('./citas')(app, { erp, listaERP, procedimientos, personalDeTienda, validarPIN, ticketDe: (...a) => conciliacion.ticketDe(...a), fechaHoraMX, subirFoto, ERP_CONFIGURADO });
 const voucher = require('./voucher')(app, { personalPOS, erp, listaERP, conCache, fechaHoraMX, subirFoto, errorERP, ERP_CONFIGURADO });
 const reportes = require('./reportes')(app, { erp, listaERP, conCache, fechaHoraMX, validarPIN, ERP_CONFIGURADO, usuarios });
-const { tiendasPermitidas } = require('./movimientos')(app, { listaERP, conCache, fechaHoraMX, reportes, ERP_CONFIGURADO });
-require('./conciliacion')(app, { erp, listaERP, cache, fechaHoraMX, reportes, voucher, tiendasPermitidas, ERP_CONFIGURADO });
+const { tiendasPermitidas, ruta: rutaReporte, nombresEmpleados } = require('./movimientos')(app, { listaERP, conCache, fechaHoraMX, reportes, ERP_CONFIGURADO });
+require('./sesiones')(app, { listaERP, reportes, tiendasPermitidas, ruta: rutaReporte, nombresEmpleados, ERP_CONFIGURADO, ERP_URL: ERP.url, ERP_AUTH: `token ${ERP.llave}:${ERP.secreto}` });
+conciliacion = require('./conciliacion')(app, { erp, listaERP, cache, fechaHoraMX, reportes, voucher, tiendasPermitidas, ERP_CONFIGURADO });
 require('./mantenimiento')(app, { erp, listaERP, cache, fechaHoraMX, personalDeTienda, usuarios, ERP_CONFIGURADO });
 const carga = require('./carga')(app, { personalPOS, erp, listaERP, conCache, fechaHoraMX, subirFoto, llaveCompu: reportes.llaveCompu, leerConIA: voucher.leerConIA, aVenta: voucher.aVenta });
 require('./revision')(app, { erp, listaERP, fechaHoraMX, reportes, subirFoto, carga, ERP_CONFIGURADO, ERP_URL: ERP.url, ERP_AUTH: `token ${ERP.llave}:${ERP.secreto}` });

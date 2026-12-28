@@ -4,6 +4,16 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 28 de diciembre de 2026  ·  `v0.28.0`
+
+- Las sesiones ya se registran en la tablet con firma del cliente y calculan su pago: $1 por minuto.
+- Regalo y cortesía se registran, pero no se pagan.
+- Si una sesión se repite o pasa del paquete, se necesita el PIN del gerente.
+- Nueva Hoja de sesiones en la tablet y pestaña Sesiones en Reportes, con pago por persona y por semana y Excel.
+- Al dividir una venta ya aparecen quienes no hicieron check in.
+
+---
+
 ## 28 de diciembre de 2026  ·  `v0.27.2`
 
 - "Mercancía" ahora dice "Producto" en la tablet, los reportes y los Excel.

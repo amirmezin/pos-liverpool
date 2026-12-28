@@ -99,6 +99,7 @@
     <button class="activa" data-pestana="reportes">Ventas</button>
     <button data-pestana="facturas">Facturas</button>
     <button data-pestana="citas">Citas por ticket</button>
+    <button data-pestana="sesiones">Sesiones</button>
     <button data-pestana="movimientos">Movimientos de inventario</button>
     <button data-pestana="asistencia">Asistencia</button>
     <button data-pestana="carga">Subir tickets</button>
@@ -158,6 +159,16 @@
     <section class="panel"><h2>Sesiones aplicadas sin ticket</h2><p class="nota">Paquetes comprados antes de tener tickets, o con el Dcto mal leído.</p><div style="overflow-x:auto"><table id="t-sin"></table></div><p class="nota" id="k-sin"></p></section>
   </div>
 
+  <div id="v-sesiones" class="oculto">
+    <p class="error" id="e-ses"></p>
+    <section class="panel"><div class="cifras" id="z-cifras"></div><p class="nota">Se paga $1 por minuto a quien dio la sesión, con firma del cliente. Regalo y cortesía no se pagan.</p></section>
+    <section class="panel"><h2>Pago por persona</h2><div style="overflow-x:auto"><table id="t-zper"></table></div></section>
+    <section class="panel"><h2>Por semana</h2><p class="nota">De lunes a domingo. Si el periodo empieza o termina a media semana, solo cuenta los días que elegiste.</p><div style="overflow-x:auto"><table id="t-zsem"></table></div></section>
+    <section class="panel"><h2>Sesiones</h2>
+      <div class="filtros" style="margin-bottom:12px"><label>Buscar<input id="z-q" placeholder="Persona, cliente, Dcto o servicio" style="min-width:260px"></label><label>Mostrar<select id="z-tipo"><option value="">Todas</option><option value="30">30 minutos</option><option value="50">50 minutos</option><option value="60">60 minutos</option><option value="gratis">Regalo y cortesía</option><option value="sinpago">Sin pago, por revisar</option><option value="auto">Autorizadas o corregidas</option></select></label></div>
+      <div style="overflow-x:auto"><table id="t-zses"></table></div><p class="nota" id="z-n"></p></section>
+  </div>
+
   <div id="v-movimientos" class="oculto">
     <p class="error" id="e-mov"></p>
     <section class="panel"><div class="cifras" id="m-cifras"></div></section>
@@ -207,6 +218,7 @@
 </main>
 <script src="/js/pagina-reportes.js"></script>
 <script src="/js/pagina-conciliacion.js"></script>
+<script src="/js/pagina-sesiones.js"></script>
 <script src="/js/pagina-revision.js"></script>
 </body>
 </html>
