@@ -4,11 +4,11 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
-## 28 de diciembre de 2026  ·  `v0.27.0`
+## 28 de diciembre de 2026  ·  `v0.27.1`
 
-- Nueva pestaña Procedimientos en la administración: nombre, precio, tiempo, foto y tiendas. Todo queda en ERPNext.
-- La tablet muestra solo los procedimientos de su tienda, con foto y tiempo.
-- La agenda usa el tiempo de cada procedimiento para avisar si dos citas se enciman.
+- Nueva pestaña Servicios en la administración: nombre, precio, tiempo, foto y tiendas. Todo queda en ERPNext.
+- La tablet muestra solo los servicios de su tienda, con foto y tiempo.
+- La agenda usa el tiempo de cada servicio para avisar si dos citas se enciman.
 
 ---
 

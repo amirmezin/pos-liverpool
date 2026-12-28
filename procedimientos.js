@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────
-//  Procedimientos (faciales y paquetes que se venden y se agendan).
+//  Servicios, en pantalla (faciales y paquetes que se venden y se agendan).
 //
 //  Se guardan en ERPNext en "Procedimiento Liverpool": nombre, precio, tiempo,
 //  foto y en qué tiendas se ofrece. Los servicios "LIV …" que ya existían como
@@ -85,7 +85,7 @@ module.exports = function montarProcedimientos(app, d) {
     try {
       ultimo.t = 0; const todos = await lista();
       const antes = b.codigo ? todos.find(p => p.codigo === String(b.codigo)) : null;
-      if (b.codigo && !antes) throw errorU(404, 'Ese procedimiento ya no existe. Recarga la página.');
+      if (b.codigo && !antes) throw errorU(404, 'Ese servicio ya no existe. Recarga la página.');
       const nombre = texto(b.nombre, 120), precio = Number(b.precio), minutos = Number(b.minutos), codLiv = texto(b.codigoLiverpool, 20), todas = b.todas !== false, activo = b.activo !== false;
       if (nombre.length < 3) throw errorU(400, 'Escribe el nombre');
       if (!(precio > 0) || precio > 1e6) throw errorU(400, 'Escribe el precio');
@@ -94,7 +94,7 @@ module.exports = function montarProcedimientos(app, d) {
       const validas = (await listaERP('Branch', ['name'], [['name', 'like', 'Liverpool %']], { limit_page_length: '200' })).map(x => x.name);
       const tiendas = todas ? [] : [...new Set((Array.isArray(b.tiendas) ? b.tiendas : []).map(String))].filter(t => validas.includes(t));
       if (!todas && !tiendas.length) throw errorU(400, 'Elige al menos una tienda');
-      if (todos.some(p => p !== antes && p.activo && activo && plano(p.nombre) === plano(nombre))) throw errorU(409, 'Ya hay un procedimiento con ese nombre');
+      if (todos.some(p => p !== antes && p.activo && activo && plano(p.nombre) === plano(nombre))) throw errorU(409, 'Ya hay un servicio con ese nombre');
       const quien = req.usuarioPOS.nombre || req.usuarioPOS.usuario;
       const doc = { nombre, precio, minutos, todas_tiendas: todas ? 1 : 0, tiendas: tiendas.join('\n'), activo: activo ? 1 : 0, codigo_liverpool: codLiv, modificado_por: quien };
       if (b.quitarFoto && !b.foto) doc.imagen = '';

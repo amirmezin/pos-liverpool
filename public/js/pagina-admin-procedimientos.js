@@ -1,4 +1,4 @@
-// Página admin: procedimientos (nombre, precio, tiempo, foto y tiendas).
+// Página admin → Servicios (nombre, precio, tiempo, foto y tiendas).
 {
   const { $, esc, api, post, corta, token } = window.Admin;
   let P = null, tiendas = [], actual = null, foto = '', quitar = false;
@@ -25,8 +25,8 @@
   function pintar() {
     const q = plano($('#x-q').value.trim()), t = $('#x-tienda').value, ver = $('#x-ver').value;
     const l = P.filter((p) => (ver === 'ocultos' ? !p.activo : p.activo) && (ver !== 'sinfoto' || !p.imagen) && (!t || p.todas || p.tiendas.includes(t)) && (!q || plano(p.nombre).includes(q)));
-    $('#x-n').textContent = l.length + (l.length === 1 ? ' procedimiento' : ' procedimientos');
-    $('#x-lista').innerHTML = l.map((p) => `<button type="button" class="proc" data-cod="${esc(p.codigo)}"><span class="cuadro"${p.imagen ? ` data-ruta="${esc(p.imagen)}"` : ''}>${p.imagen ? '' : 'Sin foto'}</span><span class="txt"><b>${esc(p.nombre)}</b><span class="pre">${pesos(p.precio)}</span><small>${p.minutos ? p.minutos + ' min' : 'Sin tiempo'} · ${p.todas ? 'Todas las tiendas' : p.tiendas.length === 1 ? 'Solo ' + esc(corta(p.tiendas[0])) : p.tiendas.length + ' tiendas'}</small></span></button>`).join('') || '<p class="nota">No hay procedimientos con ese filtro.</p>';
+    $('#x-n').textContent = l.length + (l.length === 1 ? ' servicio' : ' servicios');
+    $('#x-lista').innerHTML = l.map((p) => `<button type="button" class="proc" data-cod="${esc(p.codigo)}"><span class="cuadro"${p.imagen ? ` data-ruta="${esc(p.imagen)}"` : ''}>${p.imagen ? '' : 'Sin foto'}</span><span class="txt"><b>${esc(p.nombre)}</b><span class="pre">${pesos(p.precio)}</span><small>${p.minutos ? p.minutos + ' min' : 'Sin tiempo'} · ${p.todas ? 'Todas las tiendas' : p.tiendas.length === 1 ? 'Solo ' + esc(corta(p.tiendas[0])) : p.tiendas.length + ' tiendas'}</small></span></button>`).join('') || '<p class="nota">No hay servicios con ese filtro.</p>';
     document.querySelectorAll('#x-lista [data-ruta]').forEach((e) => vista.observe(e));
   }
   ['#x-q', '#x-tienda', '#x-ver'].forEach((s) => $(s).addEventListener('input', () => P && pintar()));
@@ -35,7 +35,7 @@
 
   function dialogo(p) {
     actual = p; foto = ''; quitar = false;
-    $('#y-titulo').textContent = p ? 'Editar procedimiento' : 'Agregar procedimiento'; $('#y-ok').textContent = p ? 'Guardar cambios' : 'Agregar'; $('#y-ok').disabled = false; $('#y-error').textContent = ''; $('#y-archivo').value = '';
+    $('#y-titulo').textContent = p ? 'Editar servicio' : 'Agregar servicio'; $('#y-ok').textContent = p ? 'Guardar cambios' : 'Agregar'; $('#y-ok').disabled = false; $('#y-error').textContent = ''; $('#y-archivo').value = '';
     $('#y-nombre').value = p ? p.nombre : ''; $('#y-precio').value = p && p.precio ? p.precio : ''; $('#y-min').value = p && p.minutos ? p.minutos : ''; $('#y-cod').value = p ? p.codigoLiverpool : ''; $('#y-activo').checked = p ? p.activo : true;
     $('#y-donde').value = !p || p.todas ? 'todas' : 'algunas';
     $('#y-tiendas').innerHTML = tiendas.map((t) => `<label class="check"><input type="checkbox" value="${esc(t)}"${p && p.tiendas.includes(t) ? ' checked' : ''}> ${esc(corta(t))}</label>`).join('');

@@ -2,6 +2,11 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.27.1] - 2026-12-28
+
+### Changed
+- En la administración y la tablet, "Procedimientos" ahora se llama "Servicios". En ERPNext el registro sigue siendo `Procedimiento Liverpool`, porque `Servicio Liverpool` ya guarda las sesiones por código de ticket.
+
 ## [0.27.0] - 2026-12-28
 
 ### Added

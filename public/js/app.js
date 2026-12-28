@@ -272,7 +272,7 @@
       mosaico({ id: 'b-cortesia', icono: 'regalo', titulo: 'Registrar cortesía', sub: 'Producto o servicio sin costo' }) +
       mosaico({ href: '#/floww', icono: 'calendario', titulo: 'Agenda de faciales', sub: 'Citas, faciales realizados y sin cita' }) +
       mosaico({ href: '#/inventario', icono: 'caja', titulo: 'Inventario', sub: 'Existencias, conteos y movimientos' }) +
-      mosaico({ href: '#/catalogo/servicios', icono: 'destellos', titulo: 'Procedimientos', sub: 'Tratamientos, precios y tiempos' }) +
+      mosaico({ href: '#/catalogo/servicios', icono: 'destellos', titulo: 'Servicios', sub: 'Tratamientos, precios y tiempos' }) +
       mosaico({ href: '#/catalogo/productos', icono: 'etiqueta', titulo: 'Catálogo de productos', sub: 'Productos, precios y promociones' }) +
       '</main>' + pie();
     $('#b-cortesia').addEventListener('click', modalCortesia);
@@ -1346,9 +1346,9 @@
 
   async function pantallaCatalogo(tipo) {
     if (carrito.tienda !== Datos.tienda().nombre) vaciarCarrito();
-    const titulo = tipo === 'servicios' ? 'Procedimientos' : 'Catálogo de productos';
+    const titulo = tipo === 'servicios' ? 'Servicios' : 'Catálogo de productos';
     app.innerHTML = encabezado(titulo, Datos.tienda().nombre, { atras: true }) + bandaPruebas() +
-      '<main class="panel crece"><input class="campo" id="f-b" placeholder="' + (tipo === 'servicios' ? 'Buscar procedimiento' : 'Buscar por nombre, SKU o categoría') + '"><div class="catalogo" id="t"></div><div class="carrito" id="carrito" hidden></div></main>';
+      '<main class="panel crece"><input class="campo" id="f-b" placeholder="' + (tipo === 'servicios' ? 'Buscar servicio' : 'Buscar por nombre, SKU o categoría') + '"><div class="catalogo" id="t"></div><div class="carrito" id="carrito" hidden></div></main>';
     let n = 0, espera, lista = [];
     async function pintar() {
       const yo = ++n;
@@ -1369,7 +1369,7 @@
       (a.precio ? '<div style="font-size:32px;font-weight:800;color:var(--acento-osc);line-height:1">' + dinero(a.precio) + '</div>' : '') +
       (a.descripcion ? '<p style="margin:0;font-size:15px;font-weight:600;color:var(--tinta-2);line-height:1.4;max-height:6em;overflow-y:auto">' + esc(a.descripcion) + '</p>' : '') +
       '<div class="fila-sb" style="align-items:center"><span style="font-size:14px;font-weight:700;color:var(--gris)">' + (a.sku ? (tipo === 'servicios' ? 'Código Liverpool ' : 'SKU Liverpool ') + esc(a.sku) : tipo === 'servicios' ? '' : 'Clave ' + esc(a.codigo)) + '</span>' + (a.existencia == null ? '' : '<span class="contador">' + (a.existencia > 0 ? 'Hay ' + a.existencia + ' en tienda' : 'Sin existencia en tienda') + '</span>') + '</div>' +
-      (a.imagen ? '' : '<p style="margin:0;font-size:12.5px;font-weight:600;color:var(--gris);text-align:center">Imagen ilustrativa: ' + (tipo === 'servicios' ? 'este procedimiento' : 'este producto') + ' todavía no tiene foto.</p>') +
+      (a.imagen ? '' : '<p style="margin:0;font-size:12.5px;font-weight:600;color:var(--gris);text-align:center">Imagen ilustrativa: ' + (tipo === 'servicios' ? 'este servicio' : 'este producto') + ' todavía no tiene foto.</p>') +
       '<div class="v-pie"><button type="button" class="btn sec" data-cerrar>Cerrar</button><button type="button" class="btn pri" id="va-mas">Agregar a la venta</button></div>', 'chica');
     $('#va-mas', v).addEventListener('click', () => { if (agregarAVenta(a, tipo, 1)) { cerrarModal(); aviso(a.nombre + ' · agregado a la venta'); } });
   }
