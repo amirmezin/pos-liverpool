@@ -496,6 +496,7 @@ require('./citas')(app, { erp, listaERP, procedimientos, personalDeTienda, valid
 const voucher = require('./voucher')(app, { personalPOS, procedimientos, erp, listaERP, conCache, fechaHoraMX, subirFoto, errorERP, ERP_CONFIGURADO });
 const reportes = require('./reportes')(app, { erp, listaERP, conCache, fechaHoraMX, validarPIN, ERP_CONFIGURADO, usuarios });
 const { tiendasPermitidas, ruta: rutaReporte, nombresEmpleados } = require('./movimientos')(app, { listaERP, conCache, fechaHoraMX, reportes, ERP_CONFIGURADO });
+require('./existencias')({ listaERP, reportes, ruta: rutaReporte });
 require('./sesiones')(app, { listaERP, reportes, tiendasPermitidas, ruta: rutaReporte, nombresEmpleados, ERP_CONFIGURADO, ERP_URL: ERP.url, ERP_AUTH: `token ${ERP.llave}:${ERP.secreto}` });
 conciliacion = require('./conciliacion')(app, { erp, listaERP, cache, fechaHoraMX, reportes, voucher, tiendasPermitidas, ERP_CONFIGURADO });
 require('./mantenimiento')(app, { erp, listaERP, cache, fechaHoraMX, personalDeTienda, usuarios, ERP_CONFIGURADO });

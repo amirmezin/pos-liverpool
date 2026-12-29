@@ -28,6 +28,7 @@ Node 22). Variables en Railway:
 ## Usuarios y tiendas (`/admin`)
 
 - **Admin**: ve todas las tiendas, da de alta gerentes y administradores, les asigna tiendas, genera contraseñas temporales y da de baja.
+- Dashboard Liverpool (`/reportes`): `public/reportes.html`, `public/css/dashboard.css` y `public/js/pagina-*.js`. Las vistas están en `VISTAS` de `pagina-reportes.js`; cada una abre con su dirección (`/reportes#tickets`).
 - Facturas y citas por ticket (`/reportes`): las reglas del cruce están en `cuadre.js` (sin red) y las rutas en `conciliacion.js`. Solo el admin o la clave de reportes pueden subir, ligar o cargar historial.
 - **Gerente**: entra con usuario y contraseña, pone su PIN y ve los reportes de sus tiendas. Su PIN solo autoriza en las tablets de sus tiendas, y en esas tablets aparece como gerente.
 - Contraseñas y PIN se guardan como hash (scrypt); ERPNext nunca ve el texto. 5 intentos fallidos bloquean 10 minutos. Cambiar la contraseña o dar de baja cierra las sesiones abiertas.

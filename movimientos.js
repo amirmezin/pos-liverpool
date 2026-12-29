@@ -195,7 +195,7 @@ module.exports = function montarMovimientos(app, d) {
         const f = { desde, hasta, tienda: tiendas.length > 1 ? 'Todas' : tiendas[0] || '' };
         const x = tiendas.length ? await leer(desde, hasta, tiendas) : await leer(desde, hasta, ['—']);
         if (req.query.formato === 'xlsx') {
-          const nombre = `${titulo} ${f.tienda.replace(/^Liverpool /, '')} ${desde} a ${hasta}.xlsx`;
+          const nombre = `${titulo} ${f.tienda.replace(/^Liverpool /, '')} ${desde === hasta ? hasta : `${desde} a ${hasta}`}.xlsx`;
           res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
           res.set('Content-Disposition', `attachment; filename="${clave}.xlsx"; filename*=UTF-8''${encodeURIComponent(nombre)}`);
           return res.send(Buffer.from(await excel(x, f)));

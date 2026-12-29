@@ -44,7 +44,11 @@ module.exports = function montarInventarioExcel(app, d) {
   const tiposDe = (a) => (a.clase === 'Tester' ? ['Tester nuevo', 'Tester en uso'] : a.clase === 'Producto' ? ['Producto', 'Tester en uso', 'Tester nuevo', 'Merma'] : [a.clase, 'Merma']);
 
   app.get('/api/admin/inventario/tiendas', sesion, async (req, res) => {
-    try { res.json({ tiendas: await tiendasDe(req.usuarioPOS) }); } catch (e) { falla(res, e); }
+    try {
+      const tiendas = await tiendasDe(req.usuarioPOS), conteos = {};
+      if (tiendas.length) (await listaERP('Inventario Liverpool', ['tienda', 'ultimo_conteo'], [['tienda', 'in', tiendas]]).catch(() => [])).forEach(x => { conteos[x.tienda] = String(x.ultimo_conteo || '').slice(0, 10); });
+      res.json({ tiendas, conteos });
+    } catch (e) { falla(res, e); }
   });
 
   // ── Plantilla ──────────────────────────────────────────────────────────

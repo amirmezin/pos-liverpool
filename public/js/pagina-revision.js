@@ -1,7 +1,7 @@
 // Página de reportes: ver el ticket con su foto, corregirlo o confirmarlo.
 (function () {
-  const { $, esc, dinero, acceso, ver } = window.Reportes;
-  let cola = [], T = null, W = null, fotoN = 0, giro = 0, urls = [], turno = 0, huboCambios = false;
+  const { $, esc, dinero, acceso, ver, lado, cabLado, corta, fd } = window.Reportes;
+  let cola = [], pendiente = null, T = null, W = null, fotoN = 0, giro = 0, urls = [], turno = 0, huboCambios = false;
   const cab = () => { const a = acceso(); return a.llave ? { 'X-Reportes-Llave': a.llave } : { 'X-POS-Sesion': a.sesion }; };
   async function api(ruta, cuerpo) {
     const r = await fetch(ruta, { method: cuerpo ? 'POST' : 'GET', headers: { ...cab(), 'Content-Type': 'application/json' }, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
@@ -14,7 +14,8 @@
     if (!W) return;
     if (!forzar && sucio() && W.dataset.avisado !== '1') { W.dataset.avisado = '1'; q('#rv-err').textContent = 'Tienes correcciones sin guardar. Cierra otra vez para descartarlas.'; return; }
     limpiar(); W.remove(); W = null; T = null; turno++; document.removeEventListener('keydown', tecla); document.body.style.overflow = '';
-    if (huboCambios) { huboCambios = false; ver(); }
+    if (pendiente) { cola = pendiente; pendiente = null; }
+    if (huboCambios) { huboCambios = false; lado(null); ver(); }
   }
   function tecla(e) { if (e.key === 'Escape') { e.stopPropagation(); cerrar(); } }
 
@@ -35,7 +36,7 @@
       <div style="margin-bottom:12px">${motivos.map((m) => `<span class="chip">${esc(m)}</span>`).join('')}${T.revisado ? `<span class="chip verde">Revisado por ${esc(T.revisado.por)} · ${esc(T.revisado.en)}</span>` : ''}${T.cancelada ? '<span class="chip rojo">Cancelado</span>' : ''}</div>
       <div id="rv-rep"></div>
       <form id="rv-form"><div class="rev-dos">
-        <label>Monto<input name="monto" inputmode="decimal" value="${d.monto || ''}"></label><label>No. de Dcto<input name="dcto" value="${esc(d.dcto)}"></label>
+        <label>Monto<input name="monto" inputmode="decimal" value="${d.monto || ''}"></label><label>No. de Docto<input name="dcto" value="${esc(d.dcto)}"></label>
         <label>Fecha<input name="fecha" type="date" value="${esc(d.fecha)}"></label><label>Hora<input name="hora" type="time" value="${esc(d.hora)}"></label>
         <label>Tipo<select name="tipo"${T.conInventario ? ' disabled title="Ya descontó inventario"' : ''}><option value="Mercancía"${d.tipo !== 'Servicio' ? ' selected' : ''}>Producto</option><option${d.tipo === 'Servicio' ? ' selected' : ''}>Servicio</option></select></label>
         <label>Vendedor<select name="vendedor">${varios ? `<option value="*" selected>Repartida: ${esc(d.vendedores.map((v) => `${nom(v.id)} ${v.pct}%`).join(', '))}</option>` : ''}<option value="">Sin vendedor</option>${T.vendedores.map((v) => `<option value="${esc(v.id)}"${!varios && d.vendedores[0] && d.vendedores[0].id === v.id ? ' selected' : ''}>${esc(v.nombre)}${v.puesto !== 'Vendedor' ? ` (${esc(v.puesto.toLowerCase())})` : ''}</option>`).join('')}</select></label></div>
@@ -66,7 +67,7 @@
     });
   }
   function repetidos(l) {
-    q('#rv-rep').innerHTML = l.length ? `<div class="rev-rep"><b>Mismo Dcto y fecha que:</b>${l.map((r) => `<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:6px"><span>${esc(r.id)} · ${dinero(r.monto)} · ${r.tipo === 'Mercancía' ? 'Producto' : esc(r.tipo)} · ${esc(r.productos.split(' · Códigos')[0].slice(0, 60) || 'sin productos')}</span><button type="button" class="secundario" data-otro="${esc(r.id)}" style="padding:4px 10px;font-size:13px">Ver</button></div>`).join('')}<p class="nota" style="margin:8px 0 0">Si es el mismo ticket, cancela uno. Si son compras distintas, confirma este.</p></div>` : '';
+    q('#rv-rep').innerHTML = l.length ? `<div class="rev-rep"><b>Mismo Docto y fecha que:</b>${l.map((r) => `<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:6px"><span>${esc(r.id)} · ${dinero(r.monto)} · ${r.tipo === 'Mercancía' ? 'Producto' : esc(r.tipo)} · ${esc(r.productos.split(' · Códigos')[0].slice(0, 60) || 'sin productos')}</span><button type="button" class="secundario" data-otro="${esc(r.id)}" style="padding:4px 10px;font-size:13px">Ver</button></div>`).join('')}<p class="nota" style="margin:8px 0 0">Si es el mismo ticket, cancela uno. Si son compras distintas, confirma este.</p></div>` : '';
     q('#rv-rep').querySelectorAll('[data-otro]').forEach((b) => b.addEventListener('click', () => { if (sucio() && W.dataset.avisado !== '1') { W.dataset.avisado = '1'; q('#rv-err').textContent = 'Tienes correcciones sin guardar. Toca otra vez para descartarlas.'; return; } abrir(b.dataset.otro); }));
   }
   function cambios() {
@@ -132,5 +133,36 @@
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !W && e.target.matches && e.target.matches('tr[data-ticket]')) abrir(e.target.dataset.ticket); });
   const achicar = (a) => new Promise((ok, mal) => { const i = new Image(); i.onload = () => { const k = Math.min(1, 1600 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(i.src); ok(c.toDataURL('image/jpeg', 0.85)); }; i.onerror = () => mal(new Error('No se pudo abrir la imagen')); i.src = URL.createObjectURL(a); });
-  window.Revision = { abrir, cola: (l) => { cola = l; } };
+
+  // ── Vista rápida al lado de la lista: ver la foto y confirmar en un toque ──
+  let P = null, uP = '', turnoP = 0;
+  const dato = (n, v) => `<div class="dato"><span>${n}</span><b>${v}</b></div>`;
+  async function panel(id) {
+    const yo = ++turnoP; P = null; if (uP) { URL.revokeObjectURL(uP); uP = ''; }
+    lado(cabLado('Ticket') + '<p class="nota">Abriendo el ticket…</p>');
+    let t; try { t = await api('/api/revision/ticket?id=' + encodeURIComponent(id)); } catch (e) { if (yo === turnoP && abierto()) lado(cabLado('Ticket') + `<p class="error">${esc(e.message)}</p>`); return; }
+    if (yo !== turnoP || !abierto()) return; P = t;
+    const d = t.datos, x = cola.find((y) => y.id === id), motivos = x ? x.motivos : [], nom = (v) => (t.vendedores.find((y) => y.id === v) || {}).nombre || v, repe = t.repetidos.length > 0;
+    lado(cabLado(d.dcto ? 'Docto ' + esc(d.dcto) : 'Sin Docto', esc(t.id)) +
+      (motivos.length || t.revisado || t.cancelada ? `<div>${motivos.map((m) => `<span class="chip">${esc(m)}</span>`).join('')}${t.cancelada ? '<span class="chip rojo">Cancelado</span>' : ''}${t.revisado ? `<span class="chip verde">Revisado por ${esc(t.revisado.por)}</span>` : ''}</div>` : '') +
+      `<button type="button" class="foto" id="p-foto" data-ticket="${esc(id)}" aria-label="Abrir el ticket con su foto en grande">${t.fotos.length ? 'Cargando la foto…' : 'Este ticket no tiene foto guardada'}</button>
+      <div>${dato('Monto', dinero(d.monto))}${dato('Fecha', fd(d.fecha) + (d.hora ? ', ' + esc(d.hora) : ''))}${dato('Tienda', esc(corta(t.tienda)))}${dato('Vendedor', d.vendedores.map((v) => esc(nom(v.id)) + (d.vendedores.length > 1 ? ` ${v.pct}%` : '')).join('<br>') || 'Sin vendedor')}${dato(d.tipo === 'Servicio' ? 'Servicio' : 'Producto', esc(d.productos.split(' · Códigos')[0].slice(0, 160)) || '—')}</div>
+      ${repe ? `<p class="nota">Hay otro ticket con el mismo Docto y fecha. Compáralos antes de confirmar.</p>` : ''}<p class="error" id="p-err" role="alert"></p>
+      <div class="acciones"><button type="button" class="secundario" data-ticket="${esc(id)}">${t.cancelada ? 'Ver completo' : repe ? 'Comparar y corregir' : 'Corregir o cancelar'}</button>${!t.cancelada && !repe && (motivos.length || !t.revisado) ? '<button type="button" class="primario" id="p-ok">Está bien</button>' : ''}</div>`);
+    if ($('#p-ok')) $('#p-ok').addEventListener('click', confirmar);
+    if (t.fotos.length) try {
+      const r = await fetch('/api/revision/foto?' + new URLSearchParams({ id, archivo: t.fotos[0] }), { headers: cab() }); if (!r.ok) throw new Error(); const b = await r.blob(); if (yo !== turnoP || !$('#p-foto')) return;
+      uP = URL.createObjectURL(b); const i = new Image(); i.alt = 'Foto del ticket'; i.src = uP; $('#p-foto').replaceChildren(i);
+    } catch (e) { if (yo === turnoP && $('#p-foto')) $('#p-foto').textContent = 'No se pudo abrir la foto'; }
+  }
+  const abierto = () => !$('#lado').classList.contains('oculto');
+  // Igual que "Todo está correcto": guarda los mismos datos y lo marca revisado.
+  async function confirmar() {
+    const t = P, d = t.datos, b = $('#p-ok'); b.disabled = true; b.textContent = 'Guardando…'; $('#p-err').textContent = '';
+    try {
+      await api('/api/revision/ticket', { id: t.id, version: t.version, comentario: '', aceptarRepetido: false, datos: { monto: d.monto, dcto: d.dcto, fecha: d.fecha, hora: d.hora, tipo: d.tipo, vendedor: d.vendedores.length > 1 ? '*' : (d.vendedores[0] || {}).id || '', productos: d.productos } });
+      const i = cola.findIndex((x) => x.id === t.id), sig = i >= 0 ? (cola[i + 1] || cola[i - 1]) : null; await ver(); if (P !== t || !abierto()) return; if (sig) panel(sig.id); else lado(null);
+    } catch (e) { if (P !== t || !$('#p-ok')) return; $('#p-err').textContent = e.message + (/comentario/.test(e.message) ? ' Ábrelo en "Corregir o cancelar".' : ''); b.disabled = false; b.textContent = 'Está bien'; }
+  }
+  window.Revision = { abrir, panel, cola: (l) => { if (!W) cola = l; else pendiente = l; } };
 })();

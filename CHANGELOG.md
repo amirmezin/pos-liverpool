@@ -2,6 +2,20 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.33.0] - 2026-12-29
+
+### Added
+- Dashboard Liverpool con diseño nuevo: menú de 5 secciones (Resumen, Ventas, Sesiones, Inventario, Asistencia) y "Más" con Subir tickets, Historial del bot y Administración. Vista para celular con el menú abajo.
+- Resumen: ventas por hora, día o mes, por tienda o vendedor, sesiones por pagar y "Por atender", que lleva a cada pendiente.
+- Ventas → Tickets: lista completa con buscador (`/api/reportes/ventas?detalle=1`). Panel al lado con la foto para confirmar o corregir.
+- Inventario → Existencias: lo que hay hoy en cada tienda, con fecha del último conteo y Excel (`existencias.js`, `/api/reportes/existencias`).
+- Sesiones: al tocar a una persona se ven sus últimas sesiones con la firma.
+
+### Changed
+- Subir inventario va en 3 pasos. Un administrador con su usuario puede subir tickets escribiendo la clave de reportes ahí mismo.
+- La tienda y el periodo se aplican al elegirlos. Lo ya leído se reusa un minuto; el botón Actualizar lo vuelve a pedir.
+- El enlace viejo `/reportes#reportes` abre Ventas → Vendedores; sin nada abre Resumen.
+
 ## [0.32.1] - 2026-12-29
 
 ### Changed

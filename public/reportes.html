@@ -2,240 +2,181 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>Dashboard Liverpool</title>
 <link rel="icon" href="/icon-192.png">
-<link rel="preload" href="/fonts/nunito-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/css/fuentes.css">
-<style>
-  :root { --rosa: #e10098; --rosa-osc: #a3006f; --tinta: #1f1f24; --gris: #6b6b76; --borde: #e7e3ea; --fondo: #faf7fb; --ambar: #b26a00; --ambar-bg: #fff4dc; --verde: #1a7f37; }
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: Nunito, system-ui, sans-serif; color: var(--tinta); background: var(--fondo); }
-  header { background: var(--rosa); color: #fff; padding: 18px 28px; display: flex; align-items: baseline; gap: 14px; }
-  header a.volver { color: #fff; font-weight: 800; text-decoration: none; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.5); border-radius: 10px; padding: 9px 14px; align-self: center; white-space: nowrap; }
-  header h1 { margin: 0; font-size: 22px; font-weight: 800; }
-  header span { font-weight: 600; }
-  main { max-width: 1380px; margin: 0 auto; padding: 24px 20px 60px; }
-  .panel { background: #fff; border: 1px solid var(--borde); border-radius: 16px; padding: 18px 20px; margin-bottom: 18px; }
-  .filtros { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
-  label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; color: var(--gris); }
-  input, select { font: inherit; font-size: 15px; padding: 9px 11px; border: 1px solid var(--borde); border-radius: 10px; min-width: 150px; color: var(--tinta); background: #fff; }
-  button, a.boton { font: inherit; font-weight: 800; font-size: 15px; padding: 10px 18px; border-radius: 10px; border: 0; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
-  .primario { background: var(--rosa); color: #fff; }
-  .secundario { background: #fff; color: var(--rosa-osc); border: 1.5px solid var(--rosa); }
-  button:disabled, a.boton[aria-disabled="true"] { opacity: .45; pointer-events: none; }
-  .atajos { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-  .atajos button { background: var(--fondo); color: var(--tinta); font-weight: 700; font-size: 13px; padding: 6px 12px; border: 1px solid var(--borde); }
-  .cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-  .cifra { border: 1px solid var(--borde); border-radius: 12px; padding: 12px 14px; }
-  .cifra b { display: block; font-size: 22px; font-weight: 800; margin-top: 4px; }
-  .cifra span { font-size: 13px; color: var(--gris); font-weight: 700; }
-  .cifra.aviso { background: var(--ambar-bg); border-color: #f3d08a; }
-  .cifra.aviso b { color: var(--ambar); }
-  h2 { font-size: 17px; margin: 0 0 12px; }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th { text-align: left; color: var(--gris); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; border-bottom: 2px solid var(--borde); padding: 8px; }
-  td { border-bottom: 1px solid var(--borde); padding: 8px; vertical-align: top; }
-  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  tr.total td { font-weight: 800; border-top: 2px solid var(--borde); }
-  .nota { color: var(--gris); font-size: 13px; }
-  .error { color: #b00020; font-weight: 700; }
-  .oculto { display: none !important; }
-  .mas { color: var(--verde); font-weight: 800; } .menos { color: #b00020; font-weight: 800; }
-  tr.cancelado td { opacity: .5; text-decoration: line-through; } tr.toca { cursor: pointer; } tr.toca:hover td { background: var(--fondo); }
-  .chip { display: inline-block; background: var(--ambar-bg); color: var(--ambar); border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 700; margin: 2px 4px 2px 0; }
-  .pestanas { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
-  .pestanas button { background: #fff; color: var(--gris); border: 1px solid var(--borde); }
-  .pestanas button.activa { background: var(--rosa); color: #fff; border-color: var(--rosa); }
-  .zona { border: 2px dashed #e3b6d3; border-radius: 14px; padding: 26px; text-align: center; color: var(--gris); font-weight: 700; cursor: pointer; background: #fff; }
-  .check { display: flex; flex-direction: row; align-items: center; gap: 8px; border: 1px solid var(--borde, #eadde5); border-radius: 10px; padding: 9px 14px; margin: 0; font-weight: 700; cursor: pointer; }
-  .check input { min-width: 0; padding: 0; width: 20px; height: 20px; accent-color: var(--rosa); margin: 0; }
-  .temporal { background: #fff4e5; border: 1px solid #f3d08a; border-radius: 12px; padding: 14px; margin: 12px 0; }
-  .zona.encima { background: #fdeef7; border-color: var(--rosa); color: var(--rosa-osc); }
-  .barra { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 14px 0 6px; font-weight: 700; }
-  .barra .total { font-size: 18px; }
-  #t-carga { font-size: 13px; }
-  #t-carga td { vertical-align: middle; }
-  #t-carga input, #t-carga select { font-size: 13px; padding: 5px 7px; min-width: 0; border-radius: 8px; }
-  #t-carga input.f { width: 128px; } #t-carga input.h { width: 96px; } #t-carga input.d { width: 70px; } #t-carga input.m { width: 92px; text-align: right; }
-  #t-carga select.v { width: 210px; }
-  #t-carga td.tk { min-width: 190px; } #t-carga td.es { min-width: 170px; } #t-carga select.t { width: 108px; }
-  .mini { width: 54px; height: 72px; object-fit: cover; border-radius: 6px; border: 1px solid var(--borde); cursor: zoom-in; }
-  tr.descartada { opacity: .5; } tr.registrada { background: #eefaf1; } tr.conerror { background: #fdecee; }
-  .estado { font-size: 12px; font-weight: 800; white-space: nowrap; }
-  .chip.rojo { background: #fdecee; color: #b00020; } .chip.verde { background: #e6f6ea; color: var(--verde); } .chip.gris { background: #eee; color: #555; }
-  .filtro-cifras .cifra { cursor: pointer; text-align: left; background: #fff; color: var(--tinta); font-size: 15px; font-weight: 400; display: block; }
-  .filtro-cifras .cifra.aviso { background: var(--ambar-bg); } .filtro-cifras .cifra.elegida { outline: 3px solid var(--rosa); }
-  .cifra small { display: block; color: var(--gris); font-size: 12px; font-weight: 700; margin-top: 2px; }
-  .puntos { display: inline-flex; gap: 4px; flex-wrap: wrap; max-width: 150px; vertical-align: middle; }
-  .puntos i { width: 13px; height: 13px; border-radius: 50%; border: 2px solid #c9c2c7; box-sizing: border-box; }
-  .puntos i.si { background: var(--verde); border-color: var(--verde); } .puntos i.ag { border-color: var(--rosa); background: #fdd6ee; } .puntos i.mas { background: #b00020; border-color: #b00020; }
-  .caja.rev { width: min(1180px, 100%); max-height: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); height: min(860px, 94vh); overflow: hidden; }
-  .rev-foto { background: #26222a; display: flex; flex-direction: column; min-height: 0; } .rev-marco { flex: 1; min-height: 0; overflow: auto; display: flex; } .rev-marco img { margin: auto; max-width: 100%; max-height: 100%; cursor: zoom-in; } .rev-marco.grande img { max-width: none; max-height: none; cursor: zoom-out; }
-  .rev-marco p { margin: auto; color: #fff; padding: 24px; text-align: center; font-weight: 700; } .rev-bot { display: flex; gap: 8px; padding: 10px; justify-content: center; flex-wrap: wrap; } .rev-bot button { background: rgba(255,255,255,.14); color: #fff; border: 1px solid rgba(255,255,255,.35); padding: 8px 14px; font-size: 14px; }
-  .rev-datos { overflow: auto; padding: 20px 22px; } .rev-datos label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 800; color: var(--gris); margin-bottom: 12px; } .rev-datos label > * { min-width: 0; width: 100%; } .rev-pie { position: sticky; bottom: -20px; background: #fff; padding: 4px 0 20px; margin-bottom: -20px; } .rev-dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
-  .rev-datos .cambio input, .rev-datos .cambio select, .rev-datos .cambio textarea { border-color: var(--rosa); background: #fff7fc; } .rev-datos textarea { font: inherit; font-size: 15px; padding: 9px 12px; border: 1px solid var(--borde); border-radius: 10px; resize: vertical; }
-  .rev-rep { border: 1px solid #f3d08a; background: var(--ambar-bg); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: 14px; }
-  @media (max-width: 800px) { .caja.rev { grid-template-columns: minmax(0, 1fr); align-content: start; height: 94vh; overflow: auto; } .rev-foto { height: 52vh; } .rev-datos { overflow: visible; } }
-  .fondo { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 9; padding: 16px; }
-  .caja { background: #fff; border-radius: 16px; padding: 22px; width: min(680px, 100%); max-height: 90vh; overflow: auto; }
-  .botones { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
-  .avance { height: 10px; background: var(--borde); border-radius: 99px; overflow: hidden; margin: 12px 0; } .avance i { display: block; height: 100%; width: 0; background: var(--rosa); }
-  .lupa { position: fixed; inset: 0; background: rgba(0,0,0,.75); display: flex; align-items: center; justify-content: center; z-index: 10; cursor: zoom-out; }
-  .lupa img { max-width: 92vw; max-height: 92vh; border-radius: 10px; }
-</style>
+<link rel="preload" href="/fonts/figtree-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/dashboard.css">
 </head>
 <body>
-<header><a class="volver oculto" id="b-volver" href="/admin">‹ Regresar</a><h1>Dashboard Liverpool</h1></header>
-<main>
-  <section class="panel" id="p-clave">
-    <div class="filtros">
-      <label>Clave de reportes<input id="clave" type="password" autocomplete="current-password" placeholder="La de REPORTES_LLAVE"></label>
-      <button class="primario" id="b-entrar">Entrar</button>
-      <span class="error" id="e-clave"></span>
+<section class="entrada oculto" id="p-clave"><div>
+  <span class="logo" aria-hidden="true">H</span>
+  <h1>Dashboard Liverpool</h1>
+  <a class="boton primario" href="/admin">Entrar con mi usuario</a>
+  <p class="nota">Gerentes y administradores. Al entrar, abre Dashboard Liverpool desde el menú.</p>
+  <hr>
+  <label>O usa la clave de reportes<input id="clave" type="password" autocomplete="current-password"></label>
+  <p class="error" id="e-clave" role="alert"></p>
+  <button class="secundario" id="b-entrar">Entrar con la clave</button>
+</div></section>
+
+<div class="app oculto" id="app">
+  <nav class="menu" aria-label="Principal">
+    <div class="marca"><span class="logo" aria-hidden="true">H</span><span><small>Dashboard</small>Liverpool</span></div>
+    <div class="principal" id="menu"></div>
+    <div class="extra" id="extra">
+      <p>Más</p>
+      <button data-pestana="carga" data-ic="cam">Subir tickets</button>
+      <button data-pestana="historial" data-ic="his" class="oculto">Historial del bot</button>
+      <a id="b-volver" href="/admin" data-ic="aju" class="oculto">Regresar a Administración</a>
+      <div class="quien"><i id="q-ini" aria-hidden="true"></i><span id="q-nom"></span><button id="b-salir" aria-label="Salir" title="Salir" data-ic="sal"></button></div>
     </div>
-    <p class="nota" style="margin:12px 0 0">¿Eres gerente o administrador? <a href="/admin">Entra con tu usuario</a> y vuelve a esta página.</p>
-  </section>
+  </nav>
+  <div class="velo" id="velo"></div>
 
-  <div class="pestanas oculto" id="pestanas">
-    <button class="activa" data-pestana="reportes">Ventas</button>
-    <button data-pestana="facturas">Facturas</button>
-    <button data-pestana="citas">Citas por ticket</button>
-    <button data-pestana="sesiones">Sesiones</button>
-    <button data-pestana="movimientos">Movimientos de inventario</button>
-    <button data-pestana="inventario" class="oculto">Subir inventario</button>
-    <button data-pestana="asistencia">Asistencia</button>
-    <button data-pestana="carga">Subir tickets</button>
-    <button data-pestana="historial" data-admin class="oculto">Historial del bot</button>
-  </div>
-
-  <section class="panel oculto" id="p-filtros">
-    <div class="filtros">
-      <label>Desde<input id="desde" type="date"></label>
-      <label>Hasta<input id="hasta" type="date"></label>
-      <label>Tienda<select id="tienda"><option value="">Todas</option></select></label>
-      <button class="primario" id="b-ver">Ver reporte</button>
-      <a class="boton secundario" id="b-excel" aria-disabled="true" href="#">⬇ Descargar Excel</a>
-      <button class="secundario" id="b-salir" style="margin-left:auto">Salir</button>
-    </div>
-    <div class="atajos">
-      <button data-rango="hoy">Hoy</button><button data-rango="ayer">Ayer</button>
-      <button data-rango="semana">Esta semana</button><button data-rango="mes">Este mes</button><button data-rango="mes-pasado">Mes pasado</button>
-    </div>
-  </section>
-
-  <div id="v-reportes">
-
-  <p class="error" id="e-reporte"></p>
-
-  <div id="resultado" class="oculto">
-    <section class="panel"><div class="cifras" id="cifras"></div><p class="nota" id="nota-campos"></p></section>
-    <section class="panel"><h2>Por día y tienda</h2><table id="t-dia"></table></section>
-    <section class="panel"><h2>Por vendedor</h2><table id="t-vend"></table></section>
-    <section class="panel"><h2>Tickets por revisar</h2><p class="nota">Toca uno para ver la foto junto a los datos, corregirlos o confirmar que están bien.</p><div style="overflow-x:auto"><table id="t-rev"></table></div><p class="nota" id="rev-n"></p></section>
-  </div>
-  </div>
-
-  <div id="v-facturas" class="oculto">
-    <p class="error" id="e-fac"></p>
-    <section class="panel oculto" data-admin>
-      <h2>Subir facturas</h2>
-      <p class="nota" style="margin-top:-6px">Sube la lista en Excel o CSV. El sistema busca las columnas; tú confirmas antes de guardar. Subir el mismo archivo dos veces no duplica nada.</p>
-      <div class="zona" id="f-zona" tabindex="0" role="button">Arrastra aquí la lista de facturas o <u>haz clic para elegirla</u></div>
-      <input type="file" id="f-archivo" accept=".xlsx,.csv,.txt" class="oculto">
-      <p class="error" id="e-sub"></p><div id="f-mapa"></div><div id="f-lotes"></div>
-    </section>
-    <section class="panel"><div class="cifras filtro-cifras" id="f-cifras"></div><p class="nota" id="f-nota"></p></section>
-    <section class="panel"><h2>Por tipo de venta</h2><div style="overflow-x:auto"><table id="t-ftipo"></table></div></section>
-    <section class="panel"><h2 id="f-titulo">Facturas</h2>
-      <div class="filtros" style="margin-bottom:12px"><label>Buscar<input id="f-q" placeholder="Dcto, folio, producto, monto" style="min-width:260px"></label></div>
-      <div style="overflow-x:auto"><table id="t-fac"></table></div><p class="nota" id="f-cuantas"></p></section>
-  </div>
-
-  <div id="v-citas" class="oculto">
-    <p class="error" id="e-cit"></p>
-    <section class="panel"><div class="cifras" id="k-cifras"></div><p class="nota">Las fechas de arriba son las de compra. Las sesiones cuentan aunque se hayan aplicado después.</p></section>
-    <section class="panel"><h2>Tickets de servicio</h2>
-      <div class="filtros" style="margin-bottom:12px"><label>Buscar<input id="k-q" placeholder="Dcto, cliente o servicio" style="min-width:260px"></label><label>Estado<select id="k-estado"></select></label></div>
-      <div style="overflow-x:auto"><table id="t-cit"></table></div><p class="nota" id="k-cuantas"></p></section>
-    <section class="panel"><h2>Sesiones que incluye cada servicio</h2><p class="nota">"Por confirmar" es lo que más se repite en sus hojas de servicio. Corrígelo o confírmalo: de aquí salen las pendientes.</p><div style="overflow-x:auto"><table id="t-ser"></table></div></section>
-    <section class="panel"><h2>Sesiones aplicadas sin ticket</h2><p class="nota">Paquetes comprados antes de tener tickets, o con el Dcto mal leído.</p><div style="overflow-x:auto"><table id="t-sin"></table></div><p class="nota" id="k-sin"></p></section>
-  </div>
-
-  <div id="v-sesiones" class="oculto">
-    <p class="error" id="e-ses"></p>
-    <section class="panel"><div class="cifras" id="z-cifras"></div><p class="nota">Se paga $1 por minuto a quien dio la sesión, con firma del cliente. Regalo y cortesía no se pagan.</p></section>
-    <section class="panel"><h2>Pago por persona</h2><div style="overflow-x:auto"><table id="t-zper"></table></div></section>
-    <section class="panel"><h2>Por semana</h2><p class="nota">De lunes a domingo. Si el periodo empieza o termina a media semana, solo cuenta los días que elegiste.</p><div style="overflow-x:auto"><table id="t-zsem"></table></div></section>
-    <section class="panel"><h2>Sesiones</h2>
-      <div class="filtros" style="margin-bottom:12px"><label>Buscar<input id="z-q" placeholder="Persona, cliente, Dcto o servicio" style="min-width:260px"></label><label>Mostrar<select id="z-tipo"><option value="">Todas</option><option value="30">30 minutos</option><option value="50">50 minutos</option><option value="60">60 minutos</option><option value="gratis">Regalo y cortesía</option><option value="sinpago">Sin pago, por revisar</option><option value="auto">Autorizadas o corregidas</option></select></label></div>
-      <div style="overflow-x:auto"><table id="t-zses"></table></div><p class="nota" id="z-n"></p></section>
-  </div>
-
-  <div id="v-movimientos" class="oculto">
-    <p class="error" id="e-mov"></p>
-    <section class="panel"><div class="cifras" id="m-cifras"></div></section>
-    <section class="panel"><h2>Qué pasó con cada producto</h2><p class="nota">Toca un producto para ver solo sus movimientos. "Hay hoy" es la existencia actual, no la del final del periodo.</p><div style="overflow-x:auto"><table id="t-prod"></table></div></section>
-    <section class="panel" id="m-lista"><h2>Movimientos</h2>
-      <div class="filtros" style="margin-bottom:12px"><label>Buscar<input id="m-q" placeholder="Producto, persona, motivo o folio" style="min-width:280px"></label><label>Qué pasó<select id="m-tipo"><option value="">Todo</option></select></label><button class="secundario oculto" id="m-quitar"></button></div>
-      <div style="overflow-x:auto"><table id="t-mov"></table></div><p class="nota" id="m-nota"></p></section>
-  </div>
-
-  <div id="v-asistencia" class="oculto">
-    <p class="error" id="e-asi"></p>
-    <section class="panel"><div class="cifras" id="a-cifras"></div></section>
-    <section class="panel"><h2>Entradas y salidas</h2><p class="nota">Las horas van de la entrada a la salida; no descuentan la comida. "Sin salida": el gerente puede poner la hora desde la tablet, en Check in.</p><div style="overflow-x:auto"><table id="t-asi"></table></div></section>
-  </div>
-
-  <div id="v-inventario" class="oculto">
-    <section class="panel"><h2>1. Descarga el Excel</h2>
-      <p class="nota" style="margin-top:-6px">Trae los productos, insumos, regalos y tester, con lo que hay en el sistema. Una hoja por tienda.</p>
-      <div id="n-tiendas" style="display:flex;flex-wrap:wrap;gap:8px 18px;margin:12px 0"></div>
-      <button type="button" class="primario" id="n-bajar" disabled>⬇ Descargar Excel</button><p class="error" id="e-inv"></p></section>
-    <section class="panel"><h2>2. Súbelo con lo que se contó</h2>
-      <p class="nota" style="margin-top:-6px">Llena solo la columna "Contado". Lo vacío no cambia; si no hay, escribe 0. Primero ves las diferencias: nada se guarda hasta que lo confirmes.</p>
-      <div class="zona" id="n-zona" tabindex="0" role="button">Arrastra aquí el Excel o <u>haz clic para elegirlo</u></div>
-      <input type="file" id="n-archivo" accept=".xlsx" class="oculto"><p class="error" id="e-sinv"></p></section>
-    <div id="n-previa"></div>
-  </div>
-
-  <div id="v-historial" class="oculto">
-    <section class="panel"><h2>Cargar el historial del bot de WhatsApp</h2>
-      <p class="nota" style="margin-top:-6px">En Google Sheets: Archivo → Descargar → Microsoft Excel (.xlsx), y súbelo aquí. Primero ves cuánto entraría; nada se guarda hasta que lo confirmes. No mueve inventario y lo que ya existe no se repite.</p>
-      <div class="zona" id="h-zona" tabindex="0" role="button">Arrastra aquí el Excel o <u>haz clic para elegirlo</u></div>
-      <input type="file" id="h-archivo" accept=".xlsx" class="oculto">
-      <p class="error" id="e-his"></p><div id="h-previa"></div></section>
-  </div>
-
-  <div id="v-carga" class="oculto">
-    <section class="panel">
-      <h2>Subir tickets por foto</h2>
-      <p class="nota" style="margin-top:-6px">La IA lee cada foto, tú revisas y corriges, y al final registras. Los tickets que ya estaban (por WhatsApp, la tablet o una carga anterior) se marcan y no se vuelven a registrar.</p>
-      <div class="filtros" style="margin-bottom:14px">
-        <label>Tienda<select id="c-tienda"><option value="">Elige la tienda…</option></select></label>
+  <main>
+    <div class="cargando" id="cargando"><i></i></div>
+    <header class="cab">
+      <h1 id="titulo">Resumen</h1>
+      <div class="filtros" id="p-filtros">
+        <div class="seg" role="group" aria-label="Periodo" id="periodo">
+          <button data-rango="hoy">Hoy</button><button data-rango="semana">Semana</button><button data-rango="mes">Mes</button>
+          <button id="b-fechas" aria-expanded="false" aria-controls="fechas">Otras fechas</button>
+        </div>
+        <label><select id="tienda" aria-label="Tienda"><option value="">Todas las tiendas</option></select></label>
+        <a class="boton" id="b-excel" aria-disabled="true" href="#" data-ic="baj">Excel</a>
+        <button class="secundario icono" id="b-act" aria-label="Actualizar" title="Actualizar" data-ic="act"></button>
+        <div class="fechas oculto" id="fechas">
+          <button class="secundario" data-rango="ayer">Ayer</button><button class="secundario" data-rango="mes-pasado">Mes pasado</button>
+          <label>Desde<input id="desde" type="date"></label><label>Hasta<input id="hasta" type="date"></label>
+          <button class="primario" id="b-ver">Ver estas fechas</button>
+        </div>
       </div>
-      <div class="zona" id="c-zona">Arrastra aquí las fotos de los tickets o <u>haz clic para elegirlas</u><br><span class="nota">JPG o PNG · puedes elegir varias a la vez</span></div>
-      <input type="file" id="c-archivos" accept="image/*" multiple class="oculto">
-      <p class="error" id="e-carga"></p>
-    </section>
-    <section class="panel oculto" id="c-panel">
-      <div class="barra">
-        <span id="c-progreso"></span>
-        <span class="total" id="c-total"></span>
-        <span style="margin-left:auto;display:flex;gap:10px">
-          <button class="secundario" id="c-limpiar">Quitar todo</button>
-          <button class="primario" id="c-registrar" disabled>Registrar seleccionados</button>
-        </span>
+    </header>
+    <div class="seg" role="group" aria-label="Vistas" id="pestanas" style="align-self:flex-start"></div>
+    <div id="e-vista" class="oculto" role="alert"><span></span><button class="secundario chico" id="b-reintentar">Reintentar</button></div>
+
+    <div class="cuerpo">
+    <div id="vistas">
+      <div class="vista res oculto" id="v-resumen">
+        <section>
+          <div class="entre"><div><p class="nota" id="r-sub"></p><p class="grande" id="r-total">—</p></div><div class="cifras parejas" id="r-cifras"></div></div>
+          <div class="barras" id="r-barras" role="img"></div>
+          <div class="pie"><span id="r-ini"></span><b id="r-dia"></b><span id="r-fin"></span></div>
+        </section>
+        <section><h2 id="r-tt">Por tienda</h2><div id="r-tiendas"></div></section>
+        <div class="corte"></div>
+        <section><h2>Por atender</h2><div class="pendientes" id="r-pend"></div></section>
+        <section id="r-ses"></section>
       </div>
-      <div style="overflow-x:auto"><table id="t-carga"></table></div>
-    </section>
-  </div>
-</main>
+
+      <div class="grupo oculto" id="g-ventas">
+        <div class="cifras" id="cifras"></div><p class="error" id="nota-campos"></p>
+        <div class="vista" id="v-reportes"><div class="lista"><div class="vend" id="t-vend"></div></div></div>
+        <div class="vista" id="v-dias"><div class="lista"><table id="t-dia"></table></div></div>
+        <div class="vista" id="v-tickets">
+          <div class="barra"><input type="search" id="k-tq" aria-label="Buscar ticket" placeholder="Docto, vendedor, producto o monto"><select id="k-tt" aria-label="Mostrar"><option value="">Todos</option><option>Servicio</option><option>Producto</option><option value="rev">Por revisar</option><option value="can">Cancelados</option></select><p class="nota" id="t-tn"></p></div>
+          <div class="lista"><table id="t-tic"></table></div>
+        </div>
+        <div class="vista" id="v-revisar"><div class="barra"><p class="nota">Toca un ticket para ver su foto, corregirlo o confirmarlo.</p><p class="nota" id="rev-n"></p></div><div class="lista"><table id="t-rev"></table></div></div>
+      </div>
+
+      <div class="vista oculto" id="v-facturas">
+        <div class="cifras filtro-cifras" id="f-cifras"></div>
+        <div class="barra"><div class="seg" role="group" aria-label="Facturas" id="f-partes"><button data-parte="lista" class="activa">Lista</button><button data-parte="tipo">Por tipo de venta</button><button data-parte="subir" data-admin class="oculto">Subir facturas</button></div><input type="search" id="f-q" aria-label="Buscar factura" placeholder="Docto, folio, producto o monto"><p class="nota" id="f-cuantas"></p></div>
+        <p class="nota" id="f-nota"></p>
+        <div class="grupo" id="f-lista"><h2 id="f-titulo">Facturas</h2><div class="lista"><table id="t-fac"></table></div></div>
+        <div class="lista oculto" id="f-tipo"><table id="t-ftipo"></table></div>
+        <div class="lista oculto" id="f-subir">
+          <p class="nota" style="margin-bottom:12px">Sube la lista en Excel o CSV. El sistema busca las columnas y tú confirmas antes de guardar. Subir el mismo archivo dos veces no duplica nada.</p>
+          <div class="zona" id="f-zona" tabindex="0" role="button">Arrastra aquí la lista de facturas o <b>haz clic para elegirla</b></div>
+          <input type="file" id="f-archivo" accept=".xlsx,.csv,.txt"><p class="error" id="e-sub"></p><div id="f-mapa"></div><div id="f-lotes"></div>
+        </div>
+      </div>
+
+      <div class="grupo oculto" id="g-sesiones">
+        <div class="cifras" id="z-cifras"></div>
+        <div class="vista" id="v-sesiones"><p class="nota">Se paga $1 por minuto a quien dio la sesión, con firma del cliente. Toca a una persona para ver sus sesiones.</p><div class="lista"><table id="t-zper"></table></div></div>
+        <div class="vista" id="v-semanas"><p class="nota">De lunes a domingo. Si el periodo empieza o termina a media semana, solo cuenta los días que elegiste.</p><div class="lista"><table id="t-zsem"></table></div></div>
+        <div class="vista" id="v-dadas">
+          <div class="barra"><input type="search" id="z-q" aria-label="Buscar sesión" placeholder="Persona, cliente, Docto o servicio"><select id="z-tipo" aria-label="Mostrar"><option value="">Todas</option><option value="30">30 minutos</option><option value="50">50 minutos</option><option value="60">60 minutos</option><option value="gratis">Regalo y cortesía</option><option value="sinpago">Sin pago, por revisar</option><option value="auto">Autorizadas o corregidas</option></select><p class="nota" id="z-n"></p></div>
+          <div class="lista"><table id="t-zses"></table></div>
+        </div>
+      </div>
+
+      <div class="vista oculto" id="v-citas">
+        <div class="cifras parejas" id="k-cifras"></div>
+        <div class="barra"><div class="seg" role="group" aria-label="Citas por ticket" id="k-partes"><button data-parte="tickets" class="activa">Tickets</button><button data-parte="servicios">Sesiones por servicio <b id="k-ns"></b></button><button data-parte="sin">Sin ticket <b id="k-nt"></b></button></div><input type="search" id="k-q" aria-label="Buscar ticket" placeholder="Docto, cliente o servicio"><select id="k-estado" aria-label="Estado"></select><p class="nota" id="k-cuantas"></p></div>
+        <div class="grupo" id="k-tickets"><p class="nota">Las fechas de arriba son las de compra. Las sesiones cuentan aunque se hayan aplicado después.</p><div class="lista"><table id="t-cit"></table></div></div>
+        <div class="grupo oculto" id="k-servicios"><p class="nota">"Por confirmar" es lo que más se repite en sus hojas de servicio. Corrígelo o confírmalo: de aquí salen las sesiones pendientes.</p><div class="lista"><table id="t-ser"></table></div></div>
+        <div class="grupo oculto" id="k-sinticket"><p class="nota">Paquetes comprados antes de tener tickets, o con el Docto mal leído. <span id="k-sin"></span></p><div class="lista"><table id="t-sin"></table></div></div>
+      </div>
+
+      <div class="vista oculto" id="v-existencias">
+        <div class="barra"><input type="search" id="x-q" aria-label="Buscar artículo" placeholder="Nombre, clave o SKU"><select id="x-tipo" aria-label="Tipo"><option value="">Todo</option><option value="Producto">Productos</option><option value="Insumo">Insumos</option><option value="Regalo">Regalos</option><option value="Tester">Tester</option></select><select id="x-zona" aria-label="Dónde"><option value="0">En tienda</option><option value="1">Merma</option><option value="2">Tester nuevo</option><option value="3">Tester en uso</option></select><select id="x-hay" aria-label="Existencia"><option value="">Con y sin existencia</option><option value="si">Solo lo que hay</option><option value="no">Solo lo que falta</option></select><p class="nota" id="x-n"></p></div>
+        <div class="lista"><table id="t-exi"></table></div>
+      </div>
+
+      <div class="grupo oculto" id="g-movimientos">
+        <div class="cifras parejas" id="m-cifras"></div>
+        <div class="vista" id="v-productos"><p class="nota">Toca un producto para ver solo sus movimientos. "Hay hoy" es la existencia actual, no la del final del periodo.</p><div class="lista"><table id="t-prod"></table></div></div>
+        <div class="vista" id="v-movimientos">
+          <div class="barra"><input type="search" id="m-q" aria-label="Buscar movimiento" placeholder="Producto, persona, motivo o folio"><select id="m-tipo" aria-label="Qué pasó"><option value="">Todo</option></select><button class="secundario oculto" id="m-quitar"></button><p class="nota" id="m-nota"></p></div>
+          <div class="lista"><table id="t-mov"></table></div>
+        </div>
+      </div>
+
+      <div class="vista oculto" id="v-inventario">
+        <p class="oculto" id="n-usuario">Para subir inventario entra con tu usuario de gerente o administrador. <a href="/admin">Entrar con mi usuario</a></p>
+        <ol class="pasos" id="n-pasos"><li><button data-paso="1">Elegir tienda</button></li><li><button data-paso="2">Subir el Excel</button></li><li><button data-paso="3">Revisar y guardar</button></li></ol>
+        <section class="paso" id="n-p1"><h2>¿De qué tienda es el conteo?</h2>
+          <div class="tiendas" id="n-tiendas"></div>
+          <div class="barra"><button type="button" class="primario" id="n-bajar" data-ic="baj" disabled><span>Descargar Excel</span></button><button type="button" class="secundario" id="n-lleno">Ya lo tengo lleno</button></div>
+          <p class="nota">Trae los productos, insumos, regalos y tester con lo que hay en el sistema. Puedes elegir varias tiendas: sale una hoja por cada una.</p><p class="error" id="e-inv" role="alert"></p></section>
+        <section class="paso oculto" id="n-p2">
+          <div class="zona alta" id="n-zona" tabindex="0" role="button" data-ic="sub"><span><b>Arrastra aquí el Excel lleno</b>o haz clic para elegirlo</span></div>
+          <input type="file" id="n-archivo" accept=".xlsx"><p class="error" id="e-sinv" role="alert"></p>
+          <p class="nota">Llena solo la columna "Contado". Lo vacío no cambia; si no hay, escribe 0. Primero ves las diferencias: nada se guarda hasta que lo confirmes.</p></section>
+        <section class="paso oculto" id="n-p3"><div id="n-previa" style="display:flex;flex-direction:column;gap:16px"></div><div><button type="button" class="secundario" id="n-otro">Subir otro archivo</button></div></section>
+      </div>
+
+      <div class="vista oculto" id="v-asistencia">
+        <div class="cifras" id="a-cifras"></div>
+        <div class="barra"><input type="search" id="a-q" aria-label="Buscar persona" placeholder="Persona"><select id="a-estado" aria-label="Estado"><option value="">Todos</option><option>Completo</option><option>En la isla</option><option>Sin salida</option><option>Sin dato</option></select><p class="nota">Las horas no descuentan la comida. "Sin salida": el gerente pone la hora desde la tablet, en Check in.</p></div>
+        <div class="lista"><table id="t-asi"></table></div>
+      </div>
+
+      <div class="vista oculto" id="v-historial">
+        <p class="nota">En Google Sheets: Archivo, Descargar, Microsoft Excel (.xlsx), y súbelo aquí. Primero ves cuánto entraría; nada se guarda hasta que lo confirmes. No mueve inventario y lo que ya existe no se repite.</p>
+        <div class="zona alta" id="h-zona" tabindex="0" role="button" data-ic="sub"><span><b>Arrastra aquí el Excel del bot</b>o haz clic para elegirlo</span></div>
+        <input type="file" id="h-archivo" accept=".xlsx"><p class="error" id="e-his" role="alert"></p><div id="h-previa"></div>
+      </div>
+
+      <div class="vista oculto" id="v-carga">
+        <div class="tarjeta oculto" id="c-clave"><form class="filtros" id="c-form" style="align-items:flex-end"><label>Para subir tickets escribe la clave de reportes<input id="c-llave" type="password" autocomplete="current-password"></label><button class="primario">Continuar</button></form><p class="error" id="e-cllave" role="alert"></p></div>
+        <div class="grupo" id="c-todo">
+          <p class="nota">La IA lee cada foto, tú revisas y corriges, y al final registras. Los tickets que ya estaban se marcan y no se vuelven a registrar.</p>
+          <div class="barra"><select id="c-tienda" aria-label="Tienda"><option value="">Elige la tienda…</option></select></div>
+          <div class="zona" id="c-zona" tabindex="0" role="button">Arrastra aquí las fotos de los tickets o <b>haz clic para elegirlas</b><br>JPG o PNG, puedes elegir varias a la vez</div>
+          <input type="file" id="c-archivos" accept="image/*" multiple><p class="error" id="e-carga" role="alert"></p>
+          <div class="grupo oculto" id="c-panel">
+            <div class="barra"><span id="c-progreso"></span><b id="c-total"></b><button class="secundario" id="c-limpiar" style="margin-left:auto">Quitar todo</button><button class="primario" id="c-registrar" disabled>Registrar seleccionados</button></div>
+            <div class="lista"><table id="t-carga"></table></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <aside class="lado oculto" id="lado" aria-label="Detalle" tabindex="-1"></aside>
+    </div>
+  </main>
+</div>
 <script src="/js/pagina-reportes.js"></script>
 <script src="/js/pagina-conciliacion.js"></script>
 <script src="/js/pagina-sesiones.js"></script>
+<script src="/js/pagina-existencias.js"></script>
 <script src="/js/pagina-inventario.js"></script>
 <script src="/js/pagina-revision.js"></script>
+<script src="/js/pagina-resumen.js"></script>
 </body>
 </html>

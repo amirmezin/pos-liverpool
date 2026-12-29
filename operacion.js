@@ -60,7 +60,7 @@ module.exports = function montarOperacion(app, d) {
     } catch (e) { fallo(res, e); }
   });
 
-  const RUTAS_LIBRES = new Set(['/hora', '/version', '/config', '/erpnext/estado', '/tiendas', '/autorizar', '/dispositivo', '/bot/ventas', '/reportes/ventas', '/reportes/tiendas', '/reportes/movimientos', '/reportes/asistencia', '/reportes/facturas', '/reportes/citas', '/reportes/sesiones', '/reportes/sesiones/firma', '/carga/vendedores', '/carga/leer', '/carga/registrar']);
+  const RUTAS_LIBRES = new Set(['/hora', '/version', '/config', '/erpnext/estado', '/tiendas', '/autorizar', '/dispositivo', '/bot/ventas', '/reportes/ventas', '/reportes/tiendas', '/reportes/movimientos', '/reportes/asistencia', '/reportes/facturas', '/reportes/citas', '/reportes/sesiones', '/reportes/sesiones/firma', '/reportes/existencias', '/carga/vendedores', '/carga/leer', '/carga/registrar']);
   async function verificarDispositivo(req, res, next) {
     // /sesion y /admin/* usan sesión de usuario (usuarios.js), no la tablet.
     if (!configurado() || RUTAS_LIBRES.has(req.path) || req.path === '/sesion' || req.path.startsWith('/sesion/') || req.path.startsWith('/admin/') || req.path.startsWith('/conciliacion/') || req.path.startsWith('/revision/')) return next();

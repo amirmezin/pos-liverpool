@@ -4,6 +4,16 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 29 de diciembre de 2026  ·  `v0.33.0`
+
+- El Dashboard Liverpool ya tiene el diseño nuevo: más limpio, con menos scroll y un menú de 5 secciones.
+- Hay un Resumen con las ventas y lo que falta atender.
+- Se agregaron la lista de todos los tickets y las existencias de todas las tiendas.
+- No se quitó ninguna opción. Subir tickets e Historial del bot están en el menú, en "Más".
+- También se puede usar desde el celular.
+
+---
+
 ## 29 de diciembre de 2026  ·  `v0.32.1`
 
 - La página de reportes ahora se llama Dashboard Liverpool. La dirección es la misma.

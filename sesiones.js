@@ -32,7 +32,7 @@ module.exports = function montarSesiones(app, d) {
     const resumen = sesiones.reduce(sumar, vacio()), P = new Map(), S = new Map();
     const en = (m, k, base) => { if (!m.has(k)) m.set(k, Object.assign(vacio(), base)); return m.get(k); };
     sesiones.forEach(x => {
-      sumar(en(P, x.empleado, { persona: x.persona, tiendas: new Set() }), x).tiendas.add(x.tienda);
+      sumar(en(P, x.empleado, { empleado: x.empleado, persona: x.persona, tiendas: new Set() }), x).tiendas.add(x.tienda);
       sumar(en(S, x.semana + '|' + x.empleado, { semana: x.semana, fin: mas(x.semana, 6), persona: x.persona }), x);
     });
     const porPago = (a, b) => b.pago - a.pago || a.persona.localeCompare(b.persona, 'es');

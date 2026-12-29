@@ -298,8 +298,11 @@ module.exports = function montarReportes(app, d) {
         res.set('Content-Disposition', `attachment; filename="ventas.xlsx"; filename*=UTF-8''${encodeURIComponent(nombre)}`);
         return res.send(Buffer.from(buf));
       }
+      // Solo el Dashboard pide la lista completa (la tablet no la necesita).
+      const extra = {};
+      if (req.query.detalle) extra.tickets = datos.activas.concat(datos.canceladas).map(v => ({ folio: v.name, fecha: v.fecha, hora: String(v.hora || '').padStart(8, '0').slice(0, 5), tienda: v.tienda, dcto: v.dcto || '', tipo: v.tipo === 'Mercancía' ? 'Producto' : v.tipo, monto: Number(v.monto) || 0, vendedor: nombreVend(v), productos: v.ticket_productos || '', origen: origenDe(v), cancelada: v.estado === 'Cancelada', motivo: v.motivo_cancelacion || '', revisar: v.problemas || [] })).sort((a, b) => (b.fecha + b.hora + b.folio).localeCompare(a.fecha + a.hora + a.folio));
       res.json({
-        ok: true, filtros, camposTicket: conCamposTicket !== false, resumen: Object.assign({ revisados: datos.activas.filter(v => v.revisado_en).length }, datos.resumen), porDia: datos.porDia, porVendedor: datos.porVendedor,
+        ok: true, ...extra, filtros, camposTicket: conCamposTicket !== false, resumen: Object.assign({ revisados: datos.activas.filter(v => v.revisado_en).length }, datos.resumen), porDia: datos.porDia, porVendedor: datos.porVendedor,
         revisar: datos.activas.filter(v => v.problemas.length).map(v => ({ folio: v.name, fecha: v.fecha, tienda: v.tienda, dcto: v.dcto, monto: Number(v.monto) || 0, vendedor: nombreVend(v), revisar: v.problemas })),
       });
     } catch (e) {
