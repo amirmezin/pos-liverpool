@@ -2,6 +2,11 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.33.1] - 2026-12-29
+
+### Fixed
+- El panel de detalle del Dashboard ya no abre con contorno rosa.
+
 ## [0.33.0] - 2026-12-29
 
 ### Added

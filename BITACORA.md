@@ -4,7 +4,7 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
-## 29 de diciembre de 2026  ·  `v0.33.0`
+## 29 de diciembre de 2026  ·  `v0.33.1`
 
 - El Dashboard Liverpool ya tiene el diseño nuevo: más limpio, con menos scroll y un menú de 5 secciones.
 - Hay un Resumen con las ventas y lo que falta atender.

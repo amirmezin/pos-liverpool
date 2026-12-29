@@ -142,6 +142,7 @@ button.linea { width: 100%; padding: 0 8px; margin: 0 -8px; width: calc(100% + 1
 
 /* ── Panel lateral ── */
 .lado { width: 372px; flex: none; background: #fff; border: 1px solid var(--linea); border-radius: 20px; padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; animation: entra .32s var(--e) both; }
+.lado:focus { outline: none; }
 .lado header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; } .lado h2 { font-size: 21px; padding-top: 8px; }
 .foto { height: 210px; flex: none; width: 100%; padding: 0; border-radius: 14px; background: #efeef1; color: var(--gris); font-weight: 400; overflow: hidden; white-space: normal; } .foto img { width: 100%; height: 100%; object-fit: contain; }
 .dato { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-top: 1px solid var(--linea); } .dato span { color: var(--gris); flex: none; } .dato b { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
