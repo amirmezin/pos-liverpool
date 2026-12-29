@@ -44,13 +44,13 @@ module.exports = function montarMantenimiento(app, d) {
     if (await estado(tienda)) await erp(url('Inventario Liverpool', tienda), { method: 'PUT', body: JSON.stringify(datos) });
     else await erp(url('Inventario Liverpool'), { method: 'POST', body: JSON.stringify(Object.assign({ tienda }, datos)) });
   }
-  const almacenes = (t) => [`${t} - HYS`, `Merma ${t} - HYS`, `Tester ${t} - HYS`];
+  const almacenes = (t) => [`${t} - HYS`, `Merma ${t} - HYS`, `Tester ${t} - HYS`, `Tester nuevo ${t} - HYS`];
 
   // ── Qué se puede limpiar. El orden importa: primero lo que apunta a otros. ──
   const porTienda = (dt, campo) => (t, corte) => listaERP(dt, ['name'], [[campo || 'tienda', '=', t]].concat(corte ? [['creation', '<=', corte]] : []), LIM);
   const ventas = (delBot) => async (t, corte) => (await listaERP('Venta Liverpool', ['name', 'origen', 'entrada_inventario'], [['tienda', '=', t]].concat(corte ? [['creation', '<=', corte]] : []), LIM)).filter(v => DEL_BOT.includes(v.origen || '') === delBot);
   // Los de captura del POS; lo hecho directo en ERPNext no se toca.
-  const DEL_POS = /^(Venta |Cortesía |Conteo de inventario|Recepción|Baja desde el POS)/;
+  const DEL_POS = /^(Venta |Cortesía |Conteo de inventario|Recepción|Baja desde el POS|Tester abierto)/;
   async function movimientos(t, corte) {
     const pedir = (lado) => listaERP('Stock Entry', ['name', 'posting_date', 'posting_time', 'creation', 'remarks'], [['Stock Entry', 'docstatus', '=', 1], ['Stock Entry Detail', lado, 'in', almacenes(t)]].concat(corte ? [['Stock Entry', 'creation', '<=', corte]] : []), LIM);
     const m = new Map(); (await Promise.all([pedir('s_warehouse'), pedir('t_warehouse')])).flat().forEach(x => m.set(x.name, x));

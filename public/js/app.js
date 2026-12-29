@@ -561,11 +561,14 @@
   // ── VENTANA: Registrar cortesía ────────────────────────────────────────
   async function modalCortesia() {
     const [insumos, vendedores] = await Promise.all([Datos.insumos(), opcionesVendedoresHoy()]);
+    const regalos = insumos.filter(n => n.regalo), usados = insumos.filter(n => !n.regalo);
+    const lista = (l) => opcionesHTML(l.map(n => typeof n === 'string' ? { valor: n, texto: n } : { valor: n.codigo, texto: n.nombre }), { cols: 1, caja: true });
+    const sub = (t) => '<span style="display:block;font-size:14px;font-weight:800;color:var(--gris);padding:8px 2px 6px">' + t + '</span>';
     const v = abrirModal(encModal('regalo', 'Registrar cortesía', '') +
       '<div class="v-cols"><div class="col">' +
       '<div class="grupo"><span class="etiqueta">A nombre de <small>Vendedores con check in hoy</small></span>' + (vendedores.length ? '<div id="g-vend">' + opcionesHTML(vendedores.map(x => ({ valor: x.id, texto: x.nombre, avatar: x })), { cols: 2 }) + '</div>' : sinCheckinHTML()) + '</div>' +
       '</div><div class="sep"></div><div class="col">' +
-      '<div class="grupo"><span class="etiqueta">Insumos usados <span class="contador" id="t-cont">0 seleccionados</span></span><div class="lista-scroll" id="g-ins">' + (insumos.length ? opcionesHTML(insumos.map(n => typeof n === 'string' ? { valor: n, texto: n } : { valor: n.codigo, texto: n.nombre }), { cols: 1, caja: true }) : '<div class="vacio">No hay insumos. En ERPNext, asigna los insumos al grupo <b>Insumos Liverpool</b>.</div>') + '</div></div>' +
+      '<div class="grupo"><span class="etiqueta">Lo que se dio <span class="contador" id="t-cont">0 seleccionados</span></span><div class="lista-scroll" id="g-ins">' + (insumos.length ? (regalos.length ? sub('Regalos') + lista(regalos) + sub('Insumos usados') : '') + lista(usados) : '<div class="vacio">No hay insumos. En ERPNext, asigna los insumos al grupo <b>Insumos Liverpool</b>.</div>') + '</div></div>' +
       '</div></div>' +
       '<div class="v-pie"><button class="btn sec" data-cerrar>Cancelar</button><button class="btn pri" id="b-ok" disabled>Registrar cortesía</button></div>');
     const getVend = vendedores.length ? activarOpciones($('#g-vend', v), false, validar) : () => null;
@@ -586,6 +589,9 @@
     const marcas = (c) => '<span class="check"' + (c.pendiente ? ' title="Guardado en la tablet, falta subirlo"' : '') + '>' + (c.pendiente ? '↑ ' : '✓ ') + c.hora + (c.salida ? ' – ' + c.salida : '') + '</span>';
     const salieron = checkins.filter(c => c.salida);
     const hoy = Datos.fechaISO();
+    // Los demás días de la semana también muestran a qué hora entró y salió cada quien.
+    const semana = await Datos.checkinsSemana(h.dias[0].fecha).catch(() => ({}));
+    const registroDe = (id, fecha) => (fecha === hoy ? checkins : semana[fecha] || []).find(c => c.vendedorId === id);
     const idxHoy = h.dias.findIndex(d => d.fecha === hoy);
     const esperados = idxHoy >= 0 ? h.filas.filter(f => f.turnos[idxHoy] && f.vendedor.rol !== 'gerente').length : 0;
     const registrados = checkins.length;
@@ -597,10 +603,10 @@
       h.dias.map(d => '<span class="dia-cab ' + (d.fecha === hoy ? 'hoy' : '') + '"><b>' + d.nombre + '</b><span>' + d.num + '</span></span>').join('') +
       h.filas.filter(f => f.vendedor.rol !== 'gerente').map(f => '<span class="persona" style="padding:6px 4px">' + avatar(f.vendedor) + '<span class="nom-horario" title="' + esc(f.vendedor.nombre) + '">' + esc(f.vendedor.corto || f.vendedor.nombre) + '</span></span>' +
         f.turnos.map((t, i) => {
-          if (!t) return '<span class="celda descanso">Descanso</span>';
-          if (t.sinHorario) { const esHoy0 = h.dias[i].fecha === hoy; const chk0 = esHoy0 && checkins.find(c => c.vendedorId === f.vendedor.id); return '<span class="celda ' + (esHoy0 ? 'hoy' : '') + '" style="color:var(--gris);min-height:52px" title="Sin horario cargado">—' + (chk0 ? marcas(chk0) : '') + '</span>'; }
+          if (!t) { const d = registroDe(f.vendedor.id, h.dias[i].fecha); return '<span class="celda descanso">Descanso' + (d ? marcas(d) : '') + '</span>'; }
+          if (t.sinHorario) { const esHoy0 = h.dias[i].fecha === hoy; const chk0 = registroDe(f.vendedor.id, h.dias[i].fecha); return '<span class="celda ' + (esHoy0 ? 'hoy' : '') + '" style="color:var(--gris);min-height:52px" title="Sin horario cargado">' + (chk0 ? marcas(chk0) : '—') + '</span>'; }
           const esHoy = h.dias[i].fecha === hoy;
-          const chk = esHoy && checkins.find(c => c.vendedorId === f.vendedor.id);
+          const chk = registroDe(f.vendedor.id, h.dias[i].fecha);
           return '<span class="celda ' + (esHoy ? 'hoy' : '') + '">' + t.entrada + '<small>' + t.salida + '</small>' + (chk ? marcas(chk) : '') + '</span>';
         }).join('')).join('') +
       '</div>' + (function () {
@@ -933,7 +939,7 @@
       '<div class="citas">' + (citas.map(c => { const e = estadoDe(c); return '<div class="cita"><span class="hora">' + esc(c.hora) + '</span><button type="button" class="cita-tarj ' + (e === 'Realizada' ? 'hecha' : (e === 'Agendada' ? '' : 'apagada')) + '" data-cita="' + esc(c.id) + '"><span class="marca"></span><span style="flex-grow:1;min-width:0"><span class="nom">' + esc(c.cliente) + '</span><span class="etqs">' + etqs(c) + '</span></span><span class="estado">' + (e === 'Realizada' ? ico('palomita', 18, 3) : '') + esc(ESTADO_TXT[e] || e) + '</span></button></div>'; }).join('') || '<div class="vacio">No hay citas para este día. Usa “Nueva cita” para agendar.</div>') + '</div>' +
       '</section><aside class="lado">' +
       '<button type="button" class="mosaico primario" id="b-nueva-cita"><span class="ico" style="width:80px;height:80px">' + ico('calendario', 40) + '</span><span><span class="tit" style="font-size:30px">Nueva cita</span><span class="sub" style="display:block">Agenda un facial a un cliente</span></span></button>' +
-      '<button type="button" class="mosaico" id="b-sincita" style="min-height:0;flex-direction:row;align-items:center;gap:14px;justify-content:flex-start"><span class="ico" style="width:56px;height:56px">' + ico('facial', 30) + '</span><span><span class="tit" style="font-size:20px">Registrar sesión</span><span class="sub" style="display:block">Con foto de la tarjeta o a mano</span></span></button>' +
+      '<button type="button" class="mosaico" id="b-sincita" style="min-height:0;flex-direction:row;align-items:center;gap:14px;justify-content:flex-start"><span class="ico" style="width:56px;height:56px">' + ico('facial', 30) + '</span><span><span class="tit" style="font-size:20px">Registrar sesión</span><span class="sub" style="display:block">Con foto del voucher de seguimiento o a mano</span></span></button>' +
       '<button type="button" class="mosaico" id="b-hoja" style="min-height:0;flex-direction:row;align-items:center;gap:14px;justify-content:flex-start"><span class="ico" style="width:56px;height:56px">' + ico('portapapeles', 30) + '</span><span><span class="tit" style="font-size:20px">Hoja de sesiones</span><span class="sub" style="display:block">Lo del día y el total por persona</span></span></button>' +
       '<div class="panel" style="padding:20px 22px;border-radius:24px;gap:14px;flex-grow:0"><span style="font-size:15px;font-weight:800;color:var(--tinta-2)">Resumen del día</span><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><div class="cifra" style="background:var(--verde-bg)"><span style="color:var(--verde-txt)">Realizadas</span><span style="color:var(--verde-txt)">' + (cuenta('Realizada') + sinCita.filter(c => estadoDe(c) === 'Realizada').length) + '</span></div><div class="cifra"><span style="color:var(--acento-txt)">Pendientes</span><span style="color:var(--acento-txt)">' + cuenta('Agendada') + '</span></div></div><span style="font-size:14px;font-weight:600;color:var(--gris)">Sin cita: ' + sinCita.filter(c => estadoDe(c) === 'Realizada').length + ' · No asistió: ' + cuenta('No asistió') + ' · Canceladas: ' + cuenta('Cancelada') + '</span></div>' +
       '</aside></main>';
@@ -1053,7 +1059,7 @@
     try { [gente, lugares, servicios] = await Promise.all([corregir || otroDia ? Datos.vendedores() : opcionesVendedoresHoy(), Datos.lugares(), Datos.serviciosAgenda()]); } catch (e) { aviso('No se pudo leer el catálogo: ' + e.message); }
     const s = (corregir && c.sesion) || {}, r = (corregir && c.realizado) || {};
     const srvs = servicios.slice(); if (c && c.servicio && !srvs.some(x => x.codigo === c.servicioCodigo)) srvs.unshift({ codigo: c.servicioCodigo || '', nombre: c.servicio, minutos: null, suelto: true });
-    const v = abrirModal(encModal('facial', corregir ? 'Corregir sesión' : 'Registrar sesión', c ? c.cliente + ' · ' + c.hora + (otroDia ? ' del ' + fechaLarga(new Date(c.fecha + 'T12:00:00')) : '') : 'Con foto de la tarjeta o a mano').replace('<button class="cerrar"', (corregir ? '' : '<label class="btn pri foto-tarjeta">' + ico('camara', 22) + '<span id="s-ftxt">Foto de la tarjeta</span><input type="file" accept="image/*" capture="environment" hidden id="s-foto"></label>') + '<button class="cerrar"') +
+    const v = abrirModal(encModal('facial', corregir ? 'Corregir sesión' : 'Registrar sesión', c ? c.cliente + ' · ' + c.hora + (otroDia ? ' del ' + fechaLarga(new Date(c.fecha + 'T12:00:00')) : '') : 'Con foto del voucher de seguimiento o a mano').replace('<button class="cerrar"', (corregir ? '' : '<label class="btn pri foto-tarjeta">' + ico('camara', 22) + '<span id="s-ftxt">Foto del voucher de seguimiento</span><input type="file" accept="image/*" capture="environment" hidden id="s-foto"></label>') + '<button class="cerrar"') +
       '<div class="v-cols"><div class="col">' +
       (c && !corregir ? '' : '<div class="grupo"><label class="etiqueta" for="s-cli">Cliente</label><input id="s-cli" class="campo" maxlength="120" autocomplete="off" placeholder="Nombre completo"></div>') +
       '<div class="grupo"><span class="etiqueta">Tipo de sesión</span><div id="s-tipo">' + opcionesHTML(TIPOS_SESION.map(t => ({ valor: t, texto: t })), { cols: 3, centro: true }) + '</div></div>' +
@@ -1097,7 +1103,7 @@
     }
     E('s-dcto').addEventListener('input', buscar); E('s-srv').addEventListener('change', () => { verMin(); cambio(); });
     $$('input.campo', v).forEach(i => i.addEventListener('input', cambio));
-    // La foto de la tarjeta (o del ticket) llena lo que se pueda leer; la
+    // La foto del voucher de seguimiento (o del ticket) llena lo que se pueda leer; la
     // persona revisa y el cliente firma igual en la tablet.
     const decir = (t) => { if (!razones) E('s-aviso').innerHTML = t ? cajaAviso(t) : ''; };
     async function usarFoto(f) {
@@ -1105,7 +1111,7 @@
       const x = await Datos.leerTarjeta(f); if (!v.isConnected || foto !== f) return;
       E('s-ftxt').textContent = 'Repetir foto';
       if (!x.ok) return decir('No se pudo leer la foto (' + esc(x.error || 'error') + '). Captura los datos a mano; la foto se guarda de todos modos.');
-      if (x.que === 'otro') { foto = ''; return decir('La foto no parece una tarjeta ni un ticket. Tómala otra vez o captura los datos a mano.'); }
+      if (x.que === 'otro') { foto = ''; return decir('La foto no parece un voucher de seguimiento ni un ticket. Tómala otra vez o captura los datos a mano.'); }
       if (!c && x.dcto) { // si ese cliente tiene cita hoy, se cierra esa cita
         const cita = await Datos.citasDe().then(l => l.find(y => estadoDe(y) === 'Agendada' && mismoDcto(y.dcto, x.dcto)), () => null);
         if (!v.isConnected || foto !== f) return;
@@ -1117,17 +1123,17 @@
     function llenar(x) {
       const dudas = [], sin = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
       if (E('s-cli') && x.cliente) E('s-cli').value = x.cliente;
-      if (c && c.dcto && x.dcto && !mismoDcto(c.dcto, x.dcto)) dudas.push('La cita dice Dcto ' + esc(c.dcto) + ' y la tarjeta ' + esc(x.dcto) + '.');
+      if (c && c.dcto && x.dcto && !mismoDcto(c.dcto, x.dcto)) dudas.push('La cita dice Dcto ' + esc(c.dcto) + ' y el voucher ' + esc(x.dcto) + '.');
       if (x.dcto) E('s-dcto').value = x.dcto;
       if (x.total) E('s-tot').value = x.total;
       if (x.numero) E('s-num').value = x.numero;
       if (x.servicio && srvs.some(y => y.codigo === x.servicio)) { E('s-srv').value = x.servicio; verMin(); }
       else if (x.servicioLeido && !srv()) dudas.push('Elige el servicio: la foto dice "' + esc(x.servicioLeido) + '".');
       if (pideMin && x.minutos) elegir('s-min', x.minutos);
-      const s1 = srv(); if (s1 && s1.minutos && x.minutos && s1.minutos !== x.minutos) dudas.push('La tarjeta marca ' + x.minutos + ' minutos y el servicio es de ' + s1.minutos + '.');
+      const s1 = srv(); if (s1 && s1.minutos && x.minutos && s1.minutos !== x.minutos) dudas.push('El voucher marca ' + x.minutos + ' minutos y el servicio es de ' + s1.minutos + '.');
       const lug = x.lugar ? lugares.filter(l => sin(l).includes(x.lugar)) : []; if (lug.length === 1) elegir('s-lug', lug[0]);
       if (x.facialista) { const w = sin(x.facialista).split(/\s+/).filter(y => y.length > 2), q = gente.filter(g => w.length && w.every(y => sin(g.nombre).split(' ').some(z => z.startsWith(y)))); if (q.length === 1 && !getQ()) elegir('s-quien', q[0].id); }
-      if (x.terminada) dudas.push('Según la tarjeta ya se dieron todas las sesiones del paquete.');
+      if (x.terminada) dudas.push('Según el voucher ya se dieron todas las sesiones del paquete.');
       if (x.dudas) dudas.push(esc(x.dudas.replace(/\.?$/, '.')));
       cambio(); decir('<b>Revisa los datos leídos de la foto.</b> ' + dudas.join(' ')); if (x.dcto) buscar();
     }
@@ -1219,11 +1225,11 @@
     const pill = (estadoInv && estadoInv.bloqueado ? ico('candado', 20) + 'Bloqueado · ' : ico('reloj', 20)) + (ult ? 'Último conteo: ' + esc(ult) : 'Sin conteo todavía');
     app.innerHTML = encabezado('Inventario', Datos.tienda().nombre, { atras: true, derecha: '<span class="pildora"><span style="color:var(--acento-osc);display:flex;align-items:center;gap:6px">' + pill + '</span></span>' }) + bandaPruebas() +
       '<main class="rejilla-inicio">' +
-      mosaico({ href: '#/existencias/insumos', icono: 'matraz', titulo: 'Existencias insumos', sub: 'Lo que hay para cabina y servicios' }) +
+      mosaico({ href: '#/existencias/insumos', icono: 'matraz', titulo: 'Existencias insumos', sub: 'Material de cabina y regalos' }) +
       mosaico({ href: '#/existencias/mercancia', icono: 'caja', titulo: 'Existencias productos', sub: 'Producto para venta en la isla' }) +
       mosaico({ id: 'b-contar', clase: 'primario', icono: 'portapapeles', titulo: 'Contar inventario', sub: 'Insumos, productos, merma, tester o total' }) +
       mosaico({ href: '#/existencias/merma', icono: 'alerta', titulo: 'Existencias merma', sub: 'Producto dañado o no vendible' }) +
-      mosaico({ href: '#/existencias/tester', icono: 'etiqueta', titulo: 'Existencias tester', sub: 'Abierto para mostrar, no se vende' }) +
+      mosaico({ href: '#/existencias/tester', icono: 'etiqueta', titulo: 'Control de tester', sub: 'Cerrados y abiertos, día por día' }) +
       mosaico({ id: 'b-recibir', icono: 'camion', titulo: 'Recibir', sub: 'Productos, insumos, tester o merma' }) +
       mosaico({ id: 'b-baja', clase: 'peligro', icono: 'basura', titulo: 'Tester o baja', sub: 'Pasar a tester, a merma o sacar · PIN de gerente' }) +
       mosaico({ id: 'b-movs', icono: 'grafica', titulo: 'Movimientos', sub: 'Qué entró, qué salió y quién · PIN de gerente' }) +
@@ -1253,7 +1259,7 @@
     function pintar() {
       const q = $('#mv-q', v).value.trim().toLowerCase();
       const l = movs.filter(m => !q || [m.producto, m.quien, m.detalle, m.tipo, m.sku].join(' ').toLowerCase().includes(q));
-      $('#mv-l', v).innerHTML = l.slice(0, 200).map(m => '<div class="op" style="justify-content:space-between;cursor:default;gap:12px' + (m.cancelado ? ';opacity:.55' : '') + '"><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span>' + esc(m.producto) + '</span><span style="font-size:13px;font-weight:600;color:var(--gris)">' + esc([m.fecha.slice(8, 10) + '/' + m.fecha.slice(5, 7) + ' ' + m.hora, m.tipo, m.quien, m.detalle].filter(Boolean).join(' · ')) + '</span></span><b style="flex-shrink:0;font-size:18px;color:' + (m.cambio < 0 ? 'var(--rojo)' : 'var(--verde)') + '">' + (m.tipo === 'Sin descontar' ? '0' : num(m.cambio)) + (m.enTienda || m.tipo === 'Sin descontar' ? '' : '<small style="font-size:12px"> ' + (m.enTester ? 'tester' : 'merma') + '</small>') + '</b></div>').join('') || '<div class="vacio">No hay movimientos.</div>';
+      $('#mv-l', v).innerHTML = l.slice(0, 200).map(m => '<div class="op" style="justify-content:space-between;cursor:default;gap:12px' + (m.cancelado ? ';opacity:.55' : '') + '"><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span>' + esc(m.producto) + '</span><span style="font-size:13px;font-weight:600;color:var(--gris)">' + esc([m.fecha.slice(8, 10) + '/' + m.fecha.slice(5, 7) + ' ' + m.hora, m.tipo, m.quien, m.detalle].filter(Boolean).join(' · ')) + '</span></span><b style="flex-shrink:0;font-size:18px;color:' + (m.cambio < 0 ? 'var(--rojo)' : 'var(--verde)') + '">' + (m.tipo === 'Sin descontar' ? '0' : num(m.cambio)) + (m.enTienda || m.tipo === 'Sin descontar' ? '' : '<small style="font-size:12px"> ' + (m.enTesterNuevo ? 'tester nuevo' : m.enTester ? 'tester en uso' : 'merma') + '</small>') + '</b></div>').join('') || '<div class="vacio">No hay movimientos.</div>';
     }
     async function cargar(k) {
       $$('[data-r]', v).forEach(b => b.classList.toggle('sel', b.dataset.r === k));
@@ -1266,14 +1272,14 @@
     $('#mv-q', v).addEventListener('input', pintar);
     cargar('semana');
   }
-  const NOMBRE_TIPO = { insumos: 'Insumos', mercancia: 'Productos', merma: 'Merma', tester: 'Tester', total: 'Inventario total' };
+  const NOMBRE_TIPO = { insumos: 'Insumos', mercancia: 'Productos', merma: 'Merma', tester: 'Tester en uso', testernuevo: 'Tester nuevo', total: 'Inventario total' };
 
   function modalContar() {
-    const ops = [['insumos', 'matraz', 'Material de cabina y servicios'], ['mercancia', 'caja', 'Producto para venta'], ['merma', 'alerta', 'Producto dañado o no vendible'], ['tester', 'etiqueta', 'Abierto para mostrar'], ['total', 'cuadros', 'Todo lo anterior']];
+    const ops = [['insumos', 'matraz', 'Material de cabina y regalos'], ['mercancia', 'caja', 'Producto para venta'], ['merma', 'alerta', 'Producto dañado o no vendible'], ['tester', 'etiqueta', 'Nuevos y en uso'], ['total', 'cuadros', 'Todo lo anterior']];
     const v = abrirModal(encModal('portapapeles', 'Contar inventario', '¿Qué quieres contar?') +
-      '<div class="opciones" id="g-c" style="grid-template-columns:repeat(2,minmax(0,1fr))">' + ops.map(o => '<button type="button" class="op" style="min-height:84px;gap:14px" data-valor="' + o[0] + '"><span class="v-ico">' + ico(o[1], 28) + '</span><span style="display:flex;flex-direction:column"><span style="font-size:18px;font-weight:800">' + NOMBRE_TIPO[o[0]] + '</span><span style="font-size:13px;font-weight:600;color:var(--gris)">' + o[2] + '</span></span></button>').join('') + '</div>' +
+      '<div class="opciones" id="g-c" style="grid-template-columns:repeat(2,minmax(0,1fr))">' + ops.map(o => '<button type="button" class="op" style="min-height:84px;gap:14px" data-valor="' + o[0] + '"><span class="v-ico">' + ico(o[1], 28) + '</span><span style="display:flex;flex-direction:column"><span style="font-size:18px;font-weight:800">' + NOMBRE_CONTEO(o[0]) + '</span><span style="font-size:13px;font-weight:600;color:var(--gris)">' + o[2] + '</span></span></button>').join('') + '</div>' +
       '<div class="v-pie"><button class="btn sec" data-cerrar>Cancelar</button><button class="btn pri" id="b-ok" disabled>Empezar conteo</button></div>', 'chica');
-    const get = activarOpciones($('#g-c', v), false, (t) => { $('#b-ok', v).disabled = false; $('#b-ok', v).textContent = 'Empezar conteo de ' + NOMBRE_TIPO[t].toLowerCase(); });
+    const get = activarOpciones($('#g-c', v), false, (t) => { $('#b-ok', v).disabled = false; $('#b-ok', v).textContent = 'Empezar conteo de ' + NOMBRE_CONTEO(t).toLowerCase(); });
     $('#b-ok', v).addEventListener('click', () => {
       const ir = () => { cerrarModal(); location.hash = '#/conteo/' + get(); };
       if (estadoInv && estadoInv.bloqueado) return pedirClave('El inventario está bloqueado desde el último conteo. Escribe tu contraseña para contar de nuevo.', ir);
@@ -1281,6 +1287,9 @@
     });
   }
 
+  // Insumos trae también regalos; tester, los tester y los productos.
+  const tipoBusqueda = (zona) => (zona === 'insumos' ? 'insumo' : /^tester/.test(zona) ? 'tester' : 'mercancia');
+  const NOMBRE_CONTEO = (t) => (t === 'tester' ? 'Tester' : NOMBRE_TIPO[t]);
   // Buscador de artículos reutilizable: input + resultados; al tocar uno
   // llama a alElegir(articulo).
   function activarBuscador(cont, tipoArticulo, alElegir) {
@@ -1299,13 +1308,19 @@
   }
 
   async function pantallaConteo(tipo) {
-    const tipos = tipo === 'total' ? ['insumos', 'mercancia', 'merma', 'tester'] : [tipo];
+    const tipos = tipo === 'total' ? ['insumos', 'mercancia', 'merma', 'testernuevo', 'tester'] : tipo === 'tester' ? ['testernuevo', 'tester'] : [tipo];
     let listas;
     try { listas = await Promise.all(tipos.map(t => Datos.existencias(t))); } catch (e) { aviso(e.message); listas = tipos.map(() => []); }
     const filas = []; // { t, codigo, nombre, cantidad }
     tipos.forEach((t, k) => listas[k].forEach(e => filas.push({ t, codigo: e.sku, nombre: e.nombre, cantidad: e.cantidad })));
+    // Al contar tester salen todos los registrados, aunque estén en cero.
+    if (tipos.includes('testernuevo')) {
+      const cat = (await Datos.buscarArticulos('tester', '').catch(() => [])).filter(x => x.grupo === 'Tester Liverpool');
+      tipos.filter(t => /^tester/.test(t)).forEach(t => cat.forEach(x => { if (!filas.some(f => f.t === t && f.codigo === x.codigo)) filas.push({ t, codigo: x.codigo, nombre: x.nombre, cantidad: 0 }); }));
+      if (tipo === 'tester') filas.sort((x, y) => x.nombre.localeCompare(y.nombre, 'es') || y.t.localeCompare(x.t));
+    }
     const cols = 'grid-template-columns:minmax(0,1fr) 110px 110px 130px';
-    app.innerHTML = encabezado('Conteo de ' + NOMBRE_TIPO[tipo].toLowerCase(), Datos.tienda().nombre, { atras: '#/inventario', derecha: '<button class="btn pri" id="b-ok" style="flex:none;height:44px">Guardar conteo</button>' }) + bandaPruebas() +
+    app.innerHTML = encabezado('Conteo de ' + NOMBRE_CONTEO(tipo).toLowerCase(), Datos.tienda().nombre, { atras: '#/inventario', derecha: '<button class="btn pri" id="b-ok" style="flex:none;height:44px">Guardar conteo</button>' }) + bandaPruebas() +
       '<main class="cuerpo"><section class="panel crece"><p class="nota">Escribe lo que cuentas físicamente. Lo que dejes vacío no se cambia. La diferencia se ajusta en ERPNext.</p>' +
       '<div class="tabla" id="t-conteo" style="flex-grow:1"></div></section>' +
       '<aside class="lado"><div class="panel" style="flex-grow:1"><span class="etiqueta">Agregar artículo <small>Si no aparece en la lista</small></span>' +
@@ -1321,17 +1336,16 @@
       $$('[data-i]').forEach(inp => inp.addEventListener('input', () => { valores[inp.dataset.i] = inp.value; }));
     }
     pintar();
-    // En zona de insumos busca insumos; en mercancía y merma, productos.
-    rebuscar = activarBuscador($('aside'), () => getZona() === 'insumos' ? 'insumo' : 'mercancia', (a) => {
+    rebuscar = activarBuscador($('aside'), () => tipoBusqueda(getZona()), (a) => {
       const t = getZona();
       if (filas.some(f => f.codigo === a.codigo && f.t === t)) return aviso('Ya está en la lista');
-      filas.unshift({ t, codigo: a.codigo, nombre: a.nombre, cantidad: t === 'merma' || t === 'tester' ? 0 : (a.existencia || 0) });
+      filas.unshift({ t, codigo: a.codigo, nombre: a.nombre, cantidad: t === 'merma' || /^tester/.test(t) ? 0 : (a.existencia || 0) });
       Object.keys(valores).sort((x, y) => y - x).forEach(k => { valores[Number(k) + 1] = valores[k]; delete valores[k]; });
       pintar(); const inp = $('[data-i="0"]'); if (inp) inp.focus();
     });
-    if (tipo === 'insumos') { const i = $('.buscar-art'); i.placeholder = 'Buscar insumo'; }
+    if (tipo === 'insumos') { const i = $('.buscar-art'); i.placeholder = 'Buscar insumo o regalo'; }
     $('#b-ok').addEventListener('click', async () => {
-      const conteos = filas.map((f, i) => ({ codigo: f.codigo, contado: valores[i], zona: f.t === 'merma' || f.t === 'tester' ? f.t : 'tienda', tipoOrigen: f.t })).filter(c => c.contado != null && String(c.contado).trim() !== '').map(c => Object.assign(c, { contado: Number(c.contado) }));
+      const conteos = filas.map((f, i) => ({ codigo: f.codigo, contado: valores[i], zona: f.t === 'merma' || /^tester/.test(f.t) ? f.t : 'tienda', tipoOrigen: f.t })).filter(c => c.contado != null && String(c.contado).trim() !== '').map(c => Object.assign(c, { contado: Number(c.contado) }));
       if (!conteos.length) return aviso('Escribe al menos una cantidad');
       // Confirmación: se muestran las diferencias antes de ajustar y bloquear.
       const difs = filas.map((f, i) => ({ f, c: valores[i] })).filter(x => x.c != null && String(x.c).trim() !== '' && Number(x.c) !== Number(x.f.cantidad));
@@ -1351,11 +1365,51 @@
     });
   }
 
+  // Control de tester del día, como la hoja de papel. Tocar uno permite
+  // abrirlo o marcarlo vacío; los días anteriores son solo de consulta.
+  let diaTester = null;
+  async function pantallaTester() {
+    const hoy = Datos.fechaISO(), dia = diaTester && diaTester < hoy ? diaTester : hoy, esHoy = dia === hoy;
+    let lista = []; try { lista = await Datos.hojaTester(dia); } catch (e) { aviso(e.message); }
+    const mover = (n) => { const d = new Date(dia + 'T12:00:00'); d.setDate(d.getDate() + n); diaTester = Datos.fechaISO(d); pantallaTester(); };
+    app.innerHTML = encabezado('Control de tester', Datos.tienda().nombre, { atras: '#/inventario', derecha: '<div style="display:flex;align-items:center;gap:10px"><button type="button" class="btn-icono redondo" id="t-menos" aria-label="Día anterior">' + ico('atras', 22) + '</button><span class="pildora">' + esc(esHoy ? 'Hoy' : fechaLarga(new Date(dia + 'T12:00:00'))) + '</span><button type="button" class="btn-icono redondo" id="t-mas" aria-label="Día siguiente"' + (esHoy ? ' disabled style="opacity:.4"' : '') + '><span style="display:flex;transform:scaleX(-1)">' + ico('atras', 22) + '</span></button></div>' }) + bandaPruebas() +
+      '<main class="panel crece"><div class="fila-sb" style="align-items:center;flex-wrap:nowrap"><input class="campo" id="f-b" placeholder="Buscar tester" style="flex:1"><span class="nota" style="white-space:nowrap">' + (esHoy ? 'Toca un tester para abrirlo o marcarlo vacío' : 'Solo consulta') + '</span></div><div class="tabla hoja-tester" id="t"></div></main>';
+    const n = (x) => (x ? String(Math.round(x * 100) / 100) : '<i>·</i>'), aj = (z) => (z.ajuste ? '<small title="Ajuste por conteo">' + (z.ajuste > 0 ? '+' : '') + z.ajuste + '</small>' : '');
+    function pintar() {
+      const q = $('#f-b').value.trim().toLowerCase(), fil = lista.filter(e => !q || e.nombre.toLowerCase().includes(q));
+      $('#t').innerHTML = '<div class="cab grupos"><span></span><span>Cerrados (nuevos)</span><span>Abiertos (en uso)</span></div><div class="cab"><span>Tester</span><span>Había</span><span>Entró</span><span>Salió</span><span>Hay</span><span>Había</span><span>Abrió</span><span>Vacíos</span><span>Hay</span></div>' +
+        (fil.map(e => '<button type="button" class="fila" data-tester="' + esc(e.codigo) + '"' + (esHoy ? '' : ' disabled') + '><span>' + esc(e.nombre) + '</span><span>' + n(e.c.habia) + '</span><span class="mas">' + n(e.c.entro) + '</span><span class="menos">' + n(e.c.salio) + '</span><span class="hay">' + (e.c.hay || 0) + aj(e.c) + '</span><span>' + n(e.u.habia) + '</span><span class="mas">' + n(e.u.entro) + '</span><span class="menos">' + n(e.u.salio) + '</span><span class="hay">' + (e.u.hay || 0) + aj(e.u) + '</span></button>').join('') || '<div class="vacio">Sin testers.</div>');
+      $$('[data-tester]').forEach(b => b.addEventListener('click', () => modalTester(lista.find(e => e.codigo === b.dataset.tester))));
+    }
+    $('#t-menos').addEventListener('click', () => mover(-1)); $('#t-mas').addEventListener('click', () => mover(1));
+    $('#f-b').addEventListener('input', pintar); pintar();
+  }
+  async function modalTester(e) {
+    const C = e.c.hay, U = e.u.hay;
+    if (!(C > 0) && !(U > 0)) return aviso('No hay de este tester. Regístralo en Recibir o en un conteo');
+    const quien = await campoQuien('ab-quien', '¿Quién lo registra?');
+    const v = abrirModal(encModal('etiqueta', e.nombre, C + (C === 1 ? ' cerrado · ' : ' cerrados · ') + U + ' en uso') +
+      '<div class="grupo"><span class="etiqueta">¿Qué pasó?</span><div id="ab-que">' + opcionesHTML([{ valor: 'abrir', texto: 'Se abrió uno nuevo' }, { valor: 'vacio', texto: 'Se terminó uno en uso' }], { cols: 2, centro: true }) + '</div></div>' +
+      '<div class="grupo"><label class="etiqueta" for="ab-cant">¿Cuántos?</label><input id="ab-cant" class="campo" inputmode="numeric" value="1"></div>' + quien +
+      '<div class="v-pie"><button type="button" class="btn sec" data-cerrar>Cancelar</button><button type="button" class="btn pri" id="b-ok" disabled>Guardar</button></div>', 'chica');
+    const get = activarOpciones($('#ab-que', v), false, revisar), cant = () => Number($('#ab-cant', v).value);
+    $('[data-valor="abrir"]', v).disabled = !(C > 0); $('[data-valor="vacio"]', v).disabled = !(U > 0); $$('#ab-que .op', v).forEach(b => { if (b.disabled) b.style.opacity = '.4'; });
+    function revisar() { const max = get() === 'abrir' ? C : U; $('#b-ok', v).disabled = !(get() && $('#ab-quien', v).value && cant() > 0 && cant() <= max); $('#b-ok', v).textContent = get() === 'vacio' ? 'Continuar con PIN del gerente' : 'Guardar'; }
+    $('#ab-cant', v).addEventListener('input', revisar); $('#ab-quien', v).addEventListener('change', revisar);
+    const listo = (t) => { cerrarModal(); aviso(t); pantallaTester(); };
+    $('#b-ok', v).addEventListener('click', () => {
+      const cantidad = cant(), s = $('#ab-quien', v), nombre = s.options[s.selectedIndex].text;
+      if (get() === 'abrir') return enviar($('#b-ok', v), () => Datos.abrirTester({ codigo: e.codigo, cantidad, empleado: s.value }), () => listo('Tester en uso'));
+      pedirPinGerente('Tester terminado: ' + e.nombre, (pin) => enviar(null, () => Datos.darDeBaja({ origen: 'tester', destino: '', codigo: e.codigo, cantidad, motivo: 'Tester vacío, lo registró ' + nombre }, pin), () => listo('Tester vacío registrado')));
+    });
+  }
+
   async function pantallaExistencias(tipo) {
+    if (tipo === 'tester') return pantallaTester();
     let lista = [];
     try { lista = await Datos.existencias(tipo); } catch (e) { aviso(e.message); }
     const cols = 'grid-template-columns:150px minmax(0,1fr) 120px';
-    app.innerHTML = encabezado('Existencias ' + NOMBRE_TIPO[tipo].toLowerCase(), Datos.tienda().nombre, { atras: '#/inventario' }) + bandaPruebas() +
+    app.innerHTML = encabezado('Existencias ' + NOMBRE_CONTEO(tipo).toLowerCase(), Datos.tienda().nombre, { atras: '#/inventario' }) + bandaPruebas() +
       '<main class="panel crece"><input class="campo" id="f-b" placeholder="Buscar por nombre o clave"><div class="tabla" id="t"></div></main>';
     function pintar() {
       const q = $('#f-b').value.trim().toLowerCase();
@@ -1367,7 +1421,7 @@
   }
 
   // Cómo entra o a dónde va un artículo.
-  const DESTINOS = [{ valor: 'mercancia', texto: 'Para venta' }, { valor: 'insumos', texto: 'Insumo' }, { valor: 'tester', texto: 'Tester' }, { valor: 'merma', texto: 'Merma' }];
+  const DESTINOS = [{ valor: 'mercancia', texto: 'Para venta' }, { valor: 'insumos', texto: 'Insumo' }, { valor: 'testernuevo', texto: 'Tester nuevo' }, { valor: 'merma', texto: 'Merma' }];
   async function modalRecibir() {
     const elegidos = new Map(); // destino|codigo → renglón
     const quien = await campoQuien('rc-quien', '¿Quién recibe?');
@@ -1376,7 +1430,7 @@
       '<div class="col"><div class="grupo"><span class="etiqueta">Lo que llegó <span class="contador" id="t-n">0</span></span><div class="lista-scroll" id="l-rec"></div></div>' + quien + '</div></div>' +
       '<div class="v-pie"><button class="btn sec" data-cerrar>Cancelar</button><button class="btn pri" id="b-ok" disabled>Registrar recepción</button></div>');
     let destino = 'mercancia', rebuscar = null;
-    activarOpciones($('#rc-dest', v), false, (d) => { destino = d; $('.buscar-art', v).placeholder = d === 'insumos' ? 'Buscar insumo' : 'Buscar producto'; if (rebuscar) rebuscar(); });
+    activarOpciones($('#rc-dest', v), false, (d) => { destino = d; $('.buscar-art', v).placeholder = d === 'insumos' ? 'Buscar insumo o regalo' : d === 'testernuevo' ? 'Buscar tester' : 'Buscar producto'; if (rebuscar) rebuscar(); });
     $('#rc-dest .op', v).click();
     function pintar() {
       $('#t-n', v).textContent = elegidos.size;
@@ -1386,7 +1440,7 @@
     }
     function revisar() { $('#b-ok', v).disabled = !$('#rc-quien', v).value || ![...elegidos.values()].some(a => Number(a.cantidad) > 0); }
     $('#rc-quien', v).addEventListener('change', revisar);
-    rebuscar = activarBuscador(v, () => destino === 'insumos' ? 'insumo' : 'mercancia', (a) => { const k = destino + '|' + a.codigo; if (!elegidos.has(k)) elegidos.set(k, Object.assign({}, a, { cantidad: '', destino })); pintar(); const i = $$('[data-k]', $('#l-rec', v)).find(x => x.dataset.k === k); if (i) i.focus(); });
+    rebuscar = activarBuscador(v, () => tipoBusqueda(destino), (a) => { const k = destino + '|' + a.codigo; if (!elegidos.has(k)) elegidos.set(k, Object.assign({}, a, { cantidad: '', destino })); pintar(); const i = $$('[data-k]', $('#l-rec', v)).find(x => x.dataset.k === k); if (i) i.focus(); });
     pintar();
     $('#b-ok', v).addEventListener('click', () => {
       const lineas = [...elegidos.values()].filter(a => Number(a.cantidad) > 0).map(a => ({ codigo: a.codigo, cantidad: Number(a.cantidad), destino: a.destino }));
@@ -1396,12 +1450,12 @@
 
   async function modalBaja() {
     const v = abrirModal(encModal('basura', 'Tester o baja', 'De productos o insumos pasa a tester o merma; de ahí ya sale del inventario', 'background:var(--rojo-bg);color:var(--rojo)') +
-      '<div class="grupo"><span class="etiqueta">¿De dónde sale?</span><div id="g-o">' + opcionesHTML([{ valor: 'mercancia', texto: 'Productos' }, { valor: 'insumos', texto: 'Insumos' }, { valor: 'tester', texto: 'Tester' }, { valor: 'merma', texto: 'Merma' }], { cols: 4, centro: true }) + '</div></div>' +
-      '<div class="grupo" id="c-dest" style="display:none"><span class="etiqueta">¿A dónde va?</span><div id="g-dest">' + opcionesHTML([{ valor: 'tester', texto: 'Tester' }, { valor: 'merma', texto: 'Merma' }], { cols: 2, centro: true }) + '</div></div>' +
+      '<div class="grupo"><span class="etiqueta">¿De dónde sale?</span><div id="g-o">' + opcionesHTML([{ valor: 'mercancia', texto: 'Productos' }, { valor: 'insumos', texto: 'Insumos' }, { valor: 'merma', texto: 'Merma' }, { valor: 'testernuevo', texto: 'Tester nuevo' }, { valor: 'tester', texto: 'Tester en uso' }], { cols: 3, centro: true }) + '</div></div>' +
+      '<div class="grupo" id="c-dest" style="display:none"><span class="etiqueta">¿A dónde va?</span><div id="g-dest">' + opcionesHTML([{ valor: 'tester', texto: 'Tester en uso' }, { valor: 'merma', texto: 'Merma' }], { cols: 2, centro: true }) + '</div></div>' +
       '<div class="grupo"><label class="etiqueta" for="f-art">Artículo</label><select id="f-art" class="campo"><option value="">Elige primero de dónde sale</option></select></div>' +
       '<div style="display:grid;grid-template-columns:140px 1fr;gap:12px"><div class="grupo"><label class="etiqueta" for="f-cant">Cantidad</label><input id="f-cant" class="campo" inputmode="numeric" placeholder="0"></div><div class="grupo"><label class="etiqueta" for="f-mot">Motivo</label><input id="f-mot" class="campo" placeholder="¿Por qué?"></div></div>' +
       '<div class="v-pie"><button class="btn sec" data-cerrar>Cancelar</button><button class="btn mal" id="b-ok" disabled>Continuar</button></div>', 'chica');
-    const sale = () => getO() === 'merma' || getO() === 'tester';
+    const sale = () => ['merma', 'tester', 'testernuevo'].includes(getO());
     const getO = activarOpciones($('#g-o', v), false, async (o) => {
       $('#c-dest', v).style.display = sale() ? 'none' : ''; validar();
       let l = [];
@@ -1593,7 +1647,7 @@
       app.innerHTML = encabezado('Algo salió mal', e.message || String(e), { atras: true });
     }
   }
-  window.addEventListener('hashchange', () => { cerrarModal(); semanaVista = null; router(); });
+  window.addEventListener('hashchange', () => { cerrarModal(); semanaVista = null; diaTester = null; router(); });
   window.addEventListener('online', router); window.addEventListener('offline', router);
   window.addEventListener('cola-cambio', () => { if (!raizModal.innerHTML && /^#\/(ventas|inicio|checkin)?$/.test(location.hash || '#/')) router(); });
   // El enlace del pie se dibuja en varias pantallas: una sola escucha.

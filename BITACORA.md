@@ -4,6 +4,15 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 29 de diciembre de 2026  ·  `v0.31.0`
+
+- Ya están registrados 23 tester y 12 regalos de Liverpool.
+- Los tester se llevan en dos estados: nuevo (cerrado) y en uso (abierto), con un control diario igual a la hoja de papel.
+- Los regalos se eligen al registrar una cortesía.
+- La pantalla de Check in ya muestra las entradas y salidas de toda la semana.
+
+---
+
 ## 29 de diciembre de 2026  ·  `v0.30.0`
 
 - Para registrar una sesión basta la foto de la tarjeta del cliente: el sistema llena los datos, se revisan y el cliente firma en la tablet.

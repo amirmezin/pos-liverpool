@@ -366,7 +366,19 @@ app.get('/api/checkins', async (req, res) => {
   try {
     const ids = (await conCache('vendids:' + tienda, 60 * 1000, () => personalDeTienda(tienda))).map(p => p.name);
     const hoy = fechaHoraMX().slice(0, 10);
-    if (!ids.length) return res.json({ fecha: hoy, checkins: [] });
+    if (!ids.length) return res.json({ fecha: hoy, checkins: [], dias: {} });
+    // ?semana=lunes: entradas y salidas de los siete días, por fecha.
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(req.query.semana || ''))) {
+      const fin = new Date(req.query.semana + 'T12:00:00Z'); if (isNaN(fin)) return res.status(400).json({ error: 'Fecha inválida' });
+      fin.setUTCDate(fin.getUTCDate() + 7);
+      const fs = await listaERP('Employee Checkin', ['employee', 'time', 'log_type'], [['employee', 'in', ids], ['time', '>=', req.query.semana + ' 00:00:00'], ['time', '<', fin.toISOString().slice(0, 10) + ' 00:00:00'], ['log_type', 'in', ['IN', 'OUT']]], { order_by: 'time asc', limit_page_length: '2000' });
+      const dias = {};
+      fs.forEach(f => {
+        const dia = String(f.time).slice(0, 10), h = String(f.time).slice(11, 16), l = dias[dia] || (dias[dia] = []), ya = l.find(x => x.vendedorId === f.employee);
+        if (f.log_type === 'OUT') { if (ya) ya.salida = h; } else if (!ya) l.push({ vendedorId: f.employee, hora: h, salida: null });
+      });
+      return res.json({ modo: 'erpnext', fecha: hoy, dias });
+    }
     const filas = await listaERP('Employee Checkin', ['employee', 'time', 'log_type', 'custom_metodo'], [['employee', 'in', ids], ['time', '>=', hoy + ' 00:00:00'], ['log_type', 'in', ['IN', 'OUT']]], { order_by: 'time asc' });
     const de = new Map();
     filas.forEach(f => {

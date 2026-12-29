@@ -2,6 +2,21 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.31.0] - 2026-12-29
+
+### Added
+- 23 tester (`TES-LIV-01` a `23`, grupo "Tester Liverpool") y 12 regalos (`REG-LIV-01` a `12`, grupo "Regalos Liverpool") en ERPNext.
+- Tester en dos estados: nuevo (cerrado) y en uso (abierto). Almacén "Tester nuevo Liverpool …" por tienda; el de siempre, "Tester Liverpool …", es el de en uso.
+- Control de tester (antes Existencias tester), como la hoja de papel: había, entró, salió y hay de cerrados; había, abrió, vacíos y hay de abiertos. Se consulta por día. Tocar un tester registra que se abrió uno o que se terminó (con PIN del gerente).
+- Los regalos se eligen al registrar una cortesía y se descuentan del inventario.
+- Conteo de tester con todos los registrados y sus dos estados. Reporte de movimientos con tester nuevo y en uso.
+
+### Changed
+- "Foto de la tarjeta" ahora dice "Foto del voucher de seguimiento".
+
+### Fixed
+- La pantalla de Check in muestra las entradas y salidas de toda la semana; antes solo las de hoy.
+
 ## [0.30.0] - 2026-12-29
 
 ### Added

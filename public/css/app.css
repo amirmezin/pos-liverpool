@@ -428,3 +428,14 @@ main.panel>.campo{flex-shrink:0}
 
 /* Registrar sesión: foto de la tarjeta, junto al título */
 .foto-tarjeta{flex:none;margin-left:auto;margin-right:12px;cursor:pointer;min-height:52px;padding:0 20px;font-size:16px}
+
+/* Control de tester: cerrados y abiertos, como la hoja de papel */
+.celda .check{text-align:center;line-height:1.25}
+.hoja-tester .cab,.hoja-tester .fila{grid-template-columns:minmax(0,1fr) repeat(8,64px);gap:4px;width:100%}
+.hoja-tester .cab.grupos{grid-template-columns:minmax(0,1fr) 268px 268px;border-bottom:none;padding-bottom:0;color:var(--acento-osc)}
+.hoja-tester .cab span+span,.hoja-tester .fila span+span{text-align:center}
+.hoja-tester .fila{border:none;border-bottom:1px solid var(--linea);background:none;color:var(--tinta);text-align:left;min-height:52px;padding:8px 12px}
+.hoja-tester .fila:not(:disabled):active{background:var(--fondo)}
+.hoja-tester i{font-style:normal;color:#B9A9B2} .hoja-tester .mas{color:var(--verde-txt)} .hoja-tester .menos{color:var(--rojo)}
+.hoja-tester .hay{background:var(--suave);border-radius:10px;padding:6px 0;font-weight:800} .hoja-tester small{display:block;font-size:11px;color:var(--gris)}
+@media (max-width:900px){.hoja-tester .cab,.hoja-tester .fila{grid-template-columns:minmax(0,1fr) repeat(8,46px);gap:2px;font-size:15px;padding-inline:4px}.hoja-tester .cab{font-size:11px;letter-spacing:0}.hoja-tester .cab.grupos{grid-template-columns:minmax(0,1fr) 190px 190px}}

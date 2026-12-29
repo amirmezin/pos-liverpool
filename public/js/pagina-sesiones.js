@@ -31,8 +31,8 @@
     document.addEventListener('keydown', tecla); f.addEventListener('click', (ev) => { if (ev.target === f || ev.target.closest('[data-cerrar]')) cerrar(); });
     try { const r = await fetch('/api/reportes/sesiones/firma?id=' + encodeURIComponent(x.id), { headers: h }); if (!r.ok) throw new Error(); u = URL.createObjectURL(await r.blob()); f.querySelector('[data-img]').innerHTML = `<img src="${u}" alt="Firma del cliente" style="width:100%;max-height:50vh;object-fit:contain;background:#fcf8fa;border-radius:12px">`; }
     catch (er) { f.querySelector('[data-img]').textContent = 'No se encontró la firma.'; }
-    // La foto de la tarjeta de papel, si se tomó.
-    try { const r = await fetch('/api/reportes/sesiones/firma?que=tarjeta&id=' + encodeURIComponent(x.id), { headers: h }); if (!r.ok || !f.isConnected) return; u2 = URL.createObjectURL(await r.blob()); f.querySelector('[data-img]').insertAdjacentHTML('afterend', `<p class="nota" style="margin:12px 0 6px">Foto de la tarjeta</p><img src="${u2}" alt="Foto de la tarjeta" style="width:100%;max-height:60vh;object-fit:contain;border-radius:12px">`); } catch (er) { /* sin foto */ }
+    // La foto del voucher de seguimiento, si se tomó.
+    try { const r = await fetch('/api/reportes/sesiones/firma?que=tarjeta&id=' + encodeURIComponent(x.id), { headers: h }); if (!r.ok || !f.isConnected) return; u2 = URL.createObjectURL(await r.blob()); f.querySelector('[data-img]').insertAdjacentHTML('afterend', `<p class="nota" style="margin:12px 0 6px">Foto del voucher de seguimiento</p><img src="${u2}" alt="Foto del voucher de seguimiento" style="width:100%;max-height:60vh;object-fit:contain;border-radius:12px">`); } catch (er) { /* sin foto */ }
   });
   window.Sesiones = { pintar };
 })();

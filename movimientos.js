@@ -42,14 +42,15 @@ module.exports = function montarMovimientos(app, d) {
     if ((x = /^Venta (\S+)/.exec(nota))) { const dc = /Dcto ([^·]+)/.exec(nota); return { tipo: 'Venta', venta: x[1], detalle: dc && dc[1].trim() !== '—' ? 'Dcto ' + dc[1].trim() : 'Sin Dcto' }; }
     if ((x = /^Cortesía (\S+)/.exec(nota))) return { tipo: 'Cortesía', cortesia: x[1], detalle: 'Insumo usado en cortesía' };
     if (/^Conteo de inventario/.test(nota)) return { tipo: 'Ajuste por conteo', detalle: m.cambio > 0 ? 'Había más de lo registrado' : 'Había menos de lo registrado', quien: dato('Registró') || dato('Autorizó') };
-    if (/^Recepción/.test(nota)) return { tipo: 'Recepción', detalle: 'Llegó de almacén' + (m.enTester ? ' · como tester' : m.enMerma ? ' · directo a merma' : ''), quien: dato('Registró') };
+    if (/^Recepción/.test(nota)) return { tipo: 'Recepción', detalle: 'Llegó de almacén' + (m.enTester || m.enTesterNuevo ? ' · como tester' : m.enMerma ? ' · directo a merma' : ''), quien: dato('Registró') };
+    if (/^Tester abierto/.test(nota)) return { tipo: 'Abrió tester', detalle: 'De nuevo a en uso', quien: dato('Registró') };
     if (/^Baja desde el POS/.test(nota)) return { tipo: m.destino === 'merma' ? 'Pasó a merma' : m.destino === 'tester' ? 'Pasó a tester' : 'Baja definitiva', detalle: dato('Motivo'), quien: dato('Autorizó') };
     return { tipo: 'Hecho en ERPNext', detalle: nota.slice(0, 160) || 'Movimiento directo en ERPNext' };
   }
 
   async function leerMovimientos(desde, hasta, tiendas) {
     const de = {}; // almacén → { tienda, zona }
-    tiendas.forEach(t => { de[`${t} - HYS`] = { tienda: t, zona: 'enTienda' }; de[`Merma ${t} - HYS`] = { tienda: t, zona: 'enMerma' }; de[`Tester ${t} - HYS`] = { tienda: t, zona: 'enTester' }; });
+    tiendas.forEach(t => { de[`${t} - HYS`] = { tienda: t, zona: 'enTienda' }; de[`Merma ${t} - HYS`] = { tienda: t, zona: 'enMerma' }; de[`Tester ${t} - HYS`] = { tienda: t, zona: 'enTester' }; de[`Tester nuevo ${t} - HYS`] = { tienda: t, zona: 'enTesterNuevo' }; });
     const almacenes = Object.keys(de);
     const campos = ['name', 'posting_date', 'posting_time', 'docstatus', 'remarks', 'modified', 'owner', 'items.name as renglon', 'items.item_code as articulo', 'items.item_name as nombre', 'items.qty as cantidad', 'items.s_warehouse as sale', 'items.t_warehouse as entra'];
     const pedir = (lado) => listaERP('Stock Entry', campos, [['Stock Entry', 'posting_date', '>=', desde], ['Stock Entry', 'posting_date', '<=', hasta], ['Stock Entry', 'docstatus', 'in', [1, 2]], ['Stock Entry Detail', lado, 'in', almacenes]], { order_by: 'posting_date desc, posting_time desc', limit_page_length: '100000' });
@@ -59,10 +60,10 @@ module.exports = function montarMovimientos(app, d) {
       pedir('s_warehouse'), pedir('t_warehouse'),
       listaERP('Producto Liverpool', ['nombre', 'articulo', 'sku_liverpool', 'categoria', 'activo'], [], { limit_page_length: '1000' }),
       listaERP('Bin', ['item_code', 'warehouse', 'actual_qty'], [['warehouse', 'in', almacenes]], { limit_page_length: '100000' }),
-      listaERP('Item', ['name', 'item_name'], [['item_group', '=', 'Insumos Liverpool'], ['disabled', '=', 0]], { limit_page_length: '1000' }),
+      listaERP('Item', ['name', 'item_name', 'item_group'], [['item_group', 'in', ['Insumos Liverpool', 'Regalos Liverpool', 'Tester Liverpool']], ['disabled', '=', 0]], { limit_page_length: '1000' }),
     ]);
     const cat = {};
-    insumos.forEach(i => { cat[i.name] = { nombre: i.item_name || i.name, sku: '', grupo: 'Insumo' }; });
+    insumos.forEach(i => { cat[i.name] = { nombre: i.item_name || i.name, sku: '', grupo: { 'Regalos Liverpool': 'Regalo', 'Tester Liverpool': 'Tester' }[i.item_group] || 'Insumo' }; });
     propios.forEach(p => { cat[p.articulo] = { nombre: p.nombre, sku: p.sku_liverpool, grupo: p.categoria || 'Productos' }; });
 
     const vistos = new Set(), movs = [];
@@ -76,9 +77,9 @@ module.exports = function montarMovimientos(app, d) {
       const agregar = (tienda, cambios) => {
         // Lo que canceló un reinicio de tienda ya no cuenta como historia.
         if (base.cancelado && reinicios[tienda] && `${f.posting_date} ${String(f.posting_time || '').padStart(8, '0').slice(0, 8)}` <= reinicios[tienda]) return;
-        const m = Object.assign({}, base, { tienda, enTienda: 0, enMerma: 0, enTester: 0 });
+        const m = Object.assign({}, base, { tienda, enTienda: 0, enMerma: 0, enTester: 0, enTesterNuevo: 0 });
         cambios.forEach(([zona, c]) => { m[zona] += c; });
-        m.cambio = m.enTienda || m.enMerma || m.enTester; m.destino = t ? { enMerma: 'merma', enTester: 'tester' }[t.zona] || '' : '';
+        m.cambio = m.enTienda || m.enMerma || m.enTester || m.enTesterNuevo; m.destino = t ? { enMerma: 'merma', enTester: 'tester', enTesterNuevo: 'tester' }[t.zona] || '' : '';
         Object.assign(m, interpretar(nota, m)); if (m.tipo === 'Hecho en ERPNext') m.quien = f.owner || ''; movs.push(m);
       };
       if (s && t && s.tienda === t.tienda) agregar(s.tienda, [[s.zona, -q], [t.zona, q]]);
@@ -91,7 +92,7 @@ module.exports = function montarMovimientos(app, d) {
     const [sv, sc] = await Promise.all([sinDescontar('Venta Liverpool', 'articulos'), sinDescontar('Cortesia Liverpool', 'insumos')]);
     [[sv, 'venta'], [sc, 'cortesia']].forEach(([l, k]) => l.filter(x => x.articulo).forEach(x => movs.push({
       folio: x.name, fecha: x.fecha, hora: String(x.hora || '').padStart(8, '0').slice(0, 5), tienda: x.tienda, articulo: x.articulo, producto: (cat[x.articulo] || {}).nombre || x.articulo, sku: (cat[x.articulo] || {}).sku || '',
-      enTienda: 0, enMerma: 0, enTester: 0, cambio: 0, cantidad: Number(x.cantidad) || 0, cancelado: false, tipo: 'Sin descontar', [k]: x.name,
+      enTienda: 0, enMerma: 0, enTester: 0, enTesterNuevo: 0, cambio: 0, cantidad: Number(x.cantidad) || 0, cancelado: false, tipo: 'Sin descontar', [k]: x.name,
       detalle: `${k === 'venta' ? 'Venta' : 'Cortesía'} de ${Number(x.cantidad) || 0} que no se descontó: el sistema no tenía existencia suficiente o ERPNext no la aceptó`,
     })));
     // Quién hizo cada venta o cortesía
@@ -111,7 +112,7 @@ module.exports = function montarMovimientos(app, d) {
 
     // Resumen por producto: lo cancelado no suma.
     const prod = {};
-    const P = (id) => prod[id] || (prod[id] = { articulo: id, producto: (cat[id] || {}).nombre || id, sku: (cat[id] || {}).sku || '', grupo: (cat[id] || {}).grupo || 'Otro', recibido: 0, vendido: 0, cortesia: 0, merma: 0, tester: 0, baja: 0, ajuste: 0, otros: 0, sinDescontar: 0, existencia: 0, enMerma: 0, enTester: 0, movimientos: 0 });
+    const P = (id) => prod[id] || (prod[id] = { articulo: id, producto: (cat[id] || {}).nombre || id, sku: (cat[id] || {}).sku || '', grupo: (cat[id] || {}).grupo || 'Otro', recibido: 0, vendido: 0, cortesia: 0, merma: 0, tester: 0, baja: 0, ajuste: 0, otros: 0, sinDescontar: 0, existencia: 0, enMerma: 0, enTester: 0, enTesterNuevo: 0, movimientos: 0 });
     propios.filter(p => Number(p.activo)).forEach(p => P(p.articulo));
     bins.forEach(b => { const q = Number(b.actual_qty) || 0; if (!q || !de[b.warehouse]) return; P(b.item_code)[de[b.warehouse].zona.replace('enTienda', 'existencia')] += q; });
     movs.forEach(m => {
@@ -119,28 +120,29 @@ module.exports = function montarMovimientos(app, d) {
       x.movimientos++;
       if (m.cancelado) return;
       if (m.tipo === 'Sin descontar') x.sinDescontar += m.cantidad;
-      else if (m.tipo === 'Recepción') { x.recibido += m.enTienda; x.merma += m.enMerma; x.tester += m.enTester; }
+      else if (m.tipo === 'Recepción') { x.recibido += m.enTienda; x.merma += m.enMerma; x.tester += m.enTester + m.enTesterNuevo; }
       else if (m.tipo === 'Venta') x.vendido -= m.cambio;
       else if (m.tipo === 'Cortesía') x.cortesia -= m.cambio;
       else if (m.tipo === 'Pasó a merma') x.merma += m.enMerma;
       else if (m.tipo === 'Pasó a tester') x.tester += m.enTester;
+      else if (m.tipo === 'Abrió tester') { /* sigue siendo tester */ }
       else if (m.tipo === 'Baja definitiva') x.baja -= m.cambio;
       else if (m.tipo === 'Ajuste por conteo') x.ajuste += m.cambio;
-      else x.otros += m.enTienda + m.enMerma + m.enTester;
+      else x.otros += m.enTienda + m.enMerma + m.enTester + m.enTesterNuevo;
     });
     const productos = Object.values(prod).sort((a, b) => b.movimientos - a.movimientos || a.producto.localeCompare(b.producto, 'es'));
     const suma = (k) => productos.reduce((s, x) => s + x[k], 0);
     const abs = movs.filter(m => m.tipo === 'Ajuste por conteo' && !m.cancelado);
-    return { movimientos: movs, productos, resumen: { movimientos: movs.length, recibido: suma('recibido'), vendido: suma('vendido'), cortesia: suma('cortesia'), merma: suma('merma'), tester: suma('tester'), baja: suma('baja'), sobrante: abs.filter(m => m.cambio > 0).reduce((s, m) => s + m.cambio, 0), faltante: abs.filter(m => m.cambio < 0).reduce((s, m) => s - m.cambio, 0), otros: movs.filter(m => m.tipo === 'Hecho en ERPNext' && !m.cancelado).length, sinDescontar: suma('sinDescontar'), existencia: suma('existencia'), enMerma: suma('enMerma'), enTester: suma('enTester') } };
+    return { movimientos: movs, productos, resumen: { movimientos: movs.length, recibido: suma('recibido'), vendido: suma('vendido'), cortesia: suma('cortesia'), merma: suma('merma'), tester: suma('tester'), baja: suma('baja'), sobrante: abs.filter(m => m.cambio > 0).reduce((s, m) => s + m.cambio, 0), faltante: abs.filter(m => m.cambio < 0).reduce((s, m) => s - m.cambio, 0), otros: movs.filter(m => m.tipo === 'Hecho en ERPNext' && !m.cancelado).length, sinDescontar: suma('sinDescontar'), existencia: suma('existencia'), enMerma: suma('enMerma'), enTester: suma('enTester'), enTesterNuevo: suma('enTesterNuevo') } };
   }
 
   async function excelMovimientos(x, f) {
     const wb = new ExcelJS.Workbook(); wb.creator = 'POS Liverpool';
     const a = wb.addWorksheet('Por producto', { properties: { tabColor: { argb: 'FFE10098' } } });
-    reportes.encabezado(a, [['Producto', 'producto', 36], ['SKU Liverpool', 'sku', 15], ['Categoría', 'grupo', 22], ['Recibido', 'recibido', 11], ['Vendido', 'vendido', 11], ['Cortesías', 'cortesia', 11], ['A merma', 'merma', 11], ['A tester', 'tester', 11], ['Baja definitiva', 'baja', 11], ['Ajuste por conteo', 'ajuste', 12], ['Hecho en ERPNext', 'otros', 12], ['Vendido o usado sin descontar', 'sinDescontar', 14], ['Hay hoy en tienda', 'existencia', 12], ['Hay hoy en merma', 'enMerma', 12], ['Hay hoy en tester', 'enTester', 12]]);
+    reportes.encabezado(a, [['Producto', 'producto', 36], ['SKU Liverpool', 'sku', 15], ['Categoría', 'grupo', 22], ['Recibido', 'recibido', 11], ['Vendido', 'vendido', 11], ['Cortesías', 'cortesia', 11], ['A merma', 'merma', 11], ['A tester', 'tester', 11], ['Baja definitiva', 'baja', 11], ['Ajuste por conteo', 'ajuste', 12], ['Hecho en ERPNext', 'otros', 12], ['Vendido o usado sin descontar', 'sinDescontar', 14], ['Hay hoy en tienda', 'existencia', 12], ['Hay hoy en merma', 'enMerma', 12], ['Hay hoy en tester nuevo', 'enTesterNuevo', 12], ['Hay hoy en tester en uso', 'enTester', 12]]);
     x.productos.forEach(p => a.addRow(p));
     const b = wb.addWorksheet('Movimientos');
-    reportes.encabezado(b, [['Fecha', 'fecha', 12], ['Hora', 'hora', 8], ['Tienda', 'tienda', 24], ['Producto', 'producto', 36], ['SKU Liverpool', 'sku', 15], ['Qué pasó', 'tipo', 20], ['Cambio en tienda', 'enTienda', 11, '+0.##;-0.##;0'], ['Cambio en merma', 'enMerma', 11, '+0.##;-0.##;0'], ['Cambio en tester', 'enTester', 11, '+0.##;-0.##;0'], ['Quién', 'quien', 28], ['Detalle', 'detalle', 46], ['Cancelado', 'cancelado', 11], ['Folio', 'folio', 20]]);
+    reportes.encabezado(b, [['Fecha', 'fecha', 12], ['Hora', 'hora', 8], ['Tienda', 'tienda', 24], ['Producto', 'producto', 36], ['SKU Liverpool', 'sku', 15], ['Qué pasó', 'tipo', 20], ['Cambio en tienda', 'enTienda', 11, '+0.##;-0.##;0'], ['Cambio en merma', 'enMerma', 11, '+0.##;-0.##;0'], ['Cambio en tester nuevo', 'enTesterNuevo', 11, '+0.##;-0.##;0'], ['Cambio en tester en uso', 'enTester', 11, '+0.##;-0.##;0'], ['Quién', 'quien', 28], ['Detalle', 'detalle', 46], ['Cancelado', 'cancelado', 11], ['Folio', 'folio', 20]]);
     x.movimientos.forEach(m => { const r = b.addRow(Object.assign({}, m, { cancelado: m.cancelado ? 'Sí' : '' })); if (m.cancelado) r.font = { strike: true, color: { argb: 'FF888888' } }; });
     if (!x.movimientos.length) b.addRow({ fecha: 'Sin movimientos en este periodo.' });
     const n = wb.addWorksheet('Notas'); n.columns = [{ width: 90 }];

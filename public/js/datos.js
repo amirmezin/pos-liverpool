@@ -501,6 +501,11 @@
     });
     return lista;
   };
+  // Entradas y salidas de los siete días de la semana que empieza ese lunes.
+  D.checkinsSemana = async function (lunes) {
+    if (!enERP()) return {};
+    return (await obtenerJSON('/api/checkins?tienda=' + encodeURIComponent(D.tienda().nombre) + '&semana=' + lunes)).dias || {};
+  };
   D.registrarCheckin = async function (datos) {
     if (!enERP()) return demo.registrarCheckin.call(D, datos);
     vigilarReloj();
@@ -669,7 +674,7 @@
   D.existencias = async function (tipo) { if (!enERP()) return demo.existencias.call(D, tipo); return (await pedir('/api/existencias?tipo=' + tipo)).existencias || []; };
   D.buscarArticulos = async function (tipo, q) {
     if (!enERP()) {
-      const lista = tipo === 'servicio' ? await demo.catalogo.call(D, 'servicios') : await demo.existencias.call(D, tipo === 'insumo' ? 'insumos' : 'mercancia');
+      const lista = tipo === 'servicio' ? await demo.catalogo.call(D, 'servicios') : await demo.existencias.call(D, tipo === 'insumo' ? 'insumos' : tipo === 'tester' ? 'tester' : 'mercancia');
       const t = (q || '').toLowerCase();
       return lista.filter(e => !t || e.nombre.toLowerCase().includes(t)).map(e => ({ codigo: e.sku, nombre: e.nombre, existencia: e.cantidad == null ? null : e.cantidad }));
     }
@@ -682,7 +687,7 @@
   // conteos: [{ codigo, contado, zona: 'tienda'|'merma' }]
   D.registrarConteo = async function (tipo, conteos, empleado) {
     if (!enERP()) {
-      const mapa = {}; conteos.forEach(c => { mapa[(c.zona === 'merma' || c.zona === 'tester' ? c.zona : (c.tipoOrigen || 'mercancia')) + ':' + c.codigo] = c.contado; });
+      const mapa = {}; conteos.forEach(c => { mapa[(c.zona === 'merma' || /^tester/.test(c.zona) ? c.zona : (c.tipoOrigen || 'mercancia')) + ':' + c.codigo] = c.contado; });
       return demo.registrarConteo.call(D, tipo, mapa);
     }
     return pedir('/api/conteo', 'POST', { tipo, conteos, empleado }, permisoVigente() ? { 'X-POS-Autoriza': permiso.token } : null);
@@ -695,6 +700,8 @@
     if (!enERP()) return demo.recibirMercancia.call(D, lineas.map(l => ({ sku: l.codigo, cantidad: l.cantidad })));
     return pedir('/api/recepcion', 'POST', { lineas, empleado });
   };
+  D.hojaTester = async function (fecha) { return enERP() ? (await pedir('/api/tester/hoja?fecha=' + fecha)).filas || [] : []; };
+  D.abrirTester = async function (x) { if (!enERP()) throw new Error('Solo con conexión a ERPNext'); return pedir('/api/tester/abrir', 'POST', x); };
   D.darDeBaja = async function (linea, pin) {
     if (!enERP()) return demo.darDeBaja.call(D, { origen: linea.origen, sku: linea.codigo, cantidad: linea.cantidad, motivo: linea.motivo });
     return pedir('/api/baja', 'POST', Object.assign({ pin }, linea));

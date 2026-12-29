@@ -217,7 +217,7 @@ module.exports = function montarCitas(app, d) {
   // La foto es respaldo: si falla, la sesión ya firmada no se pierde.
   async function guardarFoto(foto, name) {
     if (!foto) return null;
-    return await subirFoto(foto, DT, name, `tarjeta-${name}.jpg`).catch(() => false) ? null : 'No se pudo guardar la foto de la tarjeta';
+    return await subirFoto(foto, DT, name, `tarjeta-${name}.jpg`).catch(() => false) ? null : 'No se pudo guardar la foto del voucher';
   }
 
   app.get('/api/citas/paquete', async (req, res) => {
