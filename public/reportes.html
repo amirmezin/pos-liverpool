@@ -49,6 +49,9 @@
   .pestanas button { background: #fff; color: var(--gris); border: 1px solid var(--borde); }
   .pestanas button.activa { background: var(--rosa); color: #fff; border-color: var(--rosa); }
   .zona { border: 2px dashed #e3b6d3; border-radius: 14px; padding: 26px; text-align: center; color: var(--gris); font-weight: 700; cursor: pointer; background: #fff; }
+  .check { display: flex; flex-direction: row; align-items: center; gap: 8px; border: 1px solid var(--borde, #eadde5); border-radius: 10px; padding: 9px 14px; margin: 0; font-weight: 700; cursor: pointer; }
+  .check input { min-width: 0; padding: 0; width: 20px; height: 20px; accent-color: var(--rosa); margin: 0; }
+  .temporal { background: #fff4e5; border: 1px solid #f3d08a; border-radius: 12px; padding: 14px; margin: 12px 0; }
   .zona.encima { background: #fdeef7; border-color: var(--rosa); color: var(--rosa-osc); }
   .barra { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 14px 0 6px; font-weight: 700; }
   .barra .total { font-size: 18px; }
@@ -101,6 +104,7 @@
     <button data-pestana="citas">Citas por ticket</button>
     <button data-pestana="sesiones">Sesiones</button>
     <button data-pestana="movimientos">Movimientos de inventario</button>
+    <button data-pestana="inventario" class="oculto">Subir inventario</button>
     <button data-pestana="asistencia">Asistencia</button>
     <button data-pestana="carga">Subir tickets</button>
     <button data-pestana="historial" data-admin class="oculto">Historial del bot</button>
@@ -184,6 +188,18 @@
     <section class="panel"><h2>Entradas y salidas</h2><p class="nota">Las horas van de la entrada a la salida; no descuentan la comida. "Sin salida": el gerente puede poner la hora desde la tablet, en Check in.</p><div style="overflow-x:auto"><table id="t-asi"></table></div></section>
   </div>
 
+  <div id="v-inventario" class="oculto">
+    <section class="panel"><h2>1. Descarga el Excel</h2>
+      <p class="nota" style="margin-top:-6px">Trae los productos, insumos, regalos y tester, con lo que hay en el sistema. Una hoja por tienda.</p>
+      <div id="n-tiendas" style="display:flex;flex-wrap:wrap;gap:8px 18px;margin:12px 0"></div>
+      <button type="button" class="primario" id="n-bajar" disabled>⬇ Descargar Excel</button><p class="error" id="e-inv"></p></section>
+    <section class="panel"><h2>2. Súbelo con lo que se contó</h2>
+      <p class="nota" style="margin-top:-6px">Llena solo la columna "Contado". Lo vacío no cambia; si no hay, escribe 0. Primero ves las diferencias: nada se guarda hasta que lo confirmes.</p>
+      <div class="zona" id="n-zona" tabindex="0" role="button">Arrastra aquí el Excel o <u>haz clic para elegirlo</u></div>
+      <input type="file" id="n-archivo" accept=".xlsx" class="oculto"><p class="error" id="e-sinv"></p></section>
+    <div id="n-previa"></div>
+  </div>
+
   <div id="v-historial" class="oculto">
     <section class="panel"><h2>Cargar el historial del bot de WhatsApp</h2>
       <p class="nota" style="margin-top:-6px">En Google Sheets: Archivo → Descargar → Microsoft Excel (.xlsx), y súbelo aquí. Primero ves cuánto entraría; nada se guarda hasta que lo confirmes. No mueve inventario y lo que ya existe no se repite.</p>
@@ -219,6 +235,7 @@
 <script src="/js/pagina-reportes.js"></script>
 <script src="/js/pagina-conciliacion.js"></script>
 <script src="/js/pagina-sesiones.js"></script>
+<script src="/js/pagina-inventario.js"></script>
 <script src="/js/pagina-revision.js"></script>
 </body>
 </html>

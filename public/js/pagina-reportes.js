@@ -40,6 +40,8 @@
       $('#p-clave').classList.add('oculto');
       // "Subir tickets" usa la clave de reportes; con sesión de usuario solo se ven reportes.
       document.querySelectorAll('[data-pestana="carga"]').forEach((b) => b.classList.toggle('oculto', !clave));
+      // Subir inventario es al revés: pide usuario de administrador o gerente.
+      document.querySelector('[data-pestana="inventario"]').classList.toggle('oculto', !!clave);
       document.querySelectorAll('[data-admin]').forEach((b) => b.classList.toggle('oculto', !j.admin));
       $('#p-filtros').classList.remove('oculto');
       $('#pestanas').classList.remove('oculto');
@@ -99,7 +101,7 @@
   }
 
   async function ver() {
-    if (pestana !== 'reportes') return pestana === 'carga' || pestana === 'historial' ? undefined : verOtro();
+    if (pestana !== 'reportes') return ['carga', 'historial', 'inventario'].includes(pestana) ? undefined : verOtro();
     $('#e-reporte').textContent = '';
     $('#b-ver').disabled = true; $('#b-ver').textContent = 'Cargando…';
     try {
@@ -151,8 +153,8 @@
   document.querySelectorAll('[data-pestana]').forEach((b) => b.addEventListener('click', () => {
     document.querySelectorAll('[data-pestana]').forEach((x) => x.classList.toggle('activa', x === b));
     pestana = b.dataset.pestana; if ((location.hash.slice(1) || 'reportes') !== pestana) history.pushState(null, '', '#' + pestana);
-    ['reportes', 'facturas', 'citas', 'sesiones', 'movimientos', 'asistencia', 'carga', 'historial'].forEach((x) => $('#v-' + x).classList.toggle('oculto', pestana !== x));
-    $('#p-filtros').classList.toggle('oculto', pestana === 'carga' || pestana === 'historial');
+    ['reportes', 'facturas', 'citas', 'sesiones', 'movimientos', 'asistencia', 'inventario', 'carga', 'historial'].forEach((x) => $('#v-' + x).classList.toggle('oculto', pestana !== x));
+    $('#p-filtros').classList.toggle('oculto', ['carga', 'historial', 'inventario'].includes(pestana));
     actualizarExcel(); ver();
   }));
   function segunHash() { const p = location.hash.slice(1) || 'reportes', b = [...document.querySelectorAll('[data-pestana]')].find((x) => x.dataset.pestana === p); if (b && p !== pestana && !b.classList.contains('oculto')) { b.click(); return true; } return false; }

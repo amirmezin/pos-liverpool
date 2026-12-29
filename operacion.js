@@ -187,6 +187,37 @@ module.exports = function montarOperacion(app, d) {
     } catch (e) { fallo(res, e); }
   });
 
+  async function existenciasPorZona(tienda) {
+    const zonas = ['tienda', 'merma', 'tester', 'testernuevo'], r = {}, de = {};
+    zonas.forEach(z => { r[z] = {}; de[almacenDe(tienda, z)] = z; });
+    (await existenciasDe(Object.keys(de))).forEach(b => { r[de[b.warehouse]][b.item_code] = Number(b.actual_qty) || 0; });
+    return r;
+  }
+  // Deja cada artículo en lo contado y bloquea el inventario de la tienda.
+  // Repetirlo no duplica: siempre se compara con lo que hay en ERPNext.
+  async function ajustarConteo(tienda, lineas, { tipo, registro, quien, estado }) {
+    if (estado === undefined) estado = await estadoInventario(tienda);
+    const resultado = { entradas: [], ajustes: 0 }, porPartes = async (que, l, nota) => { for (let i = 0; i < l.length; i += 40) resultado.entradas.push(await moverInventario(que, l.slice(i, i + 40), nota)); };
+    const hay = await existenciasPorZona(tienda);
+    for (const zona of ['tienda', 'merma', 'tester', 'testernuevo']) {
+      const wh = almacenDe(tienda, zona), suben = [], bajan = [];
+      lineas.filter(l => (l.zona || 'tienda') === zona).forEach(l => {
+        const dif = Math.round((Number(l.contado) - (hay[zona][l.codigo] || 0)) * 1e6) / 1e6;
+        if (dif > 0) suben.push({ item_code: l.codigo, qty: dif, t_warehouse: wh });
+        if (dif < 0) bajan.push({ item_code: l.codigo, qty: -dif, s_warehouse: wh });
+      });
+      const nota = `Conteo de inventario (${tipo || zona}) desde el POS · ${tienda}${registro || ''}${quien ? ' · Autorizó: ' + quien.nombre : ''}`;
+      await porPartes('Material Receipt', suben, nota); await porPartes('Material Issue', bajan, nota);
+      resultado.ajustes += suben.length + bajan.length;
+    }
+    const marca = { bloqueado: 1, ultimo_conteo: fechaHoraMX(), confirmado_por: quien ? quien.nombre : 'Conteo sin contraseña (inventario abierto)', resumen: `${tipo || 'conteo'}: ${lineas.length} artículos contados, ${resultado.ajustes} ajustes` };
+    if (quien) marca.desbloqueado_por = quien.nombre + ' · ' + marca.ultimo_conteo;
+    try {
+      if (estado) await erp(`${DT_INV}/${enc(tienda)}`, { method: 'PUT', body: JSON.stringify(marca) });
+      else await erp(DT_INV, { method: 'POST', body: JSON.stringify(Object.assign({ tienda }, marca)) });
+    } catch (e) { console.error('[conteo] no se pudo marcar el bloqueo:', e.message); resultado.aviso = 'No se pudo marcar el bloqueo del inventario'; }
+    return resultado;
+  }
   app.post('/api/conteo', async (req, res) => {
     const b = req.body || {};
     if (!configurado()) return res.status(400).json({ error: 'ERPNext no está configurado' });
@@ -197,31 +228,7 @@ module.exports = function montarOperacion(app, d) {
       const lineas = (b.conteos || []).filter(c => c && c.codigo && c.contado !== '' && c.contado != null && !isNaN(Number(c.contado)) && Number(c.contado) >= 0);
       if (!lineas.length) throw errorUsuario(400, 'No hay cantidades contadas');
       const registro = await quienRegistra(req.tienda, b.empleado);
-      const resultado = { entradas: [], ajustes: 0 };
-      for (const zona of ['tienda', 'merma', 'tester', 'testernuevo']) {
-        const delGrupo = lineas.filter(l => (l.zona || 'tienda') === zona);
-        if (!delGrupo.length) continue;
-        const wh = almacenDe(req.tienda, zona);
-        const actual = {};
-        (await existenciasDe([wh], delGrupo.map(l => l.codigo))).forEach(x => { actual[x.item_code] = Number(x.actual_qty); });
-        const suben = [], bajan = [];
-        delGrupo.forEach(l => {
-          const dif = Number(l.contado) - (actual[l.codigo] || 0);
-          if (dif > 0) suben.push({ item_code: l.codigo, qty: dif, t_warehouse: wh });
-          if (dif < 0) bajan.push({ item_code: l.codigo, qty: -dif, s_warehouse: wh });
-        });
-        const nota = `Conteo de inventario (${b.tipo || zona}) desde el POS · ${req.tienda}${registro}${quien ? ' · Autorizó: ' + quien.nombre : ''}`;
-        if (suben.length) resultado.entradas.push(await moverInventario('Material Receipt', suben, nota));
-        if (bajan.length) resultado.entradas.push(await moverInventario('Material Issue', bajan, nota));
-        resultado.ajustes += suben.length + bajan.length;
-      }
-      // Conteo confirmado: el inventario queda bloqueado.
-      const marca = { bloqueado: 1, ultimo_conteo: fechaHoraMX(), confirmado_por: quien ? quien.nombre : 'Conteo sin contraseña (inventario abierto)', resumen: `${b.tipo || 'conteo'}: ${lineas.length} artículos contados, ${resultado.ajustes} ajustes` };
-      if (quien) marca.desbloqueado_por = quien.nombre + ' · ' + marca.ultimo_conteo;
-      try {
-        if (estado) await erp(`${DT_INV}/${enc(req.tienda)}`, { method: 'PUT', body: JSON.stringify(marca) });
-        else await erp(DT_INV, { method: 'POST', body: JSON.stringify(Object.assign({ tienda: req.tienda }, marca)) });
-      } catch (e) { console.error('[conteo] no se pudo marcar el bloqueo:', e.message); resultado.aviso = 'No se pudo marcar el bloqueo del inventario'; }
+      const resultado = await ajustarConteo(req.tienda, lineas, { tipo: b.tipo, registro, quien, estado });
       res.json(Object.assign({ ok: true, bloqueado: true }, resultado));
     } catch (e) { e.cuerpo ? res.status(422).json({ error: 'ERPNext no aceptó el conteo: ' + mensajeERP(e) }) : fallo(res, e); }
   });
@@ -479,5 +486,5 @@ module.exports = function montarOperacion(app, d) {
     } catch (e) { res.status(502).end(); }
   });
 
-  return { verificarDispositivo };
+  return { verificarDispositivo, existenciasPorZona, ajustarConteo };
 };

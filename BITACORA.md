@@ -4,6 +4,14 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 29 de diciembre de 2026  ·  `v0.32.0`
+
+- El inventario de cada tienda ya se puede subir en Excel desde Reportes.
+- Solo lo pueden hacer administradores y gerentes; cada gerente, el de sus tiendas.
+- Se agregaron los tester que faltaban de la hoja de papel; ya son 47.
+
+---
+
 ## 29 de diciembre de 2026  ·  `v0.31.0`
 
 - Ya están registrados 23 tester y 12 regalos de Liverpool.

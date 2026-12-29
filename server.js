@@ -486,6 +486,8 @@ const procedimientos = require('./procedimientos')(app, { erp, listaERP, cache, 
 
 // Ventas, cortesías, inventario y tablets autorizadas.
 const operacion = require('./operacion')(app, { erp, listaERP, conCache, cache, fechaHoraMX, validarPIN, subirFoto, errorERP, ERP_CONFIGURADO, usuarios, personalDeTienda, procedimientos, ERP_URL: ERP.url, ERP_AUTH: `token ${ERP.llave}:${ERP.secreto}` });
+// Inventario por Excel, desde Reportes.
+require('./inventario-excel')(app, { listaERP, usuarios, operacion, fechaHoraMX });
 // Agenda propia de faciales (mientras no hay Flowww).
 // Horarios semanales del personal (los define un gerente o admin con contraseña).
 require('./horarios')(app, { erp, listaERP, fechaHoraMX, personalDeTienda, ERP_CONFIGURADO, usuarios });

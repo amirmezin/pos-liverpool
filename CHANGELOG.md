@@ -2,6 +2,14 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.32.0] - 2026-12-29
+
+### Added
+- Reportes → Subir inventario: Excel por tienda con productos, insumos, regalos y tester (nuevo y en uso). Se descarga, se llena "Contado" y se sube; muestra las diferencias antes de guardar. Lo vacío no cambia. Acepta varias tiendas, una por hoja.
+- Solo con usuario de administrador (todas las tiendas) o gerente (las suyas). La clave compartida de reportes no da acceso.
+- Se guarda como conteo: ajusta en ERPNext, bloquea el inventario y queda en Movimientos con el nombre de quien lo subió.
+- 24 tester más de la hoja de papel (`TES-LIV-24` a `47`): aparatología, crioterapia, imán, refills y otros.
+
 ## [0.31.0] - 2026-12-29
 
 ### Added
