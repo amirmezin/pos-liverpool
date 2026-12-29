@@ -2,6 +2,15 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.29.0] - 2026-12-29
+
+### Added
+- Botón "Check out" en la pantalla de Check in, aparte de "Check in". Cada uno registra solo lo suyo: si ya hay llegada, "Check in" lo avisa; si no la hay, "Check out" pide registrarla primero. La salida se sigue confirmando con "Sí, ya me voy".
+
+### Changed
+- El botón "Check in" es más chico para dar lugar al de salida.
+- Los avisos largos se quedan más tiempo en pantalla.
+
 ## [0.28.1] - 2026-12-28
 
 ### Fixed

@@ -14,7 +14,7 @@
   function aviso(msg) {
     const a = document.getElementById('aviso');
     a.textContent = msg; a.classList.add('ver');
-    clearTimeout(temporizadorAviso); temporizadorAviso = setTimeout(() => a.classList.remove('ver'), 2800);
+    clearTimeout(temporizadorAviso); temporizadorAviso = setTimeout(() => a.classList.remove('ver'), Math.max(2800, String(msg).length * 65));
   }
   function fechaLarga(d) {
     return d.toLocaleDateString('es-MX', { timeZone: 'America/Mexico_City', weekday: 'long', day: 'numeric', month: 'short' });
@@ -608,7 +608,8 @@
         if (!ger.length) return '';
         return '<div class="gerentes-linea"><b>Gerentes rotativos:</b>' + ger.map(f => { const chk = checkins.find(c => c.vendedorId === f.vendedor.id); return '<span>' + esc(f.vendedor.corto || f.vendedor.nombre) + (chk ? ' <em>✓ ' + chk.hora + (chk.salida ? ' – ' + chk.salida : '') + '</em>' : '') + '</span>'; }).join('') + '</div>';
       })() + '</section>' +
-      '<aside class="lado"><button type="button" class="mosaico primario" id="b-check"><span class="ico" style="width:88px;height:88px">' + ico('rostro', 46, 1.8) + '</span><span><span class="tit" style="font-size:34px">Check in</span><span class="sub" style="display:block">Tu llegada y tu salida, con tu rostro</span></span></button>' +
+      '<aside class="lado"><button type="button" class="mosaico primario" id="b-check"><span class="ico" style="width:64px;height:64px">' + ico('rostro', 34, 1.8) + '</span><span><span class="tit" style="font-size:28px">Check in</span><span class="sub" style="display:block">Registra tu llegada</span></span></button>' +
+      '<button type="button" class="mosaico" id="b-checkout"><span class="ico" style="width:64px;height:64px">' + ico('salir', 32) + '</span><span><span class="tit" style="font-size:28px">Check out</span><span class="sub" style="display:block">Registra tu salida</span></span></button>' +
       '<div class="panel" style="padding:20px 22px;border-radius:24px;gap:12px;flex-grow:0"><span style="font-size:15px;font-weight:800;color:var(--tinta-2)">Hoy en la isla</span><div style="display:flex;align-items:baseline;gap:8px"><span style="font-size:32px;font-weight:800;color:var(--acento-osc);line-height:1">' + registrados + '</span><span style="font-size:16px;font-weight:700;color:var(--gris)">de ' + esperados + ' registrados' + (salieron.length ? ' · ' + salieron.length + ' ya ' + (salieron.length === 1 ? 'salió' : 'salieron') : '') + '</span></div><div class="barra"><div style="width:' + (esperados ? Math.min(100, registrados / esperados * 100) : 0) + '%"></div></div>' +
       (salieron.length ? '<button type="button" class="btn sec" id="b-salieron" style="flex:none">Ver quién ya salió</button>' : '') + '</div>' +
       (faltantes.length ? '<button type="button" class="accion" id="b-faltan"><span class="ico" style="background:var(--ambar-bg);color:var(--ambar)">' + ico('alerta', 24) + '</span><span><span class="tit">' + faltantes.length + (faltantes.length === 1 ? ' salida sin registrar' : ' salidas sin registrar') + '</span><span class="sub">De días anteriores · autoriza el gerente</span></span></button>' : '') +
@@ -620,6 +621,7 @@
     $('#b-ant').addEventListener('click', () => mover(-7));
     $('#b-sig').addEventListener('click', () => mover(7));
     $('#b-check').addEventListener('click', () => modalCheckin(h, idxHoy));
+    $('#b-checkout').addEventListener('click', () => modalCheckin(h, idxHoy, true));
     const bh = $('#b-horarios');
     if (bh) bh.addEventListener('click', () => pedirClave(h.existe ? 'El horario de esta semana está bloqueado. Escribe tu contraseña para cambiarlo.' : 'Para definir el horario de la semana', () => { semanaEdicion = h.semana; irA('#/horarios'); }));
   }
@@ -728,13 +730,13 @@
   const AVISO_VERSION = 'borrador-2026-12';
   const AVISO_TEXTO = 'Autorizo a Hogar y Spa a tomar y guardar una plantilla de mi rostro únicamente para registrar mi asistencia en el POS Liverpool. La plantilla se guarda cifrada en los sistemas de la empresa, no se comparte con terceros y se elimina cuando deje de trabajar aquí. Puedo pedir su eliminación en cualquier momento a Recursos Humanos.';
 
-  async function modalCheckin(h, idxHoy) {
+  async function modalCheckin(h, idxHoy, esSalida) {
     const personal = idxHoy >= 0 ? h.filas.filter(f => f.turnos[idxHoy]).map(f => f.vendedor) : await Datos.vendedores();
     let flujo = null, cancelado = false, base = [], listo = false, cerrado = false, vuelta = 0;
     // La cámara elegida se recuerda en esta tablet.
     let camara = 'user';
     try { if (localStorage.getItem('posLiverpool.camara') === 'environment') camara = 'environment'; } catch (e) { /* sin almacenamiento */ }
-    const v = abrirModal(encModal('rostro', 'Check in', 'Mira a la cámara') +
+    const v = abrirModal(encModal(esSalida ? 'salir' : 'rostro', esSalida ? 'Check out' : 'Check in', (esSalida ? 'Tu salida' : 'Tu llegada') + ' · mira a la cámara') +
       '<div class="v-cols"><div class="col"><div class="camara grande vertical" style="height:340px"><video id="vid" autoplay playsinline muted></video><span class="marco"></span><button type="button" class="cambiar-cam" id="b-camara" hidden>' + ico('girar', 20) + '<span></span></button></div>' +
       '<div id="estado" style="text-align:center;font-size:20px;font-weight:800;min-height:28px">Preparando cámara…</div></div>' +
       '<div class="sep"></div><div class="col" id="lado"></div></div>');
@@ -769,10 +771,10 @@
     const lado = (html) => { const e = $('#lado', v); if (e) e.innerHTML = html; return e; };
     const opcionesSalida = (titulo) => {
       const el = lado('<div class="grupo"><span class="etiqueta">' + esc(titulo) + '</span>' +
-        '<button type="button" class="accion" id="b-primera" style="box-shadow:none;border:2px solid var(--borde)"><span class="ico" style="background:var(--fondo);color:var(--acento)">' + ico('rostro', 24) + '</span><span><span class="tit">Es mi primera vez</span><span class="sub">Registrar mi rostro · autoriza el gerente</span></span></button>' +
+        (esSalida ? '' : '<button type="button" class="accion" id="b-primera" style="box-shadow:none;border:2px solid var(--borde)"><span class="ico" style="background:var(--fondo);color:var(--acento)">' + ico('rostro', 24) + '</span><span><span class="tit">Es mi primera vez</span><span class="sub">Registrar mi rostro · autoriza el gerente</span></span></button>') +
         '<button type="button" class="accion" id="b-manual" style="box-shadow:none;border:2px solid var(--borde)"><span class="ico" style="background:var(--ambar-bg);color:var(--ambar)">' + ico('candado', 24) + '</span><span><span class="tit">No me reconoce</span><span class="sub">Registrar con autorización del gerente</span></span></button>' +
         '<button type="button" class="btn sec" id="b-reintentar" style="flex:none">Intentar otra vez</button></div>');
-      $('#b-primera', el).addEventListener('click', pasoRegistro);
+      if (!esSalida) $('#b-primera', el).addEventListener('click', pasoRegistro);
       $('#b-manual', el).addEventListener('click', () => pasoManual());
       $('#b-reintentar', el).addEventListener('click', reconocer);
     };
@@ -802,8 +804,8 @@
           Datos.registrarCheckin({ empleado, metodo: 'manual', pin, foto }),
           (r) => 'Llegada de ' + nombre + ' registrada a las ' + r.hora + ' (autorizada)'));
         deHoy(empleado).then(reg => {
+          if (noToca(reg)) return;
           if (!reg) return entrada();
-          if (reg.salida) return avisarCompleto(reg);
           confirmarSalida(nombre, reg, () => pedirPinGerente('Autorizar salida de ' + nombre, (pin) => terminar(
             Datos.registrarCheckin({ empleado, metodo: 'manual', tipo: 'salida', pin, foto }),
             (r) => 'Salida de ' + nombre + ' registrada a las ' + r.hora + ' (autorizada)')));
@@ -816,6 +818,14 @@
       try { return (await Datos.checkinsDe(null, 5000)).find(c => c.vendedorId === empleado) || null; } catch (e) { return null; }
     }
     function avisarCompleto(reg) { cerrarModal(); aviso('Ya registraste tu entrada (' + reg.hora + ') y tu salida (' + reg.salida + ') de hoy'); }
+    // Cada botón hace solo lo suyo: si no corresponde, lo explica y no registra.
+    function noToca(reg) {
+      if (reg && reg.salida) { avisarCompleto(reg); return true; }
+      if (!!reg === !!esSalida) return false;
+      cerrarModal();
+      aviso(reg ? 'Ya registraste tu llegada hoy a las ' + reg.hora + '. Cuando te vayas, usa Check out' : 'No aparece tu llegada de hoy. Primero usa Check in');
+      return true;
+    }
     function confirmarSalida(nombre, reg, alConfirmar) {
       verBotonCamara(false);
       const el = lado('<div class="grupo" style="align-items:center;text-align:center;padding-top:24px"><span style="font-size:26px;font-weight:800">' + esc(nombre) + '</span><span style="color:var(--gris);font-weight:700">Entraste hoy a las ' + reg.hora + '</span><span style="font-size:20px;font-weight:800;margin-top:10px">¿Registrar tu salida?</span>' +
@@ -855,9 +865,9 @@
     async function reconocer() {
       cancelado = false; const mia = ++vuelta; verBotonCamara(true);
       lado('<div class="grupo"><span class="etiqueta">' + (camara === 'user' ? 'Párate frente a la tablet' : 'Cámara trasera: apunta a la persona') + '</span><p style="margin:0;font-size:15px;font-weight:600;color:var(--gris)">' + (camara === 'user' ? 'Mira de frente a la cámara, con buena luz y sin cubrebocas ni lentes oscuros. Te reconoce en un par de segundos.' : 'Otra persona sostiene la tablet y centra la cara en el óvalo, con buena luz y sin cubrebocas ni lentes oscuros.') + '</p>' +
-        '<button type="button" class="accion" id="b-primera" style="box-shadow:none;border:2px solid var(--borde)"><span class="ico" style="background:var(--fondo);color:var(--acento)">' + ico('rostro', 24) + '</span><span><span class="tit">Es mi primera vez</span><span class="sub">Registrar mi rostro · autoriza el gerente</span></span></button>' +
+        (esSalida ? '' : '<button type="button" class="accion" id="b-primera" style="box-shadow:none;border:2px solid var(--borde)"><span class="ico" style="background:var(--fondo);color:var(--acento)">' + ico('rostro', 24) + '</span><span><span class="tit">Es mi primera vez</span><span class="sub">Registrar mi rostro · autoriza el gerente</span></span></button>') +
         '<button type="button" class="accion" id="b-manual" style="box-shadow:none;border:2px solid var(--borde)"><span class="ico" style="background:var(--ambar-bg);color:var(--ambar)">' + ico('candado', 24) + '</span><span><span class="tit">No me reconoce</span><span class="sub">Registrar con autorización del gerente</span></span></button></div>');
-      $('#b-primera', v).addEventListener('click', pasoRegistro);
+      if (!esSalida) $('#b-primera', v).addEventListener('click', pasoRegistro);
       $('#b-manual', v).addEventListener('click', () => pasoManual());
       const r = await Rostro.identificar($('#vid', v), base, (t) => { if (mia === vuelta && !cancelado) estado(t); }, () => cancelado || mia !== vuelta);
       if (cancelado || mia !== vuelta || r.estado === 'cancelado') return;
@@ -871,7 +881,7 @@
         const foto = fotoIntento;
         const reg = await deHoy(r.empleado);
         if (cerrado) return;
-        if (reg && reg.salida) return avisarCompleto(reg);
+        if (noToca(reg)) return;
         if (reg) return confirmarSalida(nombre, reg, () => cerrarModalDespues(terminar(Datos.registrarCheckin({ empleado: r.empleado, metodo: 'facial', tipo: 'salida', similitud: r.similitud, foto }), (x) => '¡Hasta luego, ' + nombre.split(' ')[0] + '! Salida registrada a las ' + x.hora)));
         lado('<div class="grupo" style="align-items:center;text-align:center;padding-top:40px"><span class="v-ico" style="width:80px;height:80px;background:var(--verde-bg);color:var(--verde)">' + ico('palomita', 40, 3) + '</span><span style="font-size:26px;font-weight:800">' + esc(nombre) + '</span><span style="color:var(--gris);font-weight:700">Registrando tu llegada…</span></div>');
         cerrarModalDespues(terminar(Datos.registrarCheckin({ empleado: r.empleado, metodo: 'facial', similitud: r.similitud, foto }), (x) => '¡Listo, ' + nombre.split(' ')[0] + '! Llegada registrada a las ' + x.hora + ' · parecido ' + Math.round(r.similitud * 100) + '%'));
@@ -880,7 +890,7 @@
       const textos = { sin_registros: 'Aún no hay rostros registrados en esta tienda', dudoso: 'No estoy seguro de quién eres', desconocido: 'No te reconozco', sin_cara: 'No logro verte bien', sin_vida: 'No pude confirmar que eres tú (prueba de vida)' };
       estado((textos[r.estado] || 'No te reconozco') + (r.similitud != null ? ' · parecido ' + Math.round(r.similitud * 100) + '%' : ''));
       if (r.estado === 'dudoso') { pasoManual(); return; }
-      opcionesSalida(r.estado === 'sin_registros' ? 'Registra tu rostro la primera vez' : '¿Qué hacemos?');
+      opcionesSalida(r.estado === 'sin_registros' && !esSalida ? 'Registra tu rostro la primera vez' : '¿Qué hacemos?');
     }
     function cerrarModalDespues(promesa) { Promise.resolve(promesa).finally(() => cerrarModal()); }
 
@@ -894,7 +904,7 @@
     } catch (e) {
       console.error(e);
       estado(flujo ? 'No se pudo cargar el reconocimiento facial' : 'No se pudo abrir la cámara: revisa los permisos');
-      opcionesSalida('Puedes registrar tu llegada con autorización del gerente');
+      opcionesSalida('Puedes registrar tu ' + (esSalida ? 'salida' : 'llegada') + ' con autorización del gerente');
       const b = $('#b-primera', v); if (b && !flujo) b.remove();
     }
   }

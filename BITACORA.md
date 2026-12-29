@@ -4,6 +4,13 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 29 de diciembre de 2026  ·  `v0.29.0`
+
+- La pantalla de Check in ahora tiene dos botones: Check in para la llegada y Check out para la salida.
+- El POS estuvo sin datos en la mañana porque ERPNext dejó de aceptar su llave; se resolvió actualizando el acceso.
+
+---
+
 ## 28 de diciembre de 2026  ·  `v0.28.1`
 
 - Ya se pueden agendar citas con servicios nuevos, como Glow Passport. Antes salía el error 417.
