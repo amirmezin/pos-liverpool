@@ -4,6 +4,14 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 29 de diciembre de 2026  ·  `v0.30.0`
+
+- Para registrar una sesión basta la foto de la tarjeta del cliente: el sistema llena los datos, se revisan y el cliente firma en la tablet.
+- La foto queda guardada y se ve en Reportes, en la pestaña Sesiones.
+- Se cargaron las 9 sesiones del 28 de diciembre de Insurgentes: 370 minutos, $370.
+
+---
+
 ## 29 de diciembre de 2026  ·  `v0.29.0`
 
 - La pantalla de Check in ahora tiene dos botones: Check in para la llegada y Check out para la salida.

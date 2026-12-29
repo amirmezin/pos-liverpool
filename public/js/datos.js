@@ -545,6 +545,10 @@
     try { return await pedir('/api/leer-voucher', 'POST', { foto }); }
     catch (e) { console.warn('Lectura del voucher:', e.message); return { ok: false, error: e.message }; }
   };
+  D.leerTarjeta = async function (foto) {
+    if (!enERP()) return { ok: false, error: 'Solo con conexión' };
+    try { return await pedir('/api/leer-tarjeta', 'POST', { foto }, null, 60000); } catch (e) { return { ok: false, error: e.sinRed ? 'Sin conexión' : e.message }; }
+  };
   // Token de 30 min para los reportes (lo pide el PIN del gerente).
   D.tokenReportes = async function (pin) {
     if (!enERP()) return null;

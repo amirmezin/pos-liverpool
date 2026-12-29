@@ -2,6 +2,15 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.30.0] - 2026-12-29
+
+### Added
+- "Registrar sesión" (antes "Sesión sin cita") con foto de la tarjeta del cliente o de su ticket: la IA llena cliente, Dcto, número de sesión, servicio, cabina o silla y quién la dio cuando se puede. La persona revisa y el cliente firma en la tablet. Ruta `POST /api/leer-tarjeta`.
+- Si el Dcto de la foto tiene cita pendiente hoy, se cierra esa cita en lugar de crear otra sesión.
+- La foto queda guardada con la sesión y se ve en Reportes → Sesiones, junto a la firma.
+- Una sesión puede llevar dos Doctos ("2921/6125"); los avisos de repetida y Citas por ticket revisan ambos.
+- Las sesiones cargadas de la hoja de papel salen con firma "En papel" en el reporte y el Excel.
+
 ## [0.29.0] - 2026-12-29
 
 ### Added

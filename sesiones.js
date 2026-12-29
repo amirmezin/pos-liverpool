@@ -3,7 +3,8 @@
 //  quien la dio; ver citas.js). Sale de "Cita Liverpool" con estado Realizada.
 //
 //    GET /api/reportes/sesiones           json o ?formato=xlsx
-//    GET /api/reportes/sesiones/firma?id= firma del cliente
+//    GET /api/reportes/sesiones/firma?id= firma del cliente (&que=tarjeta: foto
+//        de la tarjeta de papel)
 // ─────────────────────────────────────────────────────────────────────────
 const ExcelJS = require('exceljs');
 
@@ -25,8 +26,8 @@ module.exports = function montarSesiones(app, d) {
       [['tienda', 'in', tiendas], ['estado', '=', 'Realizada'], ['fecha', '>=', desde], ['fecha', '<=', hasta]], { order_by: 'fecha asc, hora asc', limit_page_length: '100000' });
     const nom = await nombresEmpleados(filas.map(f => f.facialista));
     const sesiones = filas.map(f => ({
-      id: f.name, tienda: f.tienda, fecha: f.fecha, semana: lunes(f.fecha), hora: String(f.hora_realizado || f.hora || '').slice(0, 5), empleado: f.facialista || '', persona: nom[f.facialista] || f.facialista || 'Sin persona', cliente: f.cliente || '', servicio: f.servicio || '',
-      dcto: f.dcto || '', numero: f.facial_num ? f.facial_num + (f.facial_total ? '/' + f.facial_total : '') : '', lugar: f.lugar || '', tipo: f.tipo_sesion || 'Sin completar', minutos: Number(f.minutos) || 0, pago: Number(f.pago) || 0, firmada: !!Number(f.firmada), autorizo: f.autorizado_por || '', historial: f.historial_sesion || '', notas: f.notas || '',
+      id: f.name, tienda: f.tienda, fecha: f.fecha, semana: lunes(f.fecha), hora: String(f.hora_realizado || f.hora || '').slice(0, 5).replace('00:00', ''), empleado: f.facialista || '', persona: nom[f.facialista] || f.facialista || 'Sin persona', cliente: f.cliente || '', servicio: f.servicio || '',
+      dcto: f.dcto || '', numero: f.facial_num ? f.facial_num + (f.facial_total ? '/' + f.facial_total : '') : '', lugar: f.lugar || '', tipo: f.tipo_sesion || 'Sin completar', minutos: Number(f.minutos) || 0, pago: Number(f.pago) || 0, firmada: !!Number(f.firmada), enPapel: /firma en papel/i.test(f.historial_sesion || ''), autorizo: f.autorizado_por || '', historial: f.historial_sesion || '', notas: f.notas || '',
     }));
     const resumen = sesiones.reduce(sumar, vacio()), P = new Map(), S = new Map();
     const en = (m, k, base) => { if (!m.has(k)) m.set(k, Object.assign(vacio(), base)); return m.get(k); };
@@ -74,7 +75,7 @@ module.exports = function montarSesiones(app, d) {
     });
     if (!dias.size) h.addRow(['Sin sesiones en este periodo.']);
     const c = wb.addWorksheet('Sesiones'); reportes.encabezado(c, [['Folio', 'id', 14], ['Fecha', 'fecha', 12], ['Hora', 'hora', 8], ['Persona', 'persona', 32], ['Tienda', 'tienda', 24], ['Cliente', 'cliente', 28], ['Docto', 'dcto', 10], ['No. sesión', 'numero', 10], ['Servicio', 'servicio', 32], ['Silla o cabina', 'lugar', 13], ['Minutos', 'minutos', 9], ['Pago', 'pago', 12, MON], ['Tipo', 'tipo', 14], ['Firma', 'firma', 8], ['Autorizó', 'autorizo', 22], ['Historial', 'historial', 60], ['Semana (lunes)', 'semana', 13]]);
-    x.sesiones.forEach(s => c.addRow(Object.assign({}, s, { firma: s.firmada ? 'Sí' : 'No' })));
+    x.sesiones.forEach(s => c.addRow(Object.assign({}, s, { firma: s.enPapel ? 'En papel' : s.firmada ? 'Sí' : 'No' })));
     const o = wb.addWorksheet('Notas'); o.columns = [{ width: 95 }];
     [`Sesiones del ${f.desde} al ${f.hasta} · ${f.tienda}`, 'Se paga $1 por minuto a quien dio la sesión, sea facialista o vendedor.', 'Solo se pagan las sesiones realizadas con firma del cliente. Las de regalo y cortesía van en $0.', '"Sin pago (revisar)": sesiones sin firma o registradas antes de que existiera este control.', 'Este pago es aparte de la comisión por venta.'].forEach(t => o.addRow([t]));
     return wb.xlsx.writeBuffer();
@@ -87,11 +88,11 @@ module.exports = function montarSesiones(app, d) {
     try {
       const id = String(req.query.id || '').slice(0, 40), c = (await listaERP('Cita Liverpool', ['name', 'tienda'], [['name', '=', id]]))[0];
       if (!c || !(await tiendasPermitidas(p, c.tienda)).includes(c.tienda)) return res.status(404).end();
-      const a = (await listaERP('File', ['file_name', 'file_url', 'creation'], [['attached_to_doctype', '=', 'Cita Liverpool'], ['attached_to_name', '=', id]], { order_by: 'creation desc' })).find(y => /^firma-/.test(y.file_name));
+      const a = (await listaERP('File', ['file_name', 'file_url', 'creation'], [['attached_to_doctype', '=', 'Cita Liverpool'], ['attached_to_name', '=', id]], { order_by: 'creation desc' })).find(y => (req.query.que === 'tarjeta' ? /^(tarjeta|ticket)-/ : /^firma-/).test(y.file_name));
       if (!a || !/^\/(private\/)?files\/[^?#]+$/.test(a.file_url) || a.file_url.includes('..')) return res.status(404).end();
       const r = await fetch(d.ERP_URL + encodeURI(a.file_url), { headers: { Authorization: d.ERP_AUTH }, signal: AbortSignal.timeout(15000) });
       if (!r.ok) return res.status(502).end();
-      res.set('Content-Type', 'image/png'); res.set('Cache-Control', 'private, no-store'); res.end(Buffer.from(await r.arrayBuffer()));
+      res.set('Content-Type', req.query.que === 'tarjeta' ? 'image/jpeg' : 'image/png'); res.set('Cache-Control', 'private, no-store'); res.end(Buffer.from(await r.arrayBuffer()));
     } catch (e) { console.error('[sesiones] firma:', e.message); res.status(502).end(); }
   });
 };

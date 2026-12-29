@@ -19,7 +19,7 @@ const CAMPOS = ['name', 'fecha', 'hora', 'estado', 'sin_cita', 'cliente', 'servi
 // Lo que se paga a quien da la sesión: $1 por minuto. Solo las pagadas y con
 // firma del cliente; las de regalo y cortesía se registran con pago 0.
 const PESOS_POR_MINUTO = 1, TIPOS = ['Pagada', 'Regalo', 'Cortesía'];
-const { sinCeros } = require('./cuadre');
+const { doctosDe } = require('./cuadre');
 
 module.exports = function montarCitas(app, d) {
   const { erp, listaERP, fechaHoraMX, subirFoto } = d;
@@ -141,12 +141,17 @@ module.exports = function montarCitas(app, d) {
   // Qué trae el ticket y qué sesiones ya se dieron. Los Dcto se repiten con
   // los años: si el ticket está registrado, solo cuentan las de esa compra.
   async function paqueteDe(tienda, dcto, propia) {
-    const n = sinCeros(dcto); if (!n) return { ticket: null, sesiones: [] };
-    const [ticket, filas] = await Promise.all([
-      d.ticketDe(tienda, n).catch(e => { console.error('[citas] ticket:', e.message); return null; }),
-      listaERP(DT, ['name', 'fecha', 'dcto', 'cliente', 'facial_num', 'facial_total', 'tipo_sesion'], [['tienda', '=', tienda], ['dcto', 'like', '%' + n], ['estado', '=', 'Realizada'], ['fecha', '>=', hace(366)]], { order_by: 'fecha asc', limit_page_length: '300' }),
+    const ns = doctosDe(dcto).slice(0, 3); if (!ns.length) return { ticket: null, sesiones: [] };
+    const leer = (n) => listaERP(DT, ['name', 'fecha', 'dcto', 'cliente', 'facial_num', 'facial_total', 'tipo_sesion'], [['tienda', '=', tienda], ['dcto', 'like', '%' + n + '%'], ['estado', '=', 'Realizada'], ['fecha', '>=', hace(366)]], { order_by: 'fecha asc', limit_page_length: '300' });
+    const [tks, ls] = await Promise.all([
+      Promise.all(ns.map(n => d.ticketDe(tienda, n).catch(e => { console.error('[citas] ticket:', e.message); return null; }))),
+      Promise.all(ns.map(leer)),
     ]);
-    const sesiones = filas.filter(f => sinCeros(f.dcto) === n && f.name !== propia && (!f.tipo_sesion || f.tipo_sesion === 'Pagada') && (!ticket || f.fecha >= ticket.fecha))
+    const T = tks.filter(Boolean), filas = [...new Map(ls.flat().map(f => [f.name, f])).values()].sort((a, b) => a.fecha.localeCompare(b.fecha));
+    // Pagado en dos tickets: con uno solo no se sabe cuántas sesiones trae.
+    const completo = T.length === ns.length && T.every(t => t.incluidas != null);
+    const ticket = T.length ? { id: T[0].id, fecha: T.map(t => t.fecha).sort()[0], incluidas: completo ? T.reduce((a, t) => a + t.incluidas, 0) : null } : null;
+    const sesiones = filas.filter(f => doctosDe(f.dcto).some(x => ns.includes(x)) && f.name !== propia && (!f.tipo_sesion || f.tipo_sesion === 'Pagada') && (!ticket || f.fecha >= ticket.fecha))
       .map(f => ({ id: f.name, num: Number(f.facial_num) || null, total: Number(f.facial_total) || null, fecha: f.fecha, cliente: f.cliente }));
     return { ticket, sesiones };
   }
@@ -209,6 +214,12 @@ module.exports = function montarCitas(app, d) {
     return { ok: true, id: name, pago, minutos: x.doc.minutos };
   }
 
+  // La foto es respaldo: si falla, la sesión ya firmada no se pierde.
+  async function guardarFoto(foto, name) {
+    if (!foto) return null;
+    return await subirFoto(foto, DT, name, `tarjeta-${name}.jpg`).catch(() => false) ? null : 'No se pudo guardar la foto de la tarjeta';
+  }
+
   app.get('/api/citas/paquete', async (req, res) => {
     if (!d.ERP_CONFIGURADO) return sinConfig(res);
     try {
@@ -246,9 +257,7 @@ module.exports = function montarCitas(app, d) {
       let r;
       try { r = await cerrarSesion(req, doc.name, x, g, razones, null); }
       catch (e) { await erp(`${URL_DT}/${enc(doc.name)}`, { method: 'DELETE' }).catch(() => {}); throw e; }
-      let aviso = null;
-      if (b.foto) { const ok = await subirFoto(b.foto, DT, doc.name, `ticket-${doc.name}.jpg`).catch(() => false); if (!ok) aviso = 'No se pudo guardar la foto del ticket'; }
-      res.json(Object.assign(r, { aviso }));
+      res.json(Object.assign(r, { aviso: await guardarFoto(b.foto, doc.name) }));
     } catch (e) { falla(res, e); }
   });
 
@@ -261,7 +270,8 @@ module.exports = function montarCitas(app, d) {
       const x = await datosSesion(req, req.body || {}, c);
       if (!firmaValida(req.body.firma)) throw errorU(400, 'Falta la firma del cliente');
       const razones = await razonesDe(req.tienda, x.doc, c.fecha, c.name), g = await autoriza(req, razones);
-      res.json(await cerrarSesion(req, c.name, x, g, razones, c));
+      const r = await cerrarSesion(req, c.name, x, g, razones, c);
+      res.json(Object.assign(r, { aviso: await guardarFoto(req.body.foto, c.name) }));
     } catch (e) { falla(res, e); }
   });
 

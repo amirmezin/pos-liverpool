@@ -425,3 +425,6 @@ main.panel>.campo{flex-shrink:0}
 .camara.vertical .marco{inset:9% 15%;border-radius:50%}
 .cambiar-cam{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:0;border-radius:22px;background:rgba(0,0,0,.65);color:#fff;font:inherit;font-size:15px;font-weight:800;white-space:nowrap;cursor:pointer}
 .cambiar-cam[hidden]{display:none}
+
+/* Registrar sesión: foto de la tarjeta, junto al título */
+.foto-tarjeta{flex:none;margin-left:auto;margin-right:12px;cursor:pointer;min-height:52px;padding:0 20px;font-size:16px}

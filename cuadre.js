@@ -11,6 +11,8 @@ const DIAS = 3;         // días de diferencia para la misma compra
 const DIAS_LEJOS = 45;  // fecha mal leída, con el mismo Docto y monto
 
 const sinCeros = (x) => String(x == null ? '' : x).trim().replace(/\.0+$/, '').replace(/^0+(?=\d)/, '').toUpperCase();
+// Una compra pagada en dos tickets se anota "2921/6125".
+const doctosDe = (x) => [...new Set(String(x == null ? '' : x).split(/[^0-9A-Za-z.]+/).map(sinCeros).filter(t => /\d/.test(t)))];
 const dia = (f) => Math.round(Date.parse(String(f).slice(0, 10) + 'T12:00:00Z') / 864e5);
 const lejos = (a, b) => Math.abs(dia(a) - dia(b));
 const suma = (l) => Math.round(l.reduce((s, x) => s + (Number(x.monto) || 0), 0) * 100) / 100;
@@ -128,7 +130,7 @@ function citasPorTicket(ventas, sesiones, citas, cat, hoy) {
   });
   citas.forEach(c => {
     if (c.tipo_sesion && c.tipo_sesion !== 'Pagada') return; // regalo o cortesía: no gasta el paquete
-    const t = c.dcto ? ticketDe(c.tienda, c.dcto, c.fecha, null) : null;
+    const t = doctosDe(c.dcto).map(n => ticketDe(c.tienda, n, c.fecha, null)).find(Boolean) || null;
     if (!t) { if (c.estado === 'Realizada') sueltas.push({ num: c.facial_num || '', tienda: c.tienda, fecha: c.fecha, dcto: c.dcto || '', cliente: c.cliente, servicio: c.servicio, facialista: c.facialista, origen: 'Agenda' }); return; }
     if (!t.cliente && c.cliente) t.cliente = c.cliente;
     if (c.estado === 'Realizada') { const num = Number(c.facial_num) || null; if (!t.aplicadas.some(a => a.fecha === c.fecha && (a.de !== 'Agenda' || a.num === num))) t.aplicadas.push({ num, fecha: c.fecha, facialista: c.facialista || '', lugar: c.lugar || '', de: 'Agenda' }); }
@@ -159,4 +161,4 @@ function citasPorTicket(ventas, sesiones, citas, cat, hoy) {
   });
   return { tickets: T, sinTicket };
 }
-module.exports = { incluidas, cuadrar, citasPorTicket, sinCeros, codigosDe, buscarCodigo, CUADRA };
+module.exports = { incluidas, cuadrar, citasPorTicket, sinCeros, doctosDe, codigosDe, buscarCodigo, CUADRA };

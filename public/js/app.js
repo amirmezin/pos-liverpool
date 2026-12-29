@@ -933,7 +933,7 @@
       '<div class="citas">' + (citas.map(c => { const e = estadoDe(c); return '<div class="cita"><span class="hora">' + esc(c.hora) + '</span><button type="button" class="cita-tarj ' + (e === 'Realizada' ? 'hecha' : (e === 'Agendada' ? '' : 'apagada')) + '" data-cita="' + esc(c.id) + '"><span class="marca"></span><span style="flex-grow:1;min-width:0"><span class="nom">' + esc(c.cliente) + '</span><span class="etqs">' + etqs(c) + '</span></span><span class="estado">' + (e === 'Realizada' ? ico('palomita', 18, 3) : '') + esc(ESTADO_TXT[e] || e) + '</span></button></div>'; }).join('') || '<div class="vacio">No hay citas para este día. Usa “Nueva cita” para agendar.</div>') + '</div>' +
       '</section><aside class="lado">' +
       '<button type="button" class="mosaico primario" id="b-nueva-cita"><span class="ico" style="width:80px;height:80px">' + ico('calendario', 40) + '</span><span><span class="tit" style="font-size:30px">Nueva cita</span><span class="sub" style="display:block">Agenda un facial a un cliente</span></span></button>' +
-      '<button type="button" class="mosaico" id="b-sincita" style="min-height:0;flex-direction:row;align-items:center;gap:14px;justify-content:flex-start"><span class="ico" style="width:56px;height:56px">' + ico('facial', 30) + '</span><span><span class="tit" style="font-size:20px">Sesión sin cita</span><span class="sub" style="display:block">Cliente que llegó sin cita</span></span></button>' +
+      '<button type="button" class="mosaico" id="b-sincita" style="min-height:0;flex-direction:row;align-items:center;gap:14px;justify-content:flex-start"><span class="ico" style="width:56px;height:56px">' + ico('facial', 30) + '</span><span><span class="tit" style="font-size:20px">Registrar sesión</span><span class="sub" style="display:block">Con foto de la tarjeta o a mano</span></span></button>' +
       '<button type="button" class="mosaico" id="b-hoja" style="min-height:0;flex-direction:row;align-items:center;gap:14px;justify-content:flex-start"><span class="ico" style="width:56px;height:56px">' + ico('portapapeles', 30) + '</span><span><span class="tit" style="font-size:20px">Hoja de sesiones</span><span class="sub" style="display:block">Lo del día y el total por persona</span></span></button>' +
       '<div class="panel" style="padding:20px 22px;border-radius:24px;gap:14px;flex-grow:0"><span style="font-size:15px;font-weight:800;color:var(--tinta-2)">Resumen del día</span><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><div class="cifra" style="background:var(--verde-bg)"><span style="color:var(--verde-txt)">Realizadas</span><span style="color:var(--verde-txt)">' + (cuenta('Realizada') + sinCita.filter(c => estadoDe(c) === 'Realizada').length) + '</span></div><div class="cifra"><span style="color:var(--acento-txt)">Pendientes</span><span style="color:var(--acento-txt)">' + cuenta('Agendada') + '</span></div></div><span style="font-size:14px;font-weight:600;color:var(--gris)">Sin cita: ' + sinCita.filter(c => estadoDe(c) === 'Realizada').length + ' · No asistió: ' + cuenta('No asistió') + ' · Canceladas: ' + cuenta('Cancelada') + '</span></div>' +
       '</aside></main>';
@@ -1047,17 +1047,17 @@
   const textoPago = (s) => (!s.tipo ? 'Falta completar' : s.tipo !== 'Pagada' ? s.tipo : (s.minutos ? s.minutos + ' min · ' : '') + pesos(s.pago));
   const cajaAviso = (t) => '<div role="alert" style="background:var(--ambar-bg);color:var(--ambar-txt);border-radius:16px;padding:12px 16px;font-weight:600;font-size:15px">' + t + '</div>';
 
-  async function modalSesion(c, corregir) {
+  async function modalSesion(c, corregir, previa) {
     const otroDia = !!c && c.fecha !== Datos.fechaISO();
     let gente = [], lugares = [], servicios = [];
     try { [gente, lugares, servicios] = await Promise.all([corregir || otroDia ? Datos.vendedores() : opcionesVendedoresHoy(), Datos.lugares(), Datos.serviciosAgenda()]); } catch (e) { aviso('No se pudo leer el catálogo: ' + e.message); }
     const s = (corregir && c.sesion) || {}, r = (corregir && c.realizado) || {};
     const srvs = servicios.slice(); if (c && c.servicio && !srvs.some(x => x.codigo === c.servicioCodigo)) srvs.unshift({ codigo: c.servicioCodigo || '', nombre: c.servicio, minutos: null, suelto: true });
-    const v = abrirModal(encModal('facial', corregir ? 'Corregir sesión' : c ? 'Registrar sesión' : 'Sesión sin cita', c ? c.cliente + ' · ' + c.hora + (otroDia ? ' del ' + fechaLarga(new Date(c.fecha + 'T12:00:00')) : '') : 'Cliente que llegó sin cita') +
+    const v = abrirModal(encModal('facial', corregir ? 'Corregir sesión' : 'Registrar sesión', c ? c.cliente + ' · ' + c.hora + (otroDia ? ' del ' + fechaLarga(new Date(c.fecha + 'T12:00:00')) : '') : 'Con foto de la tarjeta o a mano').replace('<button class="cerrar"', (corregir ? '' : '<label class="btn pri foto-tarjeta">' + ico('camara', 22) + '<span id="s-ftxt">Foto de la tarjeta</span><input type="file" accept="image/*" capture="environment" hidden id="s-foto"></label>') + '<button class="cerrar"') +
       '<div class="v-cols"><div class="col">' +
       (c && !corregir ? '' : '<div class="grupo"><label class="etiqueta" for="s-cli">Cliente</label><input id="s-cli" class="campo" maxlength="120" autocomplete="off" placeholder="Nombre completo"></div>') +
       '<div class="grupo"><span class="etiqueta">Tipo de sesión</span><div id="s-tipo">' + opcionesHTML(TIPOS_SESION.map(t => ({ valor: t, texto: t })), { cols: 3, centro: true }) + '</div></div>' +
-      '<div class="grupo"><span class="etiqueta">Ticket <small id="s-opc"></small>' + (c ? '' : '<label class="chip" style="cursor:pointer;margin-left:auto">' + ico('camara', 16) + ' <span id="s-ftxt">Leer de una foto</span><input type="file" accept="image/*" capture="environment" hidden id="s-foto"></label>') + '</span>' +
+      '<div class="grupo"><span class="etiqueta">Ticket <small id="s-opc"></small>' + '</span>' +
       '<div style="display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:10px"><input id="s-dcto" class="campo" inputmode="numeric" maxlength="30" placeholder="Dcto" aria-label="Dcto del ticket"><input id="s-num" class="campo" inputmode="numeric" maxlength="2" placeholder="Sesión" aria-label="Número de sesión"><input id="s-tot" class="campo" inputmode="numeric" maxlength="2" placeholder="De" aria-label="Total de sesiones"></div><span id="s-info" style="font-size:14px;font-weight:600;color:var(--gris)"></span></div>' +
       '<div class="grupo"><label class="etiqueta" for="s-srv">Servicio <span class="precio-cita" id="s-pago"></span></label><select id="s-srv" class="campo"><option value="-">Elige el servicio…</option>' + srvs.map(x => '<option value="' + esc(x.codigo) + '">' + esc(x.nombre) + (x.minutos ? ' · ' + x.minutos + ' min' : '') + '</option>').join('') + '</select></div>' +
       '<div class="grupo" id="s-ming" hidden><span class="etiqueta">¿Cuánto duró?</span><div id="s-min">' + opcionesHTML([30, 50, 60].map(m => ({ valor: String(m), texto: m + ' min' })), { cols: 3, centro: true }) + '</div></div>' +
@@ -1097,15 +1097,50 @@
     }
     E('s-dcto').addEventListener('input', buscar); E('s-srv').addEventListener('change', () => { verMin(); cambio(); });
     $$('input.campo', v).forEach(i => i.addEventListener('input', cambio));
+    // La foto de la tarjeta (o del ticket) llena lo que se pueda leer; la
+    // persona revisa y el cliente firma igual en la tablet.
+    const decir = (t) => { if (!razones) E('s-aviso').innerHTML = t ? cajaAviso(t) : ''; };
+    async function usarFoto(f) {
+      decir(''); E('s-ftxt').textContent = 'Leyendo…'; foto = f;
+      const x = await Datos.leerTarjeta(f); if (!v.isConnected || foto !== f) return;
+      E('s-ftxt').textContent = 'Repetir foto';
+      if (!x.ok) return decir('No se pudo leer la foto (' + esc(x.error || 'error') + '). Captura los datos a mano; la foto se guarda de todos modos.');
+      if (x.que === 'otro') { foto = ''; return decir('La foto no parece una tarjeta ni un ticket. Tómala otra vez o captura los datos a mano.'); }
+      if (!c && x.dcto) { // si ese cliente tiene cita hoy, se cierra esa cita
+        const cita = await Datos.citasDe().then(l => l.find(y => estadoDe(y) === 'Agendada' && mismoDcto(y.dcto, x.dcto)), () => null);
+        if (!v.isConnected || foto !== f) return;
+        if (cita) { cerrarModal(); return modalSesion(cita, false, { x, foto: f }); }
+      }
+      llenar(x);
+    }
+    const mismoDcto = (a, b) => { const n = (t) => String(t || '').split(/\D+/).map(y => y.replace(/^0+/, '')).filter(Boolean), q = n(b); return n(a).some(y => q.includes(y)); };
+    function llenar(x) {
+      const dudas = [], sin = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      if (E('s-cli') && x.cliente) E('s-cli').value = x.cliente;
+      if (c && c.dcto && x.dcto && !mismoDcto(c.dcto, x.dcto)) dudas.push('La cita dice Dcto ' + esc(c.dcto) + ' y la tarjeta ' + esc(x.dcto) + '.');
+      if (x.dcto) E('s-dcto').value = x.dcto;
+      if (x.total) E('s-tot').value = x.total;
+      if (x.numero) E('s-num').value = x.numero;
+      if (x.servicio && srvs.some(y => y.codigo === x.servicio)) { E('s-srv').value = x.servicio; verMin(); }
+      else if (x.servicioLeido && !srv()) dudas.push('Elige el servicio: la foto dice "' + esc(x.servicioLeido) + '".');
+      if (pideMin && x.minutos) elegir('s-min', x.minutos);
+      const s1 = srv(); if (s1 && s1.minutos && x.minutos && s1.minutos !== x.minutos) dudas.push('La tarjeta marca ' + x.minutos + ' minutos y el servicio es de ' + s1.minutos + '.');
+      const lug = x.lugar ? lugares.filter(l => sin(l).includes(x.lugar)) : []; if (lug.length === 1) elegir('s-lug', lug[0]);
+      if (x.facialista) { const w = sin(x.facialista).split(/\s+/).filter(y => y.length > 2), q = gente.filter(g => w.length && w.every(y => sin(g.nombre).split(' ').some(z => z.startsWith(y)))); if (q.length === 1 && !getQ()) elegir('s-quien', q[0].id); }
+      if (x.terminada) dudas.push('Según la tarjeta ya se dieron todas las sesiones del paquete.');
+      if (x.dudas) dudas.push(esc(x.dudas.replace(/\.?$/, '.')));
+      cambio(); decir('<b>Revisa los datos leídos de la foto.</b> ' + dudas.join(' ')); if (x.dcto) buscar();
+    }
     if (E('s-foto')) E('s-foto').addEventListener('change', () => {
-      const f = E('s-foto').files[0]; if (!f) return; const l = new FileReader(); E('s-ftxt').textContent = 'Leyendo…';
-      l.onload = async () => { try { foto = await reducirFoto(l.result, 1280); const x = await Datos.leerVoucher(foto); if (x && x.dcto) { E('s-dcto').value = x.dcto; buscar(); } E('s-ftxt').textContent = x && x.dcto ? 'Foto lista' : 'No se leyó; escríbelo'; } catch (e) { E('s-ftxt').textContent = 'No se leyó; escríbelo'; } cambio(); };
+      const f = E('s-foto').files[0]; if (!f) return; const l = new FileReader(); E('s-foto').value = '';
+      l.onload = async () => { let r; try { r = await reducirFoto(l.result, 1600); } catch (e) { return decir('Esa foto no se pudo abrir. Tómala otra vez.'); } usarFoto(r); };
       l.readAsDataURL(f);
     });
     // Lo que ya se sabe viene puesto.
     elegir('s-tipo', s.tipo || 'Pagada'); elegir('s-quien', r.facialistaId || (c && c.vendedorId)); elegir('s-lug', r.lugar || (c && c.lugar));
     if (c) { if (E('s-cli')) E('s-cli').value = c.cliente; E('s-dcto').value = c.dcto || ''; E('s-num').value = c.facialNum || ''; E('s-tot').value = c.facialTotal || ''; if (c.servicio) E('s-srv').value = c.servicioCodigo || ''; verMin(); if (pideMin) elegir('s-min', s.minutos); if (c.dcto) buscar(); }
     cambio();
+    if (previa) { foto = previa.foto; E('s-ftxt').textContent = 'Repetir foto'; llenar(previa.x); }
     const datos = () => ({ cliente: E('s-cli') ? texto('s-cli') : c.cliente, tipo: getT(), facialista: getQ(), lugar: getL(), servicioCodigo: srv().codigo, minutos: minutos(), dcto: texto('s-dcto'), facialNum: texto('s-num'), facialTotal: texto('s-tot') });
     E('s-ok').addEventListener('click', () => {
       const x = datos();
@@ -1168,7 +1203,7 @@
       ([...tot.entries()].sort((x, y) => y[1] - x[1]).map(([n, p]) => '<div class="fila-sb" style="font-weight:700;flex-wrap:nowrap;gap:12px"><span style="min-width:0">' + esc(n) + '</span><span style="flex-shrink:0">' + pesos(p) + '</span></div>').join('') || '<span class="nota">Sin sesiones</span>') +
       '<div class="fila-sb" style="border-top:2px solid var(--borde);padding-top:10px;font-size:20px;font-weight:800"><span>Total</span><span>' + pesos(total) + '</span></div></div>' +
       '<div class="panel" style="padding:18px 22px;border-radius:24px;gap:8px;flex-grow:0"><span style="font-size:15px;font-weight:800;color:var(--tinta-2)">Pagadas por tiempo</span><span style="font-weight:700">30 min: ' + cuantas[30] + ' · 50 min: ' + cuantas[50] + ' · 60 min: ' + cuantas[60] + (cuantas.otras ? ' · Otras: ' + cuantas.otras : '') + '</span><span style="font-size:14px;font-weight:600;color:var(--gris)">Regalo y cortesía: ' + gratis + ' · no se pagan</span></div>' +
-      '<button type="button" class="accion" id="h-nueva"><span class="ico" style="background:var(--acento-bg, #FDE6F4);color:var(--acento-osc)">' + ico('facial', 24) + '</span><span><span class="tit">Sesión sin cita</span><span class="sub">Registrar ahora</span></span></button></aside></main>';
+      '<button type="button" class="accion" id="h-nueva"><span class="ico" style="background:var(--acento-bg, #FDE6F4);color:var(--acento-osc)">' + ico('facial', 24) + '</span><span><span class="tit">Registrar sesión</span><span class="sub">Con foto o a mano</span></span></button></aside></main>';
     $('#h-menos').addEventListener('click', () => { diaHoja = mover(-1); pantallaSesiones(); }); $('#h-mas').addEventListener('click', () => { diaHoja = mover(1); pantallaSesiones(); });
     $('#h-nueva').addEventListener('click', () => { diaHoja = null; modalSesion(null); });
     $$('[data-ses]').forEach(x => x.addEventListener('click', () => modalDetalleSesion(l.find(c => c.id === x.dataset.ses))));
