@@ -2,6 +2,11 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.32.1] - 2026-12-29
+
+### Changed
+- La página de reportes ahora se llama "Dashboard Liverpool" (título, encabezado y enlace desde la administración). La dirección `/reportes` no cambia.
+
 ## [0.32.0] - 2026-12-29
 
 ### Added

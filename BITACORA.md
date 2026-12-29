@@ -4,6 +4,12 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 29 de diciembre de 2026  ·  `v0.32.1`
+
+- La página de reportes ahora se llama Dashboard Liverpool. La dirección es la misma.
+
+---
+
 ## 29 de diciembre de 2026  ·  `v0.32.0`
 
 - El inventario de cada tienda ya se puede subir en Excel desde Reportes.
