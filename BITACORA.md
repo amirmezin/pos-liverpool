@@ -4,6 +4,15 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 30 de diciembre de 2026  ·  `v0.35.0`
+
+- Al registrar una venta ya se puede anotar qué facialista ayudó. Es opcional y no lleva porcentaje.
+- En el Dashboard, Ventas → Colaboraciones dice en cuántas ventas ayudó cada facialista.
+- Facialistas de Insurgentes: Valeria Hernández, Mileidy Rubio, Brandon Mancilla y Lizbeth Valverde.
+- Quién es facialista se cambia en Administración → Altas y bajas.
+
+---
+
 ## 29 de diciembre de 2026  ·  `v0.34.0`
 
 - La página de Administración ya tiene el mismo diseño que el Dashboard Liverpool.

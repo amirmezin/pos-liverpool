@@ -28,7 +28,7 @@
   }
   const pos = () => cola.findIndex((x) => x.id === T.id);
   function pintar() {
-    const d = T.datos, i = pos(), motivos = i >= 0 ? cola[i].motivos : [], varios = d.vendedores.length > 1, l = T.leido;
+    const d = T.datos, i = pos(), motivos = i >= 0 ? cola[i].motivos : [], varios = d.vendedores.length > 1, l = T.leido, fac = d.facialistas || [];
     const nom = (id) => (T.vendedores.find((v) => v.id === id) || {}).nombre || id;
     W.innerHTML = `<div class="caja rev" role="dialog" aria-modal="true" aria-label="Ticket ${esc(T.id)}">
       <div class="rev-foto"><div class="rev-marco" id="rv-marco"></div><div class="rev-bot" id="rv-bot"></div><input type="file" accept="image/*" id="rv-sube" class="oculto"></div>
@@ -40,6 +40,7 @@
         <label>Fecha<input name="fecha" type="date" value="${esc(d.fecha)}"></label><label>Hora<input name="hora" type="time" value="${esc(d.hora)}"></label>
         <label>Tipo<select name="tipo"${T.conInventario ? ' disabled title="Ya descontó inventario"' : ''}><option value="Mercancía"${d.tipo !== 'Servicio' ? ' selected' : ''}>Producto</option><option${d.tipo === 'Servicio' ? ' selected' : ''}>Servicio</option></select></label>
         <label>Vendedor<select name="vendedor">${varios ? `<option value="*" selected>Repartida: ${esc(d.vendedores.map((v) => `${nom(v.id)} ${v.pct}%`).join(', '))}</option>` : ''}<option value="">Sin vendedor</option>${T.vendedores.map((v) => `<option value="${esc(v.id)}"${!varios && d.vendedores[0] && d.vendedores[0].id === v.id ? ' selected' : ''}>${esc(v.nombre)}${v.puesto !== 'Vendedor' ? ` (${esc(v.puesto.toLowerCase())})` : ''}</option>`).join('')}</select></label></div>
+        <label>¿Colaboró un facialista? (sin porcentaje)<select name="fac">${fac.length > 1 ? `<option value="*" selected>${esc(fac.map(nom).join(' y '))}</option>` : ''}<option value="">Nadie</option>${[[1, 'Facialistas'], [0, 'Los demás']].map(([k, n]) => { const g = T.vendedores.filter((v) => !!v.facialista === !!k); return g.length ? `<optgroup label="${n}">${g.map((v) => `<option value="${esc(v.id)}"${fac.length === 1 && fac[0] === v.id ? ' selected' : ''}>${esc(v.nombre)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select></label>
         ${!d.vendedores.length && (l.vendedorBot || T.sugerido) ? `<p class="nota" style="margin:-4px 0 12px">${l.vendedorBot ? `Lo mandó: <b>${esc(l.vendedorBot)}</b>. ` : ''}${T.sugerido ? `El VEND ${esc(l.vend)} antes fue de ${esc(nom(T.sugerido))}. <button type="button" class="secundario" id="rv-sug" style="padding:3px 10px;font-size:13px">Usarlo</button>` : ''}</p>` : ''}
         <label>Productos o servicios<textarea name="productos" rows="3">${esc(d.productos)}</textarea></label>
         <p class="nota" style="margin:0 0 12px">${[l.term && 'TERM ' + l.term, l.tda && 'TDA ' + l.tda, l.vend && 'VEND ' + l.vend, l.confianza && 'Lectura con confianza ' + l.confianza, l.notas].filter(Boolean).map(esc).join(' · ')}</p>
@@ -73,11 +74,11 @@
   function cambios() {
     const f = q('#rv-form'), d = T.datos, c = {}, v0 = d.vendedores.length > 1 ? '*' : (d.vendedores[0] || {}).id || '';
     if (Number(f.monto.value.replace(/[$,\s]/g, '')) !== d.monto) c.monto = 1; ['dcto', 'fecha', 'hora', 'productos'].forEach((k) => { if (f[k].value.trim() !== String(d[k]).trim()) c[k] = 1; });
-    if (f.tipo.value !== d.tipo) c.tipo = 1; if (f.vendedor.value !== v0) c.vendedor = 1; return c;
+    if (f.tipo.value !== d.tipo) c.tipo = 1; if (f.vendedor.value !== v0) c.vendedor = 1; const a = d.facialistas || []; if (f.fac.value !== (a.length > 1 ? '*' : a[0] || '')) c.fac = 1; return c;
   }
   function marcar() {
     const f = q('#rv-form'), c = cambios(), n = Object.keys(c).length; W.dataset.avisado = '';
-    ['monto', 'dcto', 'fecha', 'hora', 'tipo', 'vendedor', 'productos'].forEach((k) => f[k].closest('label').classList.toggle('cambio', !!c[k]));
+    ['monto', 'dcto', 'fecha', 'hora', 'tipo', 'vendedor', 'fac', 'productos'].forEach((k) => f[k].closest('label').classList.toggle('cambio', !!c[k]));
     if (q('#rv-ok')) { q('#rv-ok').textContent = n ? `Guardar ${n === 1 ? 'la corrección' : `${n} correcciones`}` : 'Todo está correcto'; q('#rv-ok').dataset.rep = ''; }
   }
   function siguiente() {
@@ -85,9 +86,10 @@
     cola.splice(i, 1); if (!cola.length) return cerrar(true); abrir(cola[Math.min(i, cola.length - 1)].id);
   }
   async function guardar() {
-    const f = q('#rv-form'), b = q('#rv-ok'), repe = b.dataset.rep === '1' || (T.repetidos.length > 0 && !cambios().dcto && !cambios().fecha); q('#rv-err').textContent = ''; b.disabled = true;
+    const f = q('#rv-form'), b = q('#rv-ok'); if (f.fac.value && f.fac.value === f.vendedor.value) { q('#rv-err').textContent = 'El vendedor y quien colaboró no pueden ser la misma persona'; return; }
+    const repe = b.dataset.rep === '1' || (T.repetidos.length > 0 && !cambios().dcto && !cambios().fecha); q('#rv-err').textContent = ''; b.disabled = true;
     try {
-      await api('/api/revision/ticket', { id: T.id, version: T.version, comentario: f.comentario.value, aceptarRepetido: repe, datos: { monto: f.monto.value, dcto: f.dcto.value, fecha: f.fecha.value, hora: f.hora.value, tipo: f.tipo.value, vendedor: f.vendedor.value, productos: f.productos.value } });
+      await api('/api/revision/ticket', { id: T.id, version: T.version, comentario: f.comentario.value, aceptarRepetido: repe, datos: { monto: f.monto.value, dcto: f.dcto.value, fecha: f.fecha.value, hora: f.hora.value, tipo: f.tipo.value, vendedor: f.vendedor.value, facialistas: f.fac.value === '*' ? undefined : [f.fac.value].filter(Boolean), productos: f.productos.value } });
       siguiente();
     } catch (e) {
       q('#rv-err').textContent = e.message; b.disabled = false;
@@ -146,7 +148,7 @@
     lado(cabLado(d.dcto ? 'Docto ' + esc(d.dcto) : 'Sin Docto', esc(t.id)) +
       (motivos.length || t.revisado || t.cancelada ? `<div>${motivos.map((m) => `<span class="chip">${esc(m)}</span>`).join('')}${t.cancelada ? '<span class="chip rojo">Cancelado</span>' : ''}${t.revisado ? `<span class="chip verde">Revisado por ${esc(t.revisado.por)}</span>` : ''}</div>` : '') +
       `<button type="button" class="foto" id="p-foto" data-ticket="${esc(id)}" aria-label="Abrir el ticket con su foto en grande">${t.fotos.length ? 'Cargando la foto…' : 'Este ticket no tiene foto guardada'}</button>
-      <div>${dato('Monto', dinero(d.monto))}${dato('Fecha', fd(d.fecha) + (d.hora ? ', ' + esc(d.hora) : ''))}${dato('Tienda', esc(corta(t.tienda)))}${dato('Vendedor', d.vendedores.map((v) => esc(nom(v.id)) + (d.vendedores.length > 1 ? ` ${v.pct}%` : '')).join('<br>') || 'Sin vendedor')}${dato(d.tipo === 'Servicio' ? 'Servicio' : 'Producto', esc(d.productos.split(' · Códigos')[0].slice(0, 160)) || '—')}</div>
+      <div>${dato('Monto', dinero(d.monto))}${dato('Fecha', fd(d.fecha) + (d.hora ? ', ' + esc(d.hora) : ''))}${dato('Tienda', esc(corta(t.tienda)))}${dato('Vendedor', d.vendedores.map((v) => esc(nom(v.id)) + (d.vendedores.length > 1 ? ` ${v.pct}%` : '')).join('<br>') || 'Sin vendedor')}${(d.facialistas || []).length ? dato('Colaboró', d.facialistas.map((v) => esc(nom(v))).join('<br>')) : ''}${dato(d.tipo === 'Servicio' ? 'Servicio' : 'Producto', esc(d.productos.split(' · Códigos')[0].slice(0, 160)) || '—')}</div>
       ${repe ? `<p class="nota">Hay otro ticket con el mismo Docto y fecha. Compáralos antes de confirmar.</p>` : ''}<p class="error" id="p-err" role="alert"></p>
       <div class="acciones"><button type="button" class="secundario" data-ticket="${esc(id)}">${t.cancelada ? 'Ver completo' : repe ? 'Comparar y corregir' : 'Corregir o cancelar'}</button>${!t.cancelada && !repe && (motivos.length || !t.revisado) ? '<button type="button" class="primario" id="p-ok">Está bien</button>' : ''}</div>`);
     if ($('#p-ok')) $('#p-ok').addEventListener('click', confirmar);

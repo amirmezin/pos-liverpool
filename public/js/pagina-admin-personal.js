@@ -2,7 +2,7 @@
 {
   const { $, esc, api, post, corta, token, usuarioDe, fh } = window.Admin;
   let P = null, modo = '', quien = null, tiendas = [], espera = null, ultimoAviso = '';
-  const COLOR = { Activo: 'verde', Baja: 'gris', 'Baja en RH': 'ambar' }, TIPO = { Alta: 'verde', Reingreso: 'verde', Baja: 'gris', 'Cambio de tienda': '' };
+  const COLOR = { Activo: 'verde', Baja: 'gris', 'Baja en RH': 'ambar' }, TIPO = { Alta: 'verde', Reingreso: 'verde', Baja: 'gris', 'Cambio de tienda': '', Función: '' };
   async function abrir() {
     $('#a-error').textContent = '';
     try {
@@ -17,7 +17,7 @@
     const q = $('#a-q').value.trim().toLowerCase(), t = $('#a-tienda').value, e = $('#a-estado').value;
     const l = P.personas.filter((p) => (!e || (e === 'Activo' ? p.estado === 'Activo' : p.estado !== 'Activo')) && (!t || p.tiendas.includes(t) || p.tiendas[0] === '*') && (!q || p.nombre.toLowerCase().includes(q)));
     $('#a-n').textContent = l.length + (l.length === 1 ? ' persona' : ' personas');
-    $('#t-per').innerHTML = '<tr><th>Persona</th><th>Tienda</th><th>Estado</th><th>Acceso</th><th>Última entrada o salida</th><th></th></tr>' + (l.map((p) => `<tr><td><b>${esc(p.nombre)}</b><br><span class="nota">${esc(p.puesto)}</span></td>
+    $('#t-per').innerHTML = '<tr><th>Persona</th><th>Tienda</th><th>Estado</th><th>Acceso</th><th>Última entrada o salida</th><th></th></tr>' + (l.map((p) => `<tr><td><b>${esc(p.nombre)}</b><br>${p.puesto === 'Vendedor' && p.estado === 'Activo' ? `<select class="funcion" data-fun="${esc(p.id)}" aria-label="Función de ${esc(p.nombre)}"><option>Vendedor</option><option${p.facialista ? ' selected' : ''}>Facialista</option></select>` : `<span class="nota">${esc(p.puesto)}${p.facialista ? ', facialista' : ''}</span>`}</td>
       <td>${p.tiendas.map((x) => `<span class="chip${x === '*' ? ' gris' : ''}">${x === '*' ? 'Todas' : esc(corta(x))}</span>`).join('') || '<span class="chip ambar">Sin tienda</span>'}</td>
       <td><span class="chip ${COLOR[p.estado]}">${esc(p.estado)}</span>${p.motivo ? `<br><span class="nota">${esc(p.motivo)}</span>` : ''}</td>
       <td>${p.usuario ? `<span class="chip ${p.usuario.activo ? 'verde' : 'gris'}">${p.usuario.activo ? 'Usuario' : 'Usuario cerrado'}</span>` : ''}${p.rostro ? '<span class="chip verde">Rostro</span>' : p.estado === 'Activo' && p.puesto === 'Vendedor' ? '<span class="chip ambar">Sin rostro</span>' : ''}</td>
@@ -29,6 +29,12 @@
     const b = ev.target.closest('[data-acc]'); if (!b) return;
     const p = P.personas.find((x) => x.id === b.dataset.id);
     if (b.dataset.acc === 'usuario' || b.dataset.acc === 'ligar') usuarioDe({ id: p.id, nombre: p.nombre }); else dialogo(b.dataset.acc, p);
+  });
+  // Facialista o vendedor: en las ventas de la tablet salen primero los facialistas.
+  $('#t-per').addEventListener('change', async (ev) => {
+    const s = ev.target.closest('[data-fun]'); if (!s) return; const p = P.personas.find((x) => x.id === s.dataset.fun); s.disabled = true; $('#a-error').textContent = '';
+    try { await post('/api/admin/personal/funcion', { empleado: p.id, funcion: s.value }); ultimoAviso = `${p.nombre} quedó como ${s.value.toLowerCase()}. En la tablet se ve en un minuto.`; await abrir(); ultimoAviso = ''; }
+    catch (e) { $('#a-error').textContent = e.message; s.value = p.facialista ? 'Facialista' : 'Vendedor'; s.disabled = false; }
   });
   function dialogo(m, p) {
     modo = m; quien = p; const baja = m === 'baja';

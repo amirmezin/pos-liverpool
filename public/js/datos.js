@@ -325,6 +325,10 @@
       db.ventas.push(reg); guardar();
       return espera(reg);
     },
+    async colaboracionVenta(id, facialistas) {
+      const v = db.ventas.find(x => x.id === id); if (!v) throw new Error('No se encontró la venta');
+      v.facialistas = facialistas; guardar(); return espera(v);
+    },
     async dividirVenta(id, reparto) {
       const v = db.ventas.find(x => x.id === id); if (!v) throw new Error('No se encontró la venta');
       v.vendedores = reparto; guardar(); return espera(v);
@@ -526,7 +530,7 @@
   const idLocal = (pref) => pref + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
   function ventaDeCola(item) {
     const v = item.datos;
-    return { id: v.idLocal, fecha: v.fecha, hora: v.hora, tipo: v.tipo, monto: Number(v.monto) || 0, dcto: v.dcto || '', vendedores: v.vendedores || [], cancelada: false, porVerificar: true, pendiente: true };
+    return { id: v.idLocal, fecha: v.fecha, hora: v.hora, tipo: v.tipo, monto: Number(v.monto) || 0, dcto: v.dcto || '', vendedores: v.vendedores || [], facialistas: v.facialistas || [], cancelada: false, porVerificar: true, pendiente: true };
   }
 
   // ── Ventas ──
@@ -561,6 +565,7 @@
     return r.token;
   };
   D.dividirVenta = async function (id, reparto) { if (!enERP()) return demo.dividirVenta.call(D, id, reparto); return pedir('/api/ventas/' + encodeURIComponent(id) + '/dividir', 'POST', { vendedores: reparto }); };
+  D.colaboracionVenta = async function (id, facialistas) { if (!enERP()) return demo.colaboracionVenta.call(D, id, facialistas); return pedir('/api/ventas/' + encodeURIComponent(id) + '/colaboracion', 'POST', { facialistas }); };
   D.cancelarVenta = async function (id, motivo, pin) { if (!enERP()) return demo.cancelarVenta.call(D, id, motivo); return pedir('/api/ventas/' + encodeURIComponent(id) + '/cancelar', 'POST', { motivo, pin }); };
   D.verificarVenta = async function (id, foto) { if (!enERP()) return demo.verificarVenta.call(D, id, foto); return pedir('/api/ventas/' + encodeURIComponent(id) + '/verificar', 'POST', { foto }); };
   D.buscarVentas = async function (texto, modo) {

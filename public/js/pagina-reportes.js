@@ -30,7 +30,7 @@
   const SECCIONES = [['resumen', 'Resumen', 'res'], ['ventas', 'Ventas', 'ven'], ['sesiones', 'Sesiones', 'ses'], ['inventario', 'Inventario', 'inv'], ['asistencia', 'Asistencia', 'asi']];
   const VISTAS = {
     resumen: { s: 'resumen', n: 'Resumen', excel: 'ventas' },
-    reportes: { s: 'ventas', n: 'Vendedores', f: 'ventas' }, dias: { s: 'ventas', n: 'Por día', f: 'ventas' }, tickets: { s: 'ventas', n: 'Tickets', f: 'ventas' }, revisar: { s: 'ventas', n: 'Por revisar', f: 'ventas' }, facturas: { s: 'ventas', n: 'Facturas', f: 'facturas' },
+    reportes: { s: 'ventas', n: 'Vendedores', f: 'ventas' }, dias: { s: 'ventas', n: 'Por día', f: 'ventas' }, tickets: { s: 'ventas', n: 'Tickets', f: 'ventas' }, colaboraciones: { s: 'ventas', n: 'Colaboraciones', f: 'ventas' }, revisar: { s: 'ventas', n: 'Por revisar', f: 'ventas' }, facturas: { s: 'ventas', n: 'Facturas', f: 'facturas' },
     sesiones: { s: 'sesiones', n: 'Pago por persona', f: 'sesiones' }, semanas: { s: 'sesiones', n: 'Por semana', f: 'sesiones' }, dadas: { s: 'sesiones', n: 'Todas las sesiones', f: 'sesiones' }, citas: { s: 'sesiones', n: 'Citas por ticket', f: 'citas' },
     existencias: { s: 'inventario', n: 'Existencias', f: 'existencias', sin: 'fechas' }, productos: { s: 'inventario', n: 'Por producto', f: 'movimientos' }, movimientos: { s: 'inventario', n: 'Movimientos', f: 'movimientos' }, inventario: { s: 'inventario', n: 'Subir inventario', sin: 'todo' },
     asistencia: { s: 'asistencia', n: 'Asistencia', f: 'asistencia' },
@@ -215,13 +215,24 @@
       (j.revisar.slice(0, MAX).map((x) => `<tr class="toca" tabindex="0" data-tk="${esc(x.folio)}"><td><b>${esc(x.dcto || 'Sin Docto')}</b><br><span class="nota">${esc(x.folio)}</span></td><td style="white-space:nowrap">${fd(x.fecha)}</td><td>${esc(corta(x.tienda))}</td><td>${esc(x.vendedor || '—')}</td><td>${x.revisar.map((p) => `<span class="chip">${esc(p)}</span>`).join('')}</td><td class="num"><b>${dinero(x.monto)}</b></td></tr>`).join('') || '<tr><td colspan="6" class="nota">Nada que revisar.</td></tr>');
     alTocar('#t-rev [data-tk]', (f) => window.Revision.panel(f.dataset.tk));
     $('#rev-n').textContent = (j.revisar.length > MAX ? `Se muestran ${MAX} de ${j.revisar.length}. ` : '') + (s.revisados ? `${s.revisados} ya revisados en este periodo.` : '');
-    window.Revision.cola(j.revisar.map((x) => ({ id: x.folio, motivos: x.revisar }))); listaTic();
+    window.Revision.cola(j.revisar.map((x) => ({ id: x.folio, motivos: x.revisar }))); listaTic(); listaCol();
   }
+  // ── Colaboraciones de facialistas ──
+  let soloFac = '';
+  function listaCol() {
+    if (!V) return; const f = V.porFacialista; if (!f.some((x) => x.id === soloFac)) soloFac = '';
+    const l = V.tickets.filter((x) => !x.cancelada && x.colaboraron.some((y) => !soloFac || y.id === soloFac));
+    $('#l-per').innerHTML = f.map((x) => `<button type="button" class="cifra${x.id === soloFac ? ' elegida' : ''}" data-fac="${esc(x.id)}" aria-pressed="${x.id === soloFac}"><span>${esc(x.facialista)}</span><b>${x.ventas} ${x.ventas === 1 ? 'venta' : 'ventas'}</b><small>${dinero(x.monto)} vendidos</small></button>`).join('');
+    $('#t-col').innerHTML = '<tr><th>Facialista</th><th>Ayudó a</th><th>Docto</th><th>Fecha</th><th>Tienda</th><th>Qué se vendió</th><th class="num">Venta</th></tr>' +
+      (l.slice(0, MAX).map((x) => `<tr class="toca" tabindex="0" data-tk="${esc(x.folio)}"><td><b>${x.colaboraron.map((y) => esc(y.nombre)).join('<br>')}</b></td><td>${esc(x.vendedor || 'Sin vendedor')}</td><td>${esc(x.dcto || 'Sin Docto')}</td><td style="white-space:nowrap">${fd(x.fecha)}</td><td>${esc(corta(x.tienda))}</td><td>${esc(x.productos.split(' · Códigos')[0].slice(0, 80) || x.tipo)}</td><td class="num">${dinero(x.monto)}</td></tr>`).join('') || '<tr><td colspan="7" class="nota">Sin colaboraciones en este periodo. Se anotan en la tablet al registrar la venta, o aquí en Tickets, con "Corregir o cancelar".</td></tr>');
+    alTocar('#t-col [data-tk]', (r) => window.Revision.panel(r.dataset.tk));
+  }
+  $('#l-per').addEventListener('click', (e) => { const b = e.target.closest('[data-fac]'); if (b) { soloFac = soloFac === b.dataset.fac ? '' : b.dataset.fac; listaCol(); } });
   function listaTic() {
     if (!V) return; const q = $('#k-tq').value.trim().toLowerCase(), t = $('#k-tt').value;
-    const l = V.tickets.filter((x) => (!t || (t === 'rev' ? x.revisar.length : t === 'can' ? x.cancelada : x.tipo === t && !x.cancelada)) && (!q || [x.dcto, x.folio, x.vendedor, x.productos, x.monto, dinero(x.monto), x.tienda].join(' ').toLowerCase().includes(q)));
+    const l = V.tickets.filter((x) => (!t || (t === 'rev' ? x.revisar.length : t === 'can' ? x.cancelada : x.tipo === t && !x.cancelada)) && (!q || [x.dcto, x.folio, x.vendedor, ...x.colaboraron.map((y) => y.nombre), x.productos, x.monto, dinero(x.monto), x.tienda].join(' ').toLowerCase().includes(q)));
     $('#t-tic').innerHTML = '<tr><th>Docto</th><th>Fecha</th><th>Tienda</th><th>Vendedor</th><th>Tipo</th><th>Qué se vendió</th><th class="num">Monto</th></tr>' +
-      (l.slice(0, MAX).map((x) => `<tr class="toca${x.cancelada ? ' cancelado' : ''}" tabindex="0" data-tk="${esc(x.folio)}"><td><b>${esc(x.dcto || 'Sin Docto')}</b></td><td style="white-space:nowrap">${fd(x.fecha)}<br><span class="nota">${esc(x.hora)}</span></td><td>${esc(corta(x.tienda))}</td><td>${esc(x.vendedor || '—')}</td><td>${esc(x.tipo)}</td><td>${esc(x.productos.split(' · Códigos')[0].slice(0, 80) || '—')}${x.cancelada ? ' <span class="chip rojo">Cancelado</span>' : x.revisar.length ? ' <span class="chip">Por revisar</span>' : ''}</td><td class="num"><b>${dinero(x.monto)}</b></td></tr>`).join('') || '<tr><td colspan="7" class="nota">Ningún ticket con ese filtro.</td></tr>');
+      (l.slice(0, MAX).map((x) => `<tr class="toca${x.cancelada ? ' cancelado' : ''}" tabindex="0" data-tk="${esc(x.folio)}"><td><b>${esc(x.dcto || 'Sin Docto')}</b></td><td style="white-space:nowrap">${fd(x.fecha)}<br><span class="nota">${esc(x.hora)}</span></td><td>${esc(corta(x.tienda))}</td><td>${esc(x.vendedor || '—')}${x.colaboraron.length ? `<br><span class="nota">Colaboró: ${esc(x.colaboraron.map((y) => y.nombre).join(', '))}</span>` : ''}</td><td>${esc(x.tipo)}</td><td>${esc(x.productos.split(' · Códigos')[0].slice(0, 80) || '—')}${x.cancelada ? ' <span class="chip rojo">Cancelado</span>' : x.revisar.length ? ' <span class="chip">Por revisar</span>' : ''}</td><td class="num"><b>${dinero(x.monto)}</b></td></tr>`).join('') || '<tr><td colspan="7" class="nota">Ningún ticket con ese filtro.</td></tr>');
     alTocar('#t-tic [data-tk]', (f) => window.Revision.panel(f.dataset.tk)); $('#t-tn').textContent = cuantos(l.length, 'ticket', 'tickets');
   }
   $('#k-tq').addEventListener('input', listaTic); $('#k-tt').addEventListener('change', listaTic);

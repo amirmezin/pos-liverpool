@@ -17,7 +17,7 @@
 const crypto = require('crypto');
 const ExcelJS = require('exceljs');
 
-const CAMPOS_BASE = ['name', 'tienda', 'fecha', 'hora', 'tipo', 'monto', 'dcto', 'estado', 'metodo', 'por_verificar',
+const CAMPOS_BASE = ['name', 'facialistas', 'tienda', 'fecha', 'hora', 'tipo', 'monto', 'dcto', 'estado', 'metodo', 'por_verificar',
   'id_local', 'nota_inventario', 'motivo_cancelacion', 'cancelada_por', 'creation'];
 const CAMPOS_TICKET = ['origen', 'ticket_term', 'ticket_tda', 'ticket_vend', 'ticket_productos', 'lectura_confianza',
   'lectura_notas', 'vendedor_bot', 'registrado_en', 'revisado_en', 'revisado_por'];
@@ -101,13 +101,14 @@ module.exports = function montarReportes(app, d) {
     }
     const ventas = [...mapa.values()];
     // Nombres de los vendedores
-    const ids = [...new Set(ventas.flatMap(v => v.vendedores.map(x => x.id)))];
+    ventas.forEach(v => { v.colaboraron = String(v.facialistas || '').split(',').map(x => x.trim()).filter(Boolean).map(id => ({ id })); });
+    const ids = [...new Set(ventas.flatMap(v => v.vendedores.concat(v.colaboraron).map(x => x.id)))];
     const nombres = {};
     for (let i = 0; i < ids.length; i += 100) {
       const emp = await listaERP('Employee', ['name', 'employee_name', 'first_name', 'last_name'], [['name', 'in', ids.slice(i, i + 100)]]);
       emp.forEach(e => { nombres[e.name] = [e.first_name, e.last_name].filter(Boolean).join(' ') || e.employee_name || e.name; });
     }
-    ventas.forEach(v => v.vendedores.forEach(x => { x.nombre = nombres[x.id] || x.id; }));
+    ventas.forEach(v => v.vendedores.concat(v.colaboraron).forEach(x => { x.nombre = nombres[x.id] || x.id; }));
     return ventas;
   }
 
@@ -155,8 +156,12 @@ module.exports = function montarReportes(app, d) {
         porVend[k].tickets += 1 / lista.length; porVend[k].monto += (Number(v.monto) || 0) * (x.pct / 100);
       });
     });
+    // En cuántas ventas colaboró cada facialista. El monto es el de esas ventas
+    // completas, solo de referencia: la venta sigue siendo del vendedor.
+    const porFac = {};
+    activas.forEach(v => v.colaboraron.forEach(x => { const f = porFac[x.id] = porFac[x.id] || { id: x.id, facialista: x.nombre, ventas: 0, productos: 0, servicios: 0, monto: 0 }; f.ventas++; v.tipo === 'Servicio' ? f.servicios++ : f.productos++; f.monto += Number(v.monto) || 0; }));
     return {
-      activas, canceladas,
+      activas, canceladas, porFacialista: Object.values(porFac).sort((a, b) => b.ventas - a.ventas || b.monto - a.monto),
       resumen: {
         tickets: activas.length, total, mercancia: merc, servicio: total - merc,
         promedio: activas.length ? total / activas.length : 0,
@@ -239,12 +244,21 @@ module.exports = function montarReportes(app, d) {
     pv.addRow([]);
     pv.addRow(['Si una venta se dividió entre vendedores, el monto se reparte según su porcentaje.']).font = { italic: true, color: { argb: 'FF666666' } };
 
+    // Colaboraciones de facialistas (solo cantidad, sin porcentaje)
+    const cf = wb.addWorksheet('Colaboraciones');
+    encabezado(cf, [['Facialista', 'facialista', 34], ['Ventas en que colaboró', 'ventas', 14], ['De producto', 'productos', 12], ['De servicio', 'servicios', 12], ['Monto de esas ventas', 'monto', 18, MONEDA]]);
+    datos.porFacialista.forEach(x => cf.addRow(x));
+    cf.addRow([]); cf.addRow([datos.porFacialista.length ? 'Solo se anota la colaboración: el monto completo sigue siendo del vendedor.' : 'Sin colaboraciones en este periodo.']).font = { italic: true, color: { argb: 'FF666666' } };
+    const cd = wb.addWorksheet('Colaboraciones detalle');
+    encabezado(cd, [['Fecha', 'fecha', 12], ['Tienda', 'tienda', 24], ['Docto', 'dcto', 10], ['Folio', 'folio', 16], ['Facialista', 'facialista', 34], ['Vendedor(es)', 'vendedor', 34], ['Tipo', 'tipo', 12], ['Productos / servicios', 'productos', 40], ['Monto de la venta', 'monto', 16, MONEDA]]);
+    activas.forEach(v => v.colaboraron.forEach(x => cd.addRow({ fecha: v.fecha, tienda: v.tienda, dcto: v.dcto || '', folio: v.name, facialista: x.nombre, vendedor: nombreVend(v), tipo: v.tipo === 'Mercancía' ? 'Producto' : v.tipo, productos: v.ticket_productos || '', monto: Number(v.monto) || 0 })));
+
     // Detalle (columnas fijas: las fórmulas de arriba dependen de B, D, F, J y M)
     const det = wb.addWorksheet('Detalle');
     const COLS = [['Folio', 'name', 16], ['Fecha', 'fecha', 12], ['Hora', 'hora', 9], ['Tienda', 'tienda', 22], ['TERM', 'term', 8],
       ['Docto', 'dcto', 10], ['TDA', 'tda', 8], ['VEND Liverpool', 'vend', 14], ['Origen', 'origen', 14], ['Tipo', 'tipo', 12],
       ['Productos / servicios del ticket', 'productos', 40], ['Vendedor(es)', 'vendedor', 30], ['Monto', 'monto', 14, MONEDA],
-      ['Confianza de lectura', 'confianza', 12], ['Por verificar', 'verificar', 11], ['A revisar', 'revisar', 40], ['Notas', 'notas', 50]];
+      ['Confianza de lectura', 'confianza', 12], ['Por verificar', 'verificar', 11], ['A revisar', 'revisar', 40], ['Notas', 'notas', 50], ['Facialista que colaboró', 'colaboro', 34]];
     encabezado(det, COLS);
     activas.forEach(v => {
       const row = det.addRow({
@@ -252,7 +266,7 @@ module.exports = function montarReportes(app, d) {
         dcto: v.dcto || '', tda: v.ticket_tda || '', vend: v.ticket_vend || '', origen: origenDe(v), tipo: v.tipo === 'Mercancía' ? 'Producto' : v.tipo,
         productos: v.ticket_productos || '', vendedor: nombreVend(v), monto: Number(v.monto) || 0,
         confianza: v.lectura_confianza || '', verificar: Number(v.por_verificar) ? 'Sí' : '', revisar: v.problemas.join(' · '),
-        notas: [v.lectura_notas, v.nota_inventario].filter(Boolean).join(' · '),
+        notas: [v.lectura_notas, v.nota_inventario].filter(Boolean).join(' · '), colaboro: v.colaboraron.map(x => x.nombre).join(', '),
       });
       if (v.problemas.length) row.getCell('revisar').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } };
     });
@@ -300,9 +314,9 @@ module.exports = function montarReportes(app, d) {
       }
       // Solo el Dashboard pide la lista completa (la tablet no la necesita).
       const extra = {};
-      if (req.query.detalle) extra.tickets = datos.activas.concat(datos.canceladas).map(v => ({ folio: v.name, fecha: v.fecha, hora: String(v.hora || '').padStart(8, '0').slice(0, 5), tienda: v.tienda, dcto: v.dcto || '', tipo: v.tipo === 'Mercancía' ? 'Producto' : v.tipo, monto: Number(v.monto) || 0, vendedor: nombreVend(v), productos: v.ticket_productos || '', origen: origenDe(v), cancelada: v.estado === 'Cancelada', motivo: v.motivo_cancelacion || '', revisar: v.problemas || [] })).sort((a, b) => (b.fecha + b.hora + b.folio).localeCompare(a.fecha + a.hora + a.folio));
+      if (req.query.detalle) extra.tickets = datos.activas.concat(datos.canceladas).map(v => ({ folio: v.name, fecha: v.fecha, hora: String(v.hora || '').padStart(8, '0').slice(0, 5), tienda: v.tienda, dcto: v.dcto || '', tipo: v.tipo === 'Mercancía' ? 'Producto' : v.tipo, monto: Number(v.monto) || 0, vendedor: nombreVend(v), colaboraron: v.colaboraron, productos: v.ticket_productos || '', origen: origenDe(v), cancelada: v.estado === 'Cancelada', motivo: v.motivo_cancelacion || '', revisar: v.problemas || [] })).sort((a, b) => (b.fecha + b.hora + b.folio).localeCompare(a.fecha + a.hora + a.folio));
       res.json({
-        ok: true, ...extra, filtros, camposTicket: conCamposTicket !== false, resumen: Object.assign({ revisados: datos.activas.filter(v => v.revisado_en).length }, datos.resumen), porDia: datos.porDia, porVendedor: datos.porVendedor,
+        ok: true, ...extra, filtros, camposTicket: conCamposTicket !== false, resumen: Object.assign({ revisados: datos.activas.filter(v => v.revisado_en).length }, datos.resumen), porDia: datos.porDia, porVendedor: datos.porVendedor, porFacialista: datos.porFacialista,
         revisar: datos.activas.filter(v => v.problemas.length).map(v => ({ folio: v.name, fecha: v.fecha, tienda: v.tienda, dcto: v.dcto, monto: Number(v.monto) || 0, vendedor: nombreVend(v), revisar: v.problemas })),
       });
     } catch (e) {

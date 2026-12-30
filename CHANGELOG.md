@@ -2,6 +2,15 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.35.0] - 2026-12-30
+
+### Added
+- Colaboraciones de facialistas: al registrar una venta se anota, opcional, qué facialista ayudó. No lleva porcentaje: la venta sigue completa para el vendedor. Se corrige el mismo día en "Dividir venta" y después en el Dashboard.
+- Dashboard → Ventas → Colaboraciones: cuántas ventas por facialista, a quién ayudó y el ticket. Dos hojas nuevas en el Excel de ventas.
+- Administración → Altas y bajas: función Vendedor o Facialista (`POST /api/admin/personal/funcion`), con historial.
+- ERPNext: *Venta Liverpool* `facialistas` (claves separadas por coma) y tipo "Función" en *Movimiento Personal Liverpool*.
+- `POST /api/ventas/:id/colaboracion`.
+
 ## [0.34.0] - 2026-12-29
 
 ### Added

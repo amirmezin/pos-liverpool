@@ -48,14 +48,14 @@ module.exports = function montarRevision(app, d) {
 
   ruta('get', '/api/revision/ticket', async (req, res, v) => {
     const [fotos, repetidos, lista, sugerido] = await Promise.all([archivos(v.name), repetidosDe(v, v.dcto, v.fecha), d.carga.vendedoresDe(v.tienda), (v.vendedores || []).length ? null : d.carga.vendedorPorVend(v.tienda, v.ticket_vend)]);
-    const vendedores = lista.slice(), faltan = (v.vendedores || []).map(x => x.empleado).filter(id => id && !vendedores.some(x => x.id === id));
+    const deFacial = await d.personalPOS.facialistas(), vendedores = lista.slice(), faltan = (v.vendedores || []).map(x => x.empleado).concat(String(v.facialistas || '').split(',').map(x => x.trim())).filter(id => id && !vendedores.some(x => x.id === id));
     if (faltan.length) (await listaERP('Employee', ['name', 'employee_name', 'first_name', 'last_name'], [['name', 'in', faltan]])).forEach(e => vendedores.push({ id: e.name, nombre: [e.first_name, e.last_name].filter(Boolean).join(' ') || e.employee_name, puesto: 'Ya no está en la tienda' }));
     res.json({
       id: v.name, tienda: v.tienda, version: String(v.modified || ''), cancelada: v.estado === 'Cancelada',
-      datos: { fecha: v.fecha || '', hora: horaDe(v.hora), dcto: v.dcto || '', monto: Number(v.monto) || 0, tipo: v.tipo, productos: v.ticket_productos || '', vendedores: (v.vendedores || []).map(x => ({ id: x.empleado, pct: Number(x.porcentaje) || 0 })) },
+      datos: { fecha: v.fecha || '', hora: horaDe(v.hora), dcto: v.dcto || '', monto: Number(v.monto) || 0, tipo: v.tipo, productos: v.ticket_productos || '', vendedores: (v.vendedores || []).map(x => ({ id: x.empleado, pct: Number(x.porcentaje) || 0 })), facialistas: String(v.facialistas || '').split(',').map(x => x.trim()).filter(Boolean) },
       leido: { term: v.ticket_term || '', tda: v.ticket_tda || '', vend: v.ticket_vend || '', confianza: v.lectura_confianza || '', notas: v.lectura_notas || '', vendedorBot: v.vendedor_bot || '' },
       origen: v.origen || 'Tablet', registrado: String(v.registrado_en || v.creation || '').slice(0, 16), nota: v.nota_inventario || '', conInventario: !!v.entrada_inventario, revisado: v.revisado_en ? { en: String(v.revisado_en).slice(0, 16), por: v.revisado_por || '' } : null, historial: v.revision || '',
-      fotos: fotos.map(f => f.name), repetidos, vendedores, sugerido: vendedores.some(x => x.id === sugerido) ? sugerido : null,
+      fotos: fotos.map(f => f.name), repetidos, vendedores: vendedores.map(x => ({ ...x, facialista: deFacial.has(x.id) })), sugerido: vendedores.some(x => x.id === sugerido) ? sugerido : null,
     });
   });
 
@@ -103,11 +103,20 @@ module.exports = function montarRevision(app, d) {
     dif('fecha', v.fecha || '', fecha); if (hora) dif('hora', horaDe(v.hora), hora); dif('Dcto', v.dcto || '', dcto); if (Math.abs((Number(v.monto) || 0) - monto) > 0.004) c.push(`monto: ${dinero(v.monto)} → ${dinero(monto)}`); dif('tipo', nomTipo(v.tipo), nomTipo(tipo)); dif('productos', v.ticket_productos || '', productos);
     const firma = (l) => l.map(y => y.id + ':' + y.pct).join(','), nombres = Object.fromEntries((await d.carga.vendedoresDe(v.tienda)).map(y => [y.id, y.nombre]));
     if (firma(antes) !== firma(vend)) dif('vendedor', antes.map(y => nombres[y.id] || y.id).join(' y '), vend.map(y => nombres[y.id] || y.id).join(''));
+    // Facialistas que ayudaron: se anota, sin porcentaje. Sin el dato no se tocan.
+    const facAntes = String(v.facialistas || '').split(',').map(y => y.trim()).filter(Boolean); let fac = facAntes;
+    if (Array.isArray(x.facialistas)) {
+      fac = [...new Set(x.facialistas.map(String))].slice(0, 6);
+      if (fac.some(y => !facAntes.includes(y) && !nombres[y])) throw errorU(400, 'Esa persona no es de esta tienda');
+    }
+    fac = fac.filter(y => !vend.some(z => z.id === y)); const nomF = (l) => l.map(y => nombres[y] || y).join(' y ');
+    if (facAntes.join() !== fac.join()) dif('colaboró', nomF(facAntes), nomF(fac));
     const ahora = fechaHoraMX(), linea = `${ahora.slice(0, 16)} · ${p.quien}: ${c.length ? c.join('; ') : 'todo correcto'}${b.aceptarRepetido ? '; Dcto repetido aceptado' : ''}${comentario ? ' · ' + comentario : ''}`;
     const datos = { fecha, dcto, monto, tipo, ticket_productos: productos, por_verificar: 0, revisado_en: ahora, revisado_por: p.quien, revision: [v.revision, linea].filter(Boolean).join('\n').slice(-6000) };
     if (hora && hora !== horaDe(v.hora)) datos.hora = hora + ':00';
     if (Number(v.por_verificar)) datos.verificada_en = ahora;
     if (firma(antes) !== firma(vend)) datos.vendedores = vend.map(y => ({ empleado: y.id, porcentaje: y.pct }));
+    if (facAntes.join() !== fac.join()) datos.facialistas = fac.join(',');
     await erp(url(v.name), { method: 'PUT', body: JSON.stringify(datos) });
     console.log(`[revision] ${v.name} · ${linea}`);
     res.json({ ok: true, cambios: c });

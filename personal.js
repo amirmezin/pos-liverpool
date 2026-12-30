@@ -11,6 +11,7 @@
 //  GET  /api/admin/personal          personas, avisos e historial
 //  GET  /api/admin/personal/excel    lo mismo en Excel
 //  POST /api/admin/personal/alta     { empleado, tienda, comentario }
+//  POST /api/admin/personal/funcion  { empleado, funcion: Facialista | Vendedor }
 //  POST /api/admin/personal/baja     { empleado, motivo, comentario, borrarRostro }
 // ─────────────────────────────────────────────────────────────────────────
 const ExcelJS = require('exceljs');
@@ -31,10 +32,12 @@ module.exports = function crearPersonal(d) {
     if (ultimo.v && Date.now() - ultimo.t < 30 * 1000) return ultimo.v;
     try {
       const l = await listaERP(DT, ['name', 'empleado', 'usuario', 'nombre', 'tipo', 'tienda', 'tienda_anterior', 'motivo', 'comentario', 'registrado_por', 'registrado_en', 'creation'], [], Object.assign({ order_by: 'creation desc' }, LIM));
-      const de = new Map(); l.forEach(m => { const k = m.empleado || 'u:' + m.usuario; if (!de.has(k)) de.set(k, m); }); // usuarios sin empleado ligado: u:usuario
-      ultimo = { t: Date.now(), v: { lista: l, de } };
+      const de = new Map(), funcion = new Map(); // usuarios sin empleado ligado: u:usuario
+      // "Función" solo dice si es facialista: no cambia su tienda ni su estado.
+      l.forEach(m => { const k = m.empleado || 'u:' + m.usuario, x = m.tipo === 'Función' ? funcion : de; if (!x.has(k)) x.set(k, m); });
+      ultimo = { t: Date.now(), v: { lista: l, de, funcion } };
     } catch (e) {
-      if (!ultimo.v) { if (e.estado !== 404 && e.estado !== 403) throw e; ultimo = { t: Date.now(), v: { lista: [], de: new Map() } }; }
+      if (!ultimo.v) { if (e.estado !== 404 && e.estado !== 403) throw e; ultimo = { t: Date.now(), v: { lista: [], de: new Map(), funcion: new Map() } }; }
       else console.error('[personal] se usa lo último leído:', e.message);
     }
     return ultimo.v;
@@ -43,6 +46,7 @@ module.exports = function crearPersonal(d) {
     ultimo.t = 0;
     [...cache.keys()].filter(k => /^(vend:|vendids:|rostros:|carga-vend:|vendbot:|usuarios)/.test(k)).forEach(k => cache.delete(k));
   }
+  const facialistas = async () => new Set([...(await movimientos()).funcion.values()].filter(m => m.motivo === 'Facialista').map(m => m.empleado));
   const deBaja = async (empleado) => { const m = (await movimientos()).de.get(empleado); return !!m && m.tipo === 'Baja'; };
 
   // Vendedores de una tienda: los de ERPNext con esa sucursal, menos bajas y
@@ -70,7 +74,7 @@ module.exports = function crearPersonal(d) {
     }
     async function leer() {
       const C = ['name', 'employee_name', 'first_name', 'last_name', 'designation', 'branch', 'status'];
-      const [base, { lista, de }, us] = await Promise.all([listaERP('Employee', C, [['designation', 'in', ['Vendedor Liverpool', 'Gerente Liverpool']], ['status', '=', 'Active']], LIM), movimientos(), usuarios.lista()]);
+      const [base, { lista, de, funcion }, us] = await Promise.all([listaERP('Employee', C, [['designation', 'in', ['Vendedor Liverpool', 'Gerente Liverpool']], ['status', '=', 'Active']], LIM), movimientos(), usuarios.lista()]);
       const m = new Map(base.map(e => [e.name, e])), uDe = new Map(us.filter(u => u.empleado).map(u => [u.empleado, u]));
       const faltan = [...new Set([...de.keys(), ...uDe.keys()])].filter(id => !m.has(id) && !id.startsWith('u:'));
       if (faltan.length) (await listaERP('Employee', C, [['name', 'in', faltan]], LIM)).forEach(e => m.set(e.name, e));
@@ -84,7 +88,7 @@ module.exports = function crearPersonal(d) {
         const mov = de.get(e.name), u = uDe.get(e.name), activoRH = e.status === 'Active', ger = u && u.rol === 'Gerente';
         const tiendas = u && u.rol === 'Admin' ? ['*'] : ger ? u.tiendas : mov ? [mov.tienda].filter(Boolean) : e.designation === 'Vendedor Liverpool' && e.branch ? [e.branch] : [];
         const baja = mov && mov.tipo === 'Baja';
-        return { id: e.name, nombre: nombreDe(e), puesto: u ? (u.rol === 'Admin' ? 'Administrador' : 'Gerente') : /Gerente/.test(e.designation || '') ? 'Gerente' : 'Vendedor', puestoRH: e.designation || '', sucursalRH: e.branch || '',
+        return { id: e.name, nombre: nombreDe(e), puesto: u ? (u.rol === 'Admin' ? 'Administrador' : 'Gerente') : /Gerente/.test(e.designation || '') ? 'Gerente' : 'Vendedor', facialista: (funcion.get(e.name) || {}).motivo === 'Facialista', puestoRH: e.designation || '', sucursalRH: e.branch || '',
           estado: baja ? 'Baja' : activoRH ? 'Activo' : 'Baja en RH', tiendas: baja ? [mov.tienda].filter(Boolean) : tiendas,
           usuario: u ? { id: u.id, usuario: u.usuario, activo: u.activo, tienePin: u.tienePin } : null, rostro: cara.has(e.name), ultimo: ult[e.name] || '', desde: mov ? String(mov.registrado_en || '').slice(0, 16) : '', motivo: baja ? [mov.motivo, mov.comentario].filter(Boolean).join(': ') : '' };
       });
@@ -102,7 +106,7 @@ module.exports = function crearPersonal(d) {
     ruta('get', '/api/admin/personal/excel', async (req, res) => {
       const x = await leer(), wb = new ExcelJS.Workbook(); wb.creator = 'POS Liverpool';
       const hoja = (n, cols, filas) => { const ws = wb.addWorksheet(n); ws.columns = cols.map(c => ({ header: c[0], key: c[1], width: c[2] })); const r = ws.getRow(1); r.font = { bold: true, color: { argb: 'FFFFFFFF' } }; r.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE10098' } }; ws.views = [{ state: 'frozen', ySplit: 1 }]; filas.forEach(f => ws.addRow(f)); };
-      hoja('Personal', [['Nombre', 'nombre', 36], ['Puesto', 'puesto', 16], ['Tienda', 't', 30], ['Estado', 'estado', 14], ['Usuario', 'u', 22], ['Rostro', 'r', 10], ['Última entrada o salida', 'ultimo', 22], ['Motivo de baja', 'motivo', 36], ['Clave', 'id', 16]], x.personas.map(p => Object.assign({}, p, { t: p.tiendas.join(', ').replace('*', 'Todas'), u: p.usuario ? p.usuario.usuario : '', r: p.rostro ? 'Sí' : 'No' })));
+      hoja('Personal', [['Nombre', 'nombre', 36], ['Puesto', 'puesto', 16], ['Función', 'fun', 14], ['Tienda', 't', 30], ['Estado', 'estado', 14], ['Usuario', 'u', 22], ['Rostro', 'r', 10], ['Última entrada o salida', 'ultimo', 22], ['Motivo de baja', 'motivo', 36], ['Clave', 'id', 16]], x.personas.map(p => Object.assign({}, p, { t: p.tiendas.join(', ').replace('*', 'Todas'), u: p.usuario ? p.usuario.usuario : '', r: p.rostro ? 'Sí' : 'No', fun: p.facialista ? 'Facialista' : '' })));
       hoja('Historial', [['Fecha', 'fecha', 18], ['Nombre', 'nombre', 36], ['Movimiento', 'tipo', 18], ['Tienda', 'tienda', 24], ['Tienda anterior', 'antes', 24], ['Motivo', 'motivo', 40], ['Registró', 'por', 28]], x.historial);
       res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); res.send(Buffer.from(await wb.xlsx.writeBuffer()));
     });
@@ -137,6 +141,13 @@ module.exports = function crearPersonal(d) {
       const suyo = (await usuarios.lista()).find(x => x.empleado === e.name);
       res.json({ ok: true, tipo, aviso: suyo && !suyo.activo ? 'Su usuario sigue desactivado. Si va a entrar al sistema, actívalo en la pestaña Usuarios.' : null });
     });
+    ruta('post', '/api/admin/personal/funcion', async (req, res, u) => {
+      const b = req.body || {}; if (!['Facialista', 'Vendedor'].includes(b.funcion)) throw errorU(400, 'Elige la función');
+      const e = await empleado(b.empleado); ultimo.t = 0;
+      const m = await movimientos(), mov = m.de.get(e.name), antes = (m.funcion.get(e.name) || {}).motivo || 'Vendedor';
+      if (antes !== b.funcion) { await anotar({ empleado: e.name, nombre: nombreDe(e), tipo: 'Función', tienda: mov ? mov.tienda : e.branch || null, motivo: b.funcion, registrado_por: u.nombre }); olvidar(); }
+      res.json({ ok: true });
+    });
     ruta('post', '/api/admin/personal/baja', async (req, res, u) => {
       const b = req.body || {}, motivo = MOTIVOS.includes(b.motivo) ? b.motivo : null;
       if (!motivo) throw errorU(400, 'Elige el motivo');
@@ -162,5 +173,5 @@ module.exports = function crearPersonal(d) {
       res.json({ ok: true, usuarioCerrado: !!cerrado, rostroBorrado: rostro, aviso });
     });
   }
-  return { vendedores, sinBajas, unir, deBaja, montar };
+  return { vendedores, sinBajas, unir, deBaja, facialistas, montar };
 };

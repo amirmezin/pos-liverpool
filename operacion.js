@@ -307,11 +307,20 @@ module.exports = function montarOperacion(app, d) {
   });
 
   // ── Ventas ─────────────────────────────────────────────────────────────
+  // Facialistas que ayudaron en la venta: solo se anota, no lleva porcentaje.
+  // Se guardan sus claves separadas por coma.
+  const idsDe = (x) => String(x || '').split(',').map(y => y.trim()).filter(Boolean);
+  async function colaboran(tienda, ids, vendedores) {
+    const pedidos = [...new Set((Array.isArray(ids) ? ids : []).map(String))].filter(x => !vendedores.includes(x)).slice(0, 6);
+    if (!pedidos.length) return '';
+    const deAqui = new Set((await d.personalDeTienda(tienda)).map(p => p.name));
+    return pedidos.filter(x => deAqui.has(x)).join(',');
+  }
   function filaVenta(v) {
-    return { id: v.name, fecha: v.fecha, hora: String(v.hora || '').slice(0, 5), tipo: v.tipo === 'Servicio' ? 'servicio' : 'mercancia', monto: Number(v.monto) || 0, dcto: v.dcto || '', cancelada: v.estado === 'Cancelada', porVerificar: !!v.por_verificar, notaInventario: v.nota_inventario || '', vendedores: [] };
+    return { id: v.name, fecha: v.fecha, hora: String(v.hora || '').slice(0, 5), tipo: v.tipo === 'Servicio' ? 'servicio' : 'mercancia', monto: Number(v.monto) || 0, dcto: v.dcto || '', cancelada: v.estado === 'Cancelada', porVerificar: !!v.por_verificar, notaInventario: v.nota_inventario || '', vendedores: [], facialistas: idsDe(v.facialistas) };
   }
   async function listarVentas(tienda, filtrosExtra, limite) {
-    const campos = ['name', 'fecha', 'hora', 'tipo', 'monto', 'dcto', 'estado', 'por_verificar', 'nota_inventario', 'vendedores.empleado as vend_emp', 'vendedores.porcentaje as vend_pct'];
+    const campos = ['name', 'fecha', 'hora', 'tipo', 'monto', 'dcto', 'estado', 'por_verificar', 'nota_inventario', 'facialistas', 'vendedores.empleado as vend_emp', 'vendedores.porcentaje as vend_pct'];
     const filas = await listaERP('Venta Liverpool', campos, [['tienda', '=', tienda]].concat(filtrosExtra || []), { order_by: 'creation desc', limit_page_length: String(limite || 500) });
     const mapa = new Map();
     filas.forEach(f => {
@@ -351,7 +360,7 @@ module.exports = function montarOperacion(app, d) {
       const vendedores = (b.vendedores || []).filter(v => v && v.id);
       if (!vendedores.length) throw errorUsuario(400, 'Falta el vendedor');
       if (!(Number(b.monto) > 0)) throw errorUsuario(400, 'Falta el monto');
-      const esMerc = b.tipo !== 'servicio';
+      const esMerc = b.tipo !== 'servicio', colabora = await colaboran(req.tienda, b.facialistas, vendedores.map(v => v.id));
       const articulos = esMerc ? (b.articulos || []).filter(a => a && a.codigo && Number(a.cantidad) > 0) : [];
       // Servicios elegidos del catálogo: quedan con su código de Liverpool.
       let productos = '';
@@ -372,7 +381,7 @@ module.exports = function montarOperacion(app, d) {
         id_local: String(b.idLocal).slice(0, 80),
         vendedores: vendedores.map(v => ({ empleado: v.id, porcentaje: Number(v.pct) || 0 })),
         articulos: articulos.map(a => ({ articulo: a.codigo, cantidad: Number(a.cantidad) })),
-        ticket_productos: productos || undefined,
+        ticket_productos: productos || undefined, facialistas: colabora || undefined,
       }) })).data;
       let nota = '', salida = null;
       if (articulos.length) {
@@ -399,7 +408,17 @@ module.exports = function montarOperacion(app, d) {
       const reparto = (req.body.vendedores || []).filter(x => x && x.id);
       const suma = reparto.reduce((a, x) => a + (Number(x.pct) || 0), 0);
       if (reparto.length < 2 || Math.round(suma) !== 100) throw errorUsuario(400, 'El reparto debe sumar 100%');
-      await erp(`/api/resource/Venta%20Liverpool/${enc(v.name)}`, { method: 'PUT', body: JSON.stringify({ vendedores: reparto.map(x => ({ empleado: x.id, porcentaje: Number(x.pct) })) }) });
+      await erp(`/api/resource/Venta%20Liverpool/${enc(v.name)}`, { method: 'PUT', body: JSON.stringify({ vendedores: reparto.map(x => ({ empleado: x.id, porcentaje: Number(x.pct) })),
+        // Quien entra al reparto ya no cuenta aparte como colaborador.
+        facialistas: idsDe(v.facialistas).filter(x => !reparto.some(y => y.id === x)).join(',') }) });
+      res.json({ ok: true });
+    } catch (e) { fallo(res, e); }
+  });
+  app.post('/api/ventas/:id/colaboracion', async (req, res) => {
+    try {
+      const v = await ventaDeTienda(req.params.id, req.tienda);
+      if (v.estado === 'Cancelada') throw errorUsuario(400, 'La venta está cancelada');
+      await erp(`/api/resource/Venta%20Liverpool/${enc(v.name)}`, { method: 'PUT', body: JSON.stringify({ facialistas: await colaboran(req.tienda, req.body.facialistas, (v.vendedores || []).map(x => x.empleado)) }) });
       res.json({ ok: true });
     } catch (e) { fallo(res, e); }
   });

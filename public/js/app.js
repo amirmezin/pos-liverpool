@@ -301,16 +301,19 @@
       return '<div class="fila" style="' + cols + '"><span class="persona">' + avatar(v) + '<span>' + esc(v.nombre) + '</span></span><span class="der">' + dinero(r.merc) + '</span><span class="der">' + dinero(r.serv) + '</span><span class="der" style="font-weight:800">' + dinero(r.merc + r.serv) + '</span></div>';
     }).join('') || '<div class="vacio">Aún no hay ventas registradas hoy.</div>';
 
+    const cuenta = {}; vivas.forEach(v => (v.facialistas || []).forEach(id => { cuenta[id] = (cuenta[id] || 0) + 1; }));
+    const colabHoy = Object.keys(cuenta).length ? '<br><b>Colaboraciones de facialistas hoy:</b> ' + Object.entries(cuenta).sort((a, b) => b[1] - a[1]).map(([id, n]) => esc((Datos.vendedor(id) || {}).nombre) + ' ' + n).join(', ') : '';
+
     app.innerHTML = encabezado('Ventas', Datos.tienda().nombre, { atras: true }) + bandaPruebas() +
       '<main class="cuerpo"><section class="panel crece">' +
       '<div class="fila-sb"><div><h2>Resumen del día por vendedor</h2><p class="nota">Ventas registradas hoy en esta isla</p></div><div style="display:flex;align-items:center;gap:14px"><button type="button" id="b-reportes" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:12px;border:1.5px solid var(--acento);background:#fff;color:var(--acento-osc);font:inherit;font-weight:800">' + ico('grafica', 20) + 'Reportes</button><div class="dato-grande"><span>Total del día</span><span>' + dinero(merc + serv) + '</span></div></div></div>' +
       '<div class="cifras"><div class="cifra"><span>Productos</span><span>' + dinero(merc) + '</span></div><div class="cifra"><span>Servicios</span><span>' + dinero(serv) + '</span></div><div class="cifra"><span>Canceladas</span><span>' + ventas.filter(v => v.cancelada).length + '</span></div><div class="cifra"><span>Cortesías</span><span>' + cortesias.length + '</span></div><button type="button" class="cifra ambar" id="b-verificar" style="border:none;text-align:left"><span>Por verificar</span><span>' + ventas.filter(v => v.porVerificar && !v.cancelada).length + '</span></button></div>' +
       '<div class="tabla"><div class="cab" style="' + cols + '"><span>Vendedor</span><span class="der">Productos</span><span class="der">Servicios</span><span class="der">Total</span></div>' + filas + '</div>' +
-      '<p class="nota">Las ventas divididas se reparten en la fila de cada vendedor.</p></section>' +
+      '<p class="nota">Las ventas divididas se reparten en la fila de cada vendedor.' + colabHoy + '</p></section>' +
       '<aside class="lado">' +
       '<button type="button" class="mosaico primario" id="b-registrar"><span class="ico">' + ico('camara', 36) + '</span><span><span class="tit" style="font-size:30px">Registrar venta</span><span class="sub" style="display:block">Toma foto del voucher · la IA detecta si es producto o servicio</span></span></button>' +
       accion('b-buscar', 'lupa', 'Buscar ticket', 'Historial de tickets registrados', 'background:var(--fondo);color:var(--acento-osc)') +
-      accion('b-dividir', 'personas', 'Dividir venta', 'Repartir una venta entre vendedores', 'background:var(--azul-bg);color:var(--azul)') +
+      accion('b-dividir', 'personas', 'Dividir venta', 'Repartirla o anotar qué facialista ayudó', 'background:var(--azul-bg);color:var(--azul)') +
       accion('b-manual', 'sinwifi', 'Registro manual', 'Sin internet · luego pedirá foto del ticket', 'background:var(--ambar-bg);color:var(--ambar)') +
       accion('b-cancelar', 'ticketx', 'Cancelar venta', 'Requiere autorización del gerente', 'background:var(--rojo-bg);color:var(--rojo)', 'color:var(--rojo)') +
       '</aside></main>';
@@ -375,10 +378,28 @@
     return '<div class="vacio" style="border:2px dashed var(--borde);border-radius:16px">No hay nadie con check in en este momento.<br><a href="#/checkin" data-cerrar>Ir a Check in</a></div>';
   }
 
+  // ¿Colaboró un facialista? Solo se anota; la venta sigue completa para el
+  // vendedor. Salen los marcados como facialistas y, si se pide, los demás.
+  function colaboraHTML(todos, previos) {
+    const dentro = (x) => x.facialista || previos.includes(x.id), l = todos.filter(dentro).concat(todos.filter(x => !dentro(x))), hay = todos.some(dentro);
+    if (!l.length) return '';
+    return '<div class="grupo" id="g-colab"><span class="etiqueta">¿Colaboró un facialista? <small>Opcional, no lleva porcentaje</small></span>' + opcionesHTML(l.map(x => ({ valor: x.id, texto: x.nombre, caja: true })), { cols: 2, caja: true }) +
+      (l.some(x => !dentro(x)) ? '<button type="button" class="chip" id="b-otros" style="align-self:flex-start">' + (hay ? 'Otra persona' : 'Elegir a quien ayudó') + '</button>' : '') + '</div>';
+  }
+  function activarColabora(v, todos, previos, alCambiar) {
+    const g = $('#g-colab', v); if (!g) return { get: () => [], excluir() {} };
+    const get = activarOpciones(g, true, alCambiar), op = (id) => $('.op[data-valor="' + id + '"]', g); let otros = false, fuera = [];
+    const pinta = () => todos.forEach(x => { op(x.id).style.display = fuera.includes(x.id) || !(otros || x.facialista || previos.includes(x.id)) ? 'none' : ''; });
+    if ($('#b-otros', g)) $('#b-otros', g).addEventListener('click', () => { otros = true; $('#b-otros', g).remove(); pinta(); });
+    previos.forEach(id => { if (op(id)) op(id).click(); }); pinta();
+    // Quien vendió no puede ser también quien ayudó.
+    return { get, excluir(ids) { fuera = ids.filter(Boolean); get().filter(id => fuera.includes(id)).forEach(id => op(id).click()); pinta(); } };
+  }
+
   async function modalRegistrarVenta(manual, cat) {
     // cat: lo elegido en el catálogo; trae tipo, artículos y monto sugerido.
     const delCat = cat && cat.items.size ? { tipo: cat.tipo, items: [...cat.items.values()].map(a => Object.assign({}, a)), total: totalCarrito() } : null;
-    const vendedores = await opcionesVendedoresHoy();
+    const [vendedores, todos] = await Promise.all([opcionesVendedoresHoy(), Datos.vendedores()]);
     const elegidos = new Map(); // codigo -> { codigo, nombre, cantidad, existencia }
     const v = abrirModal(encModal(manual ? 'sinwifi' : 'camara', manual ? 'Registro manual' : 'Registrar venta',
       manual ? 'Sin internet: se sube sola al volver la conexión y luego pedirá la foto del ticket' : 'Toma foto del voucher y confirma los datos', manual ? 'background:var(--ambar-bg);color:var(--ambar)' : '') +
@@ -390,7 +411,7 @@
       '</div><div class="sep"></div><div class="col">' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div class="grupo"><label class="etiqueta" for="f-monto">Monto</label><input id="f-monto" class="campo" inputmode="decimal" placeholder="0.00"></div>' +
       '<div class="grupo"><label class="etiqueta" for="f-dcto">No. Dcto</label><input id="f-dcto" class="campo" inputmode="numeric" placeholder="Del ticket"></div></div>' +
-      '<div class="grupo"><span class="etiqueta">Vendedor <small>Con check in hoy</small></span>' + (vendedores.length ? '<div id="g-vend">' + opcionesHTML(vendedores.map(x => ({ valor: x.id, texto: x.nombre, avatar: x })), { cols: 2 }) + '</div>' : sinCheckinHTML()) + '</div>' +
+      '<div class="grupo"><span class="etiqueta">Vendedor <small>Con check in hoy</small></span>' + (vendedores.length ? '<div id="g-vend">' + opcionesHTML(vendedores.map(x => ({ valor: x.id, texto: x.nombre, avatar: x })), { cols: 2 }) + '</div>' : sinCheckinHTML()) + '</div>' + colaboraHTML(todos, []) +
       '</div></div></div>' +
       '<div id="paso2" style="display:none"><div class="v-cols"><div class="col">' +
       '<div class="grupo"><span class="etiqueta">¿Qué se vendió? <small>Busca por nombre o SKU</small></span><input id="f-art" class="campo" placeholder="Buscar producto"><div class="lista-scroll" id="l-art" style="max-height:200px"></div></div>' +
@@ -419,7 +440,8 @@
       if (delCat && r.monto && Math.abs(r.monto - delCat.total) > 1) { nota.style.color = 'var(--ambar)'; nota.textContent = 'El ticket dice ' + dinero(r.monto) + ' y el catálogo suma ' + dinero(delCat.total) + '. Revisa si hubo descuento o falta algo.'; }
       validar();
     }
-    const getVend = vendedores.length ? activarOpciones($('#g-vend', v), false, validar) : () => null;
+    const colab = activarColabora(v, todos, []);
+    const getVend = vendedores.length ? activarOpciones($('#g-vend', v), false, (id) => { colab.excluir([id]); validar(); }) : () => null;
     $('#f-monto', v).addEventListener('input', validar);
     let paso = 1;
     const directo = () => delCat && getTipo() === delCat.tipo; // los artículos ya vienen elegidos
@@ -460,7 +482,7 @@
       if (paso === 1 && getTipo() === 'mercancia' && !directo()) {
         paso = 2; $('#paso1', v).style.display = 'none'; $('#paso2', v).style.display = ''; $('#b-atras', v).textContent = 'Atrás'; pintarSel(); buscar(); return;
       }
-      const datos = { tipo: getTipo(), monto: Number($('#f-monto', v).value), dcto: $('#f-dcto', v).value.trim(), vendedores: [{ id: getVend(), pct: 100 }], manual, foto: getFoto(),
+      const datos = { tipo: getTipo(), monto: Number($('#f-monto', v).value), dcto: $('#f-dcto', v).value.trim(), vendedores: [{ id: getVend(), pct: 100 }], facialistas: colab.get(), manual, foto: getFoto(),
         articulos: getTipo() === 'mercancia' ? (directo() ? delCat.items : [...elegidos.values()]).map(a => ({ codigo: a.codigo, cantidad: a.cantidad })) : [],
         servicios: getTipo() === 'servicio' && directo() ? delCat.items.map(a => ({ codigo: a.codigo, cantidad: a.cantidad })) : [] };
       await enviar($('#b-guardar', v), () => Datos.registrarVenta(datos), (r) => {
@@ -483,7 +505,7 @@
   }
 
   async function modalBuscarTicket(modo, pin) {
-    const titulos = { ver: ['lupa', 'Buscar ticket', 'Historial de tickets registrados'], dividir: ['personas', 'Dividir venta', 'Elige la venta que quieres repartir'], cancelar: ['ticketx', 'Cancelar venta', 'Elige la venta que se cancela'], verificar: ['camara', 'Ventas por verificar', 'Sube la foto del ticket de cada venta manual'] };
+    const titulos = { ver: ['lupa', 'Buscar ticket', 'Historial de tickets registrados'], dividir: ['personas', 'Dividir venta', 'Repártela o anota qué facialista ayudó'], cancelar: ['ticketx', 'Cancelar venta', 'Elige la venta que se cancela'], verificar: ['camara', 'Ventas por verificar', 'Sube la foto del ticket de cada venta manual'] };
     const t = titulos[modo];
     const v = abrirModal(encModal(t[0], t[1], t[2]) +
       '<div class="buscador"><input class="campo" id="f-buscar" placeholder="Busca por Dcto o fecha (aaaa-mm-dd)"></div><div class="lista-scroll" id="l-res"></div>' +
@@ -498,8 +520,8 @@
       if (modo === 'dividir' || modo === 'cancelar') lista = lista.filter(x => !x.cancelada && !x.pendiente && x.fecha === Datos.fechaISO());
       $('#l-res', v).innerHTML = lista.map(x => {
         const nombres = (x.vendedores || []).map(p => (Datos.vendedor(p.id) || {}).nombre + (p.pct !== 100 ? ' ' + p.pct + '%' : '')).join(', ');
-        const boton = modo === 'dividir' ? 'Dividir' : modo === 'cancelar' ? 'Cancelar' : modo === 'verificar' ? 'Subir foto' : '';
-        return '<div class="op" style="justify-content:space-between;cursor:default"><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span>' + dinero(x.monto) + ' · ' + (x.tipo === 'servicio' ? 'Servicio' : 'Producto') + (x.dcto ? ' · Dcto ' + esc(x.dcto) : '') + '</span><span style="font-size:13px;font-weight:600;color:var(--gris)">' + esc(x.fecha + ' ' + x.hora + ' · ' + nombres) + (x.cancelada ? ' · CANCELADA' : '') + (x.pendiente ? ' · en la tablet, por subir' : (x.porVerificar ? ' · por verificar' : '')) + (x.notaInventario ? ' · ' + esc(x.notaInventario) : '') + '</span></span>' +
+        const boton = modo === 'dividir' ? 'Abrir' : modo === 'cancelar' ? 'Cancelar' : modo === 'verificar' ? 'Subir foto' : '';
+        return '<div class="op" style="justify-content:space-between;cursor:default"><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span>' + dinero(x.monto) + ' · ' + (x.tipo === 'servicio' ? 'Servicio' : 'Producto') + (x.dcto ? ' · Dcto ' + esc(x.dcto) : '') + '</span><span style="font-size:13px;font-weight:600;color:var(--gris)">' + esc(x.fecha + ' ' + x.hora + ' · ' + nombres + ((x.facialistas || []).length ? ' · Colaboró: ' + x.facialistas.map(i => (Datos.vendedor(i) || {}).nombre).join(', ') : '')) + (x.cancelada ? ' · CANCELADA' : '') + (x.pendiente ? ' · en la tablet, por subir' : (x.porVerificar ? ' · por verificar' : '')) + (x.notaInventario ? ' · ' + esc(x.notaInventario) : '') + '</span></span>' +
           (boton ? '<button type="button" class="chip ' + (modo === 'cancelar' ? '' : 'sel') + '" data-id="' + esc(x.id) + '"' + (modo === 'cancelar' ? ' style="color:var(--rojo);border-color:var(--rojo)"' : '') + '>' + boton + '</button>' : '') + '</div>';
       }).join('') || '<div class="vacio">No hay ventas que coincidan.</div>';
       $$('[data-id]', v).forEach(b => b.addEventListener('click', () => {
@@ -520,15 +542,18 @@
     const vendedores = todos.filter(x => con.has(x.id)).concat(todos.filter(x => !con.has(x.id)));
     const v = abrirModal(encModal('personas', 'Dividir venta', dinero(venta.monto) + (venta.dcto ? ' · Dcto ' + venta.dcto : '')) +
       '<div class="grupo"><span class="etiqueta">¿Entre quiénes se reparte? <small>Todo el personal de la tienda</small></span>' + (vendedores.length ? '<div id="g-v" class="lista-scroll" style="max-height:300px">' + opcionesHTML(vendedores.map(x => ({ valor: x.id, texto: x.nombre, nota: con.has(x.id) ? '' : 'Sin check in hoy', avatar: x })), { cols: 2, caja: true }) + '</div>' : '<div class="vacio">No hay personal en esta tienda.</div>') + '</div>' +
-      '<div class="grupo" id="g-pct"></div>' +
-      '<div class="v-pie"><button class="btn sec" data-cerrar>Cancelar</button><button class="btn pri" id="b-ok" disabled>Guardar reparto</button></div>', 'chica');
+      '<div class="grupo" id="g-pct"></div>' + colaboraHTML(vendedores, venta.facialistas || []) +
+      '<div class="v-pie"><button class="btn sec" data-cerrar>Cancelar</button><button class="btn pri" id="b-ok" disabled>Guardar</button></div>', 'chica');
     if (!vendedores.length) return;
+    const antes = (venta.facialistas || []).slice().sort().join(), quien0 = venta.vendedores.map(p => p.id).sort().join();
+    let colab = { get: () => (venta.facialistas || []), excluir() {} };
     const getSel = activarOpciones($('#g-v', v), true, pintarPct);
     venta.vendedores.forEach(p => { const b = $('[data-valor="' + p.id + '"]', v); if (b) b.click(); });
+    colab = activarColabora(v, vendedores, venta.facialistas || [], () => revisar()); colab.excluir(getSel()); revisar();
     function pintarPct() {
-      const sel = getSel();
+      const sel = getSel(); colab.excluir(sel);
       const base = sel.length ? Math.floor(100 / sel.length) : 0;
-      $('#g-pct', v).innerHTML = sel.length < 2 ? '<p class="nota" style="margin:0;color:var(--gris);font-weight:600">Elige al menos dos vendedores.</p>' :
+      $('#g-pct', v).innerHTML = sel.length < 2 ? '<p class="nota" style="margin:0;color:var(--gris);font-weight:600">Para repartirla, elige al menos dos vendedores.</p>' :
         '<span class="etiqueta">Porcentaje de cada uno <small id="t-suma"></small></span>' + sel.map((id, i) => '<label class="op" style="justify-content:space-between;cursor:default"><span>' + esc(Datos.vendedor(id).nombre) + '</span><span style="display:flex;align-items:center;gap:8px"><input class="campo" style="width:110px;height:48px;text-align:right" inputmode="numeric" data-pct="' + id + '" value="' + (i === sel.length - 1 ? 100 - base * (sel.length - 1) : base) + '">%</span></label>').join('');
       $$('[data-pct]', v).forEach(i => i.addEventListener('input', revisar));
       revisar();
@@ -536,9 +561,16 @@
     function revisar() {
       const ins = $$('[data-pct]', v); const suma = ins.reduce((a, i) => a + (Number(i.value) || 0), 0);
       if ($('#t-suma', v)) $('#t-suma', v).textContent = 'Suma: ' + suma + '%';
-      $('#b-ok', v).disabled = !(ins.length >= 2 && suma === 100);
+      // Se guarda el reparto, la colaboración o las dos cosas.
+      $('#b-ok', v).disabled = ins.length >= 2 ? suma !== 100 : !(cambioColab() && getSel().slice().sort().join() === quien0);
     }
-    $('#b-ok', v).addEventListener('click', () => enviar($('#b-ok', v), () => Datos.dividirVenta(venta.id, $$('[data-pct]', v).map(i => ({ id: i.dataset.pct, pct: Number(i.value) }))), () => { cerrarModal(); aviso('Venta dividida'); router(); }));
+    function cambioColab() { return colab.get().slice().sort().join() !== antes; }
+    $('#b-ok', v).addEventListener('click', () => enviar($('#b-ok', v), async () => {
+      const reparto = $$('[data-pct]', v).map(i => ({ id: i.dataset.pct, pct: Number(i.value) })), partes = reparto.length >= 2 && JSON.stringify(reparto) !== JSON.stringify(venta.vendedores.map(p => ({ id: p.id, pct: p.pct })));
+      if (partes) await Datos.dividirVenta(venta.id, reparto);
+      if (cambioColab()) await Datos.colaboracionVenta(venta.id, colab.get());
+      return partes;
+    }, (partes) => { cerrarModal(); aviso(partes ? 'Venta dividida' : 'Colaboración guardada'); router(); }));
   }
 
   function confirmarCancelacion(venta, pin) {

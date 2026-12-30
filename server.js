@@ -176,10 +176,11 @@ app.get('/api/vendedores', async (req, res) => {
       ]);
       return personalPOS.unir(vend, ger);
     });
+    const deFacial = await personalPOS.facialistas();
     const vendedores = filas.map(f => {
       const nombre = [f.first_name, f.last_name].filter(Boolean).join(' ') || f.employee_name;
       const corto = (f.first_name && f.last_name) ? f.first_name.trim().split(/\s+/)[0] + ' ' + f.last_name.trim().split(/\s+/)[0] : nombre;
-      return { id: f.name, nombre, corto, iniciales: (f.first_name && f.last_name) ? (f.first_name.trim()[0] + f.last_name.trim()[0]).toUpperCase() : iniciales(nombre), rol: f.designation === 'Gerente Liverpool' ? 'gerente' : 'vendedor' };
+      return { id: f.name, nombre, corto, iniciales: (f.first_name && f.last_name) ? (f.first_name.trim()[0] + f.last_name.trim()[0]).toUpperCase() : iniciales(nombre), rol: f.designation === 'Gerente Liverpool' ? 'gerente' : 'vendedor', facialista: deFacial.has(f.name) };
     }).sort((a, b) => (a.rol === b.rol ? a.nombre.localeCompare(b.nombre, 'es') : a.rol === 'vendedor' ? -1 : 1));
     res.json({ modo: 'erpnext', tienda, vendedores });
   } catch (e) { errorERP(res, e); }
@@ -501,7 +502,7 @@ require('./sesiones')(app, { listaERP, reportes, tiendasPermitidas, ruta: rutaRe
 conciliacion = require('./conciliacion')(app, { erp, listaERP, cache, fechaHoraMX, reportes, voucher, tiendasPermitidas, ERP_CONFIGURADO });
 require('./mantenimiento')(app, { erp, listaERP, cache, fechaHoraMX, personalDeTienda, usuarios, ERP_CONFIGURADO });
 const carga = require('./carga')(app, { personalPOS, erp, listaERP, conCache, fechaHoraMX, subirFoto, llaveCompu: reportes.llaveCompu, leerConIA: voucher.leerConIA, aVenta: voucher.aVenta });
-require('./revision')(app, { erp, listaERP, fechaHoraMX, reportes, subirFoto, carga, ERP_CONFIGURADO, ERP_URL: ERP.url, ERP_AUTH: `token ${ERP.llave}:${ERP.secreto}` });
+require('./revision')(app, { erp, listaERP, fechaHoraMX, reportes, subirFoto, carga, personalPOS, ERP_CONFIGURADO, ERP_URL: ERP.url, ERP_AUTH: `token ${ERP.llave}:${ERP.secreto}` });
 verificador = operacion.verificarDispositivo;
 
 app.get('/api/config', (req, res) => res.json({ erpnext: ERP_CONFIGURADO, entorno: ENTORNO }));
