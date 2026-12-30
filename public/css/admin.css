@@ -1,0 +1,55 @@
+/* Administración (/admin): se carga después de dashboard.css y solo ajusta lo propio. */
+.entrada form { display: flex; flex-direction: column; gap: 14px; } .entrada .primario { width: 100%; }
+.ok { color: var(--verde); font-weight: 600; } .ok:empty { display: none; }
+.suave { background: #fff; border: 1px solid var(--borde); } .suave:hover { border-color: var(--tinta); }
+.peligro { background: var(--rojo); color: #fff; } .peligro:hover { background: #94190f; }
+.fila { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.vista > .cab { min-height: 44px; }
+.vista h3 { font-size: 16px; font-weight: 600; margin: 0; }
+.en-fila { flex-direction: row; align-items: center; gap: 8px; } .en-fila select, .cab select { font-weight: 600; }
+.quien span { font-size: 15px; }
+td .suave { min-height: 36px; padding: 0 12px; font-size: 14px; border-radius: 10px; }
+td { vertical-align: middle; }
+.chip { background: #eceaef; color: #4b4852; } .chip.ambar { background: var(--ambar-bg); color: var(--ambar); }
+tr.click { cursor: pointer; } tr.click:hover td { background: var(--hover); } tr.click:focus-visible { outline-offset: -2px; } tr.inactivo td { color: var(--gris); }
+.temporal { margin: 0; } .temporal .suave { min-height: 38px; } .temporal code { font: 600 22px/1.3 ui-monospace, monospace; letter-spacing: .04em; }
+
+/* Gerentes por tienda */
+.tienda { background: #fff; border: 1px solid var(--linea); border-radius: 16px; padding: 15px 18px; min-height: 88px; } .tienda b { display: block; font-size: 17px; font-weight: 600; margin-bottom: 8px; } .tienda .vacia { color: var(--ambar); font-size: 14px; }
+
+/* Casillas en renglón (en el Dashboard son tarjetas) */
+.check, .lista-check .check { flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; min-height: 46px; padding: 8px 14px; border-radius: 12px; border-width: 1px; border-color: var(--borde); font-size: 15px; font-weight: 500; }
+.check input { position: static; flex: none; width: 20px; height: 20px; } .check:has(input:checked) { border-color: var(--rosa); background: var(--rosa-bg); }
+.checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.lista-check { display: flex; flex-direction: column; gap: 8px; } .lista-check .check b { margin-left: auto; font-weight: 600; } .lista-check .check small { color: var(--ambar); } .lista-check .check.cero { opacity: .5; }
+
+/* Servicios */
+.procs { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; padding-bottom: 6px; align-content: start; }
+.proc { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; padding: 0; overflow: hidden; text-align: left; white-space: normal; background: #fff; border: 1px solid var(--linea); border-radius: 18px; transition: border-color .18s, transform .18s; } .proc:hover { border-color: #a9a6b0; transform: translateY(-2px); }
+.proc .cuadro { width: 100%; aspect-ratio: 4 / 3; } .proc .txt { padding: 12px 15px 14px; display: flex; flex-direction: column; gap: 3px; } .proc b { font-weight: 600; } .proc .pre { font-size: 18px; } .proc small { color: var(--gris); font-size: 14px; font-weight: 400; }
+.cuadro { background: #efeef1; color: var(--gris); display: grid; place-items: center; font-size: 14px; font-weight: 400; overflow: hidden; } .cuadro img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.proc-foto { display: flex; gap: 14px; align-items: center; } .proc-foto .cuadro { width: 150px; height: 112px; border-radius: 14px; flex: none; }
+
+/* Horarios */
+#t-hor { table-layout: fixed; min-width: 1010px; } #t-hor th { text-align: center; } #t-hor th:first-child { text-align: left; width: 176px; left: 0; z-index: 2; } #t-hor td { padding: 9px 4px; vertical-align: top; } #t-hor td:first-child { position: sticky; left: 0; background: var(--fondo); padding-left: 10px; z-index: 1; }
+.turno { display: flex; flex-direction: column; gap: 4px; } .turno input { min-height: 34px; font-size: 14px; padding: 0 6px; border-radius: 9px; width: 100%; } .turno button { min-height: 32px; font-size: 13px; padding: 0 6px; border-radius: 9px; font-weight: 500; color: var(--gris); background: none; border-color: transparent; } .turno button:hover { background: var(--hover); border-color: transparent; }
+.turno.desc { height: 100%; } .turno.desc input { display: none; } .turno.desc button { min-height: 72px; background: #eceaef; color: var(--tinta); font-weight: 600; } .turno.mal input { border-color: var(--rojo); background: var(--rojo-bg); }
+.repetir { min-height: 32px; font-size: 13px; padding: 0 10px; margin-top: 6px; border-radius: 9px; }
+#m-estado > * { align-self: flex-start; }
+.guardar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+
+.dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 18px; align-items: start; }
+.tarjeta form { display: flex; flex-direction: column; gap: 13px; margin-top: 14px; } .tarjeta { display: flex; flex-direction: column; gap: 10px; } #m-confirma { display: flex; flex-direction: column; gap: 12px; } #m-form .dos { gap: 13px; }
+
+/* Ventanas */
+dialog { border: 0; border-radius: 22px; padding: 0; width: min(580px, 94vw); color: var(--tinta); box-shadow: 0 24px 60px rgba(23, 22, 26, .22); } dialog[open] { animation: sube .25s var(--e) both; } dialog::backdrop { background: rgba(23, 22, 26, .45); }
+.dlg { padding: 24px; max-height: 90dvh; overflow: auto; display: flex; flex-direction: column; gap: 14px; } .dlg h2 { font-size: 22px; } .dlg > .fila:last-child { position: sticky; bottom: -24px; z-index: 2; background: #fff; margin: 0 -24px -24px; padding: 14px 24px 20px; border-top: 1px solid var(--linea); }
+.resultados { border: 1px solid var(--borde); border-radius: 12px; margin-top: -8px; max-height: 210px; overflow: auto; flex: none; } .resultados button { display: block; width: 100%; text-align: left; border-radius: 0; border-bottom: 1px solid var(--linea); font-weight: 500; white-space: normal; padding: 10px 14px; } .resultados button:hover { background: var(--hover); } .resultados button small { color: var(--gris); font-size: 14px; }
+
+@media (max-width: 720px) {
+  .adm .admin .cel-no { display: none; } .adm main .cab { width: 100%; } .vista > .cab > .fila { width: 100%; } .cab .fila > button, .cab .fila > .en-fila { flex: 1; } .en-fila select { flex: 1; }
+  .checks { grid-template-columns: 1fr; } .procs { grid-template-columns: 1fr 1fr; } .proc b { font-size: 14.5px; }
+  .barra > input:not([type=file]) { flex: 1 1 100%; } .guardar { position: sticky; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 5; background: var(--fondo); padding: 10px 0; } .guardar .primario { flex: 1; }
+  dialog { width: calc(100vw - 16px); } .dlg { padding: 20px 16px; } .dlg > .fila:last-child { bottom: -20px; margin: 0 -16px -20px; padding: 12px 16px 16px; }
+}
+@media (min-width: 721px) { .cel-si { display: none !important; } }

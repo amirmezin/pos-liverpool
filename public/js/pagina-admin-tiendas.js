@@ -1,6 +1,6 @@
 // Página admin: horarios por semana, reinicio de tienda y tablets autorizadas.
 {
-  const { $, esc, api, post, corta, yo, token } = window.Admin;
+  const { $, esc, api, post, corta, yo, token, fh } = window.Admin;
   const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   const iso = (d) => d.toISOString().slice(0, 10);
   const mover = (f, n) => { const d = new Date(f + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
@@ -38,7 +38,7 @@
     try {
       const j = await api('/api/admin/horarios?' + new URLSearchParams({ tienda, semana })); if (yo2 !== turno) return;
       H = j; T = aMapa(j.turnos); pintarH();
-      $('#h-estado').innerHTML = j.existe ? `<span class="chip verde">Guardado</span> ${esc(j.guardadoPor)}${j.guardadoEn ? ' · ' + esc(j.guardadoEn.slice(0, 16)) : ''}` : '<span class="chip ambar">Sin horario</span> Esta semana todavía no tiene horario.';
+      $('#h-estado').innerHTML = j.existe ? `<span class="chip verde">Guardado</span> ${esc(j.guardadoPor)}${j.guardadoEn ? ' · ' + fh(j.guardadoEn) : ''}` : '<span class="chip ambar">Sin horario</span> Esta semana todavía no tiene horario.';
       $('#h-copiar').disabled = !j.anterior; $('#h-copiar').textContent = j.anterior ? `Copiar la semana del ${larga(j.anterior.semana)}` : 'Sin semana anterior para copiar';
       if (luego) luego();
     } catch (e) { if (yo2 === turno) { $('#h-error').textContent = e.message; $('#h-estado').textContent = ''; $('#t-hor').innerHTML = ''; } }
@@ -102,20 +102,20 @@
     try { const j = await api('/api/admin/tienda?tienda=' + encodeURIComponent(t)); if (t !== $('#m-tienda').value) return; M = j; pintarM(); } catch (e) { $('#m-error').textContent = e.message; $('#m-estado').innerHTML = ''; }
   }
   function pintarM() {
-    $('#m-estado').innerHTML = `<p>${M.enOperacion ? '<span class="chip verde">En operación</span> El reinicio está bloqueado para no borrar datos reales.' : '<span class="chip ambar">En pruebas</span> Cuando empiece a vender de verdad, márcala en operación para que nadie la reinicie por accidente.'}${M.operacionDesde ? ` <span class="nota">${esc(M.operacionDesde)}</span>` : ''}</p>${M.reiniciada ? `<p class="nota">Último reinicio: ${esc(M.reiniciada.en.slice(0, 16))} · ${esc(M.reiniciada.por)}</p>` : ''}
+    $('#m-estado').innerHTML = `<p>${M.enOperacion ? '<span class="chip verde">En operación</span> El reinicio está bloqueado para no borrar datos reales.' : '<span class="chip ambar">En pruebas</span> Cuando empiece a vender de verdad, márcala en operación para que nadie la reinicie por accidente.'}${M.operacionDesde ? ` <span class="nota">${fh(M.operacionDesde)}</span>` : ''}</p>${M.reiniciada ? `<p class="nota">Último reinicio: ${fh(M.reiniciada.en)} · ${esc(M.reiniciada.por)}</p>` : ''}
       ${M.enOperacion ? '<form class="fila" id="m-quitar"><input type="password" id="m-op-clave" placeholder="Tu contraseña" autocomplete="current-password" style="width:220px" required><button class="suave">Quitar la marca</button></form>' : '<button type="button" class="primario" id="m-operar">Marcar en operación</button>'}`;
     const op = async (activa, clave) => { try { await post('/api/admin/tienda/operacion', { tienda: M.tienda, activa, clave }); cargarM(); } catch (e) { $('#m-error').textContent = e.message; } };
     if (M.enOperacion) $('#m-quitar').addEventListener('submit', (e) => { e.preventDefault(); op(false, $('#m-op-clave').value); }); else $('#m-operar').addEventListener('click', () => op(true));
     $('#m-reinicio').classList.toggle('oculto', M.enOperacion);
     if (M.enOperacion) return;
     $('#m-que').innerHTML = M.que.map((q) => `<label class="check${q.n ? '' : ' cero'}"><input type="checkbox" data-que="${q.id}"${q.n && !q.real ? ' checked' : ''}${q.n ? '' : ' disabled'}><span>${esc(q.nombre)}${q.real && q.n ? '<br><small>Parecen datos reales: solo se borran si los marcas</small>' : ''}</span><b>${q.id === 'inventario' && q.n ? `${q.n} · hay ${M.piezas} piezas` : q.n}</b></label>`).join('') +
-      (M.rostros.length ? `<h3 style="margin-top:16px">Rostros registrados</h3><p class="nota">Marca solo los de prueba. A quien se lo borres se registra otra vez en la tablet.</p>${M.rostros.map((r) => `<label class="check"><input type="checkbox" data-rostro="${esc(r.id)}"><span>${esc(r.nombre)}</span><b style="font-weight:600;font-size:13px;color:var(--gris)">${esc(r.fecha)}${r.activo ? '' : ' · ya borrado de la tablet'}</b></label>`).join('')}` : '');
-    $('#m-confirma').innerHTML = `<div class="fila" style="margin-top:14px"><button type="button" class="secundario" id="m-respaldo">1. Descargar respaldo</button><span class="nota" style="margin:0">Excel con todo lo de la tienda. No incluye fotos, firmas ni rostros: esos no se recuperan.</span></div>
-      <form id="m-form" style="margin-top:14px"><div class="dos"><label>2. Escribe el nombre de la tienda: ${esc(M.tienda)}<input id="m-nombre" autocomplete="off" required></label><label>3. Tu contraseña<input id="m-clave" type="password" autocomplete="current-password" required></label></div>
+      (M.rostros.length ? `<h3 style="margin-top:8px">Rostros registrados</h3><p class="nota">Marca solo los de prueba. A quien se lo borres se registra otra vez en la tablet.</p>${M.rostros.map((r) => `<label class="check"><input type="checkbox" data-rostro="${esc(r.id)}"><span>${esc(r.nombre)}</span><b class="nota">${fh(r.fecha)}${r.activo ? '' : ' · ya borrado de la tablet'}</b></label>`).join('')}` : '');
+    $('#m-confirma').innerHTML = `<div class="fila"><button type="button" class="secundario" id="m-respaldo">1. Descargar respaldo</button><span class="nota" style="margin:0">Excel con todo lo de la tienda. No incluye fotos, firmas ni rostros: esos no se recuperan.</span></div>
+      <form id="m-form"><div class="dos"><label>2. Escribe el nombre de la tienda: ${esc(M.tienda)}<input id="m-nombre" autocomplete="off" required></label><label>3. Tu contraseña<input id="m-clave" type="password" autocomplete="current-password" required></label></div>
       <p class="error" id="m-c-error"></p><button class="peligro" id="m-ir" disabled>Reiniciar ${esc(corta(M.tienda))}</button></form>`;
     $('#m-respaldo').addEventListener('click', async () => {
       const b = $('#m-respaldo'); b.disabled = true; b.textContent = 'Preparando…'; $('#m-c-error').textContent = '';
-      try { await bajar('/api/admin/tienda/respaldo?tienda=' + encodeURIComponent(M.tienda), `Respaldo ${corta(M.tienda)} ${iso(new Date())}.xlsx`); b.textContent = '1. Respaldo descargado ✓'; $('#m-ir').disabled = false; }
+      try { await bajar('/api/admin/tienda/respaldo?tienda=' + encodeURIComponent(M.tienda), `Respaldo ${corta(M.tienda)} ${iso(new Date())}.xlsx`); b.textContent = '1. Respaldo descargado'; $('#m-ir').disabled = false; }
       catch (e) { $('#m-c-error').textContent = e.message; b.textContent = '1. Descargar respaldo'; } b.disabled = false;
     });
     $('#m-form').addEventListener('submit', reiniciar);
@@ -135,7 +135,7 @@
         $('#m-confirma .avance i').style.width = Math.min(100, van / Math.max(1, total) * 100) + '%'; $('#m-paso').textContent = `${r.nombre}… ${van} de ${total}. No cierres esta página.`;
         if (r.fin) fin = r;
       }
-      $('#m-confirma').innerHTML = `<div class="temporal" style="background:var(--verde-bg);border-color:#a8dcb6"><b>${esc(M.tienda)} quedó reiniciada.</b><br>${Object.entries(hecho).map(([n, c]) => `${esc(n)}: ${c}`).join('<br>') || 'No había nada por borrar.'}</div>${fin.piezas ? `<p class="error">Quedan ${fin.piezas} piezas de movimientos hechos directo en ERPNext. Se corrigen con un conteo.</p>` : ''}${errores.length ? `<p class="error">${errores.length} no se pudieron borrar:</p><ul class="nota">${errores.slice(0, 20).map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}<button type="button" class="suave" id="m-otra">Ver cómo quedó</button>`;
+      $('#m-confirma').innerHTML = `<div class="temporal" style="background:var(--verde-bg)"><b>${esc(M.tienda)} quedó reiniciada.</b><br>${Object.entries(hecho).map(([n, c]) => `${esc(n)}: ${c}`).join('<br>') || 'No había nada por borrar.'}</div>${fin.piezas ? `<p class="error">Quedan ${fin.piezas} piezas de movimientos hechos directo en ERPNext. Se corrigen con un conteo.</p>` : ''}${errores.length ? `<p class="error">${errores.length} no se pudieron borrar:</p><ul class="nota">${errores.slice(0, 20).map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}<button type="button" class="suave" id="m-otra">Ver cómo quedó</button>`;
       $('#m-otra').addEventListener('click', cargarM);
     } catch (e) { $('#m-confirma').innerHTML = `<p class="error">${esc(e.message)}. Van ${van} de ${total}. Lo borrado ya no vuelve; puedes continuar repitiendo el proceso.</p><button type="button" class="suave" id="m-otra">Volver a revisar</button>`; $('#m-otra').addEventListener('click', cargarM); }
     trabajando = false;
@@ -147,7 +147,7 @@
     $('#d-disp-error').textContent = '';
     try {
       const { dispositivos: l } = await api('/api/admin/dispositivos'), visto = new Set();
-      $('#t-disp').innerHTML = '<tr><th></th><th>Tienda</th><th>Equipo</th><th>Último uso</th><th>Autorizada</th></tr>' + (l.map((x) => { const u = !visto.has(x.tienda); visto.add(x.tienda); return `<tr><td><input type="checkbox" style="width:20px;height:20px" data-disp="${esc(x.id)}" aria-label="Marcar ${esc(x.id)}"></td><td><b>${esc(corta(x.tienda))}</b>${u ? '<br><span class="chip verde">La más reciente</span>' : ''}</td><td title="${esc(x.descripcion)}">${equipo(x.descripcion)}</td><td>${esc(x.uso || 'Nunca')}</td><td>${esc(x.alta)}<br><span class="nota">${esc(x.autorizo)}</span></td></tr>`; }).join('') || '<tr><td class="nota">No hay tablets autorizadas.</td></tr>');
+      $('#t-disp').innerHTML = '<tr><th></th><th>Tienda</th><th>Equipo</th><th>Último uso</th><th>Autorizada</th></tr>' + (l.map((x) => { const u = !visto.has(x.tienda); visto.add(x.tienda); return `<tr><td><input type="checkbox" style="width:20px;height:20px" data-disp="${esc(x.id)}" aria-label="Marcar ${esc(x.id)}"></td><td><b>${esc(corta(x.tienda))}</b>${u ? '<br><span class="chip verde">La más reciente</span>' : ''}</td><td title="${esc(x.descripcion)}">${equipo(x.descripcion)}</td><td>${x.uso ? fh(x.uso) : 'Nunca'}</td><td>${fh(x.alta)}<br><span class="nota">${esc(x.autorizo)}</span></td></tr>`; }).join('') || '<tr><td class="nota">No hay tablets autorizadas.</td></tr>');
       const m = () => document.querySelectorAll('[data-disp]:checked'), b = $('#b-baja-disp');
       const pinta = () => { b.disabled = !m().length; b.dataset.si = ''; b.textContent = m().length ? `Dar de baja ${m().length}` : 'Dar de baja las marcadas'; };
       document.querySelectorAll('[data-disp]').forEach((c) => c.addEventListener('change', pinta)); pinta();

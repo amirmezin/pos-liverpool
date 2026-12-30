@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado: SemVer.
 
+## [0.34.0] - 2026-12-29
+
+### Added
+- Administración con el mismo diseño del Dashboard: menú a la izquierda, abajo en el celular, y una vista a la vez. Estilos propios en `public/css/admin.css`.
+- Buscador de usuarios. "Entrar con mi usuario" en el Dashboard regresa al Dashboard al terminar (`/admin?ir=dashboard`).
+
+### Changed
+- Usuarios, Altas y bajas y Tiendas se dividen en vistas (lista, gerentes por tienda, historial, tablets). Los botones de guardar quedan siempre a la vista.
+- Rostros abre en Insurgentes. Salir avisa si hay un horario sin guardar.
+
 ## [0.33.1] - 2026-12-29
 
 ### Fixed

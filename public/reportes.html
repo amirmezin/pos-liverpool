@@ -13,8 +13,8 @@
 <section class="entrada oculto" id="p-clave"><div>
   <span class="logo" aria-hidden="true">H</span>
   <h1>Dashboard Liverpool</h1>
-  <a class="boton primario" href="/admin">Entrar con mi usuario</a>
-  <p class="nota">Gerentes y administradores. Al entrar, abre Dashboard Liverpool desde el menú.</p>
+  <a class="boton primario" href="/admin?ir=dashboard">Entrar con mi usuario</a>
+  <p class="nota">Gerentes y administradores.</p>
   <hr>
   <label>O usa la clave de reportes<input id="clave" type="password" autocomplete="current-password"></label>
   <p class="error" id="e-clave" role="alert"></p>
@@ -128,7 +128,7 @@
       </div>
 
       <div class="vista oculto" id="v-inventario">
-        <p class="oculto" id="n-usuario">Para subir inventario entra con tu usuario de gerente o administrador. <a href="/admin">Entrar con mi usuario</a></p>
+        <p class="oculto" id="n-usuario">Para subir inventario entra con tu usuario de gerente o administrador. <a href="/admin?ir=dashboard">Entrar con mi usuario</a></p>
         <ol class="pasos" id="n-pasos"><li><button data-paso="1">Elegir tienda</button></li><li><button data-paso="2">Subir el Excel</button></li><li><button data-paso="3">Revisar y guardar</button></li></ol>
         <section class="paso" id="n-p1"><h2>¿De qué tienda es el conteo?</h2>
           <div class="tiendas" id="n-tiendas"></div>

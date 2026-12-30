@@ -4,6 +4,15 @@ Registro en español plano de lo que se ha hecho al sistema.
 
 ---
 
+## 29 de diciembre de 2026  ·  `v0.34.0`
+
+- La página de Administración ya tiene el mismo diseño que el Dashboard Liverpool.
+- No se quitó ninguna opción. Se agregó un buscador de usuarios.
+- Si entras desde el Dashboard con tu usuario, al terminar te regresa al Dashboard.
+- También se puede usar desde el celular.
+
+---
+
 ## 29 de diciembre de 2026  ·  `v0.33.1`
 
 - El Dashboard Liverpool ya tiene el diseño nuevo: más limpio, con menos scroll y un menú de 5 secciones.

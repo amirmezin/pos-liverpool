@@ -1,6 +1,6 @@
 // Página admin: altas y bajas del personal en el POS.
 {
-  const { $, esc, api, post, corta, token, usuarioDe } = window.Admin;
+  const { $, esc, api, post, corta, token, usuarioDe, fh } = window.Admin;
   let P = null, modo = '', quien = null, tiendas = [], espera = null, ultimoAviso = '';
   const COLOR = { Activo: 'verde', Baja: 'gris', 'Baja en RH': 'ambar' }, TIPO = { Alta: 'verde', Reingreso: 'verde', Baja: 'gris', 'Cambio de tienda': '' };
   async function abrir() {
@@ -13,7 +13,7 @@
     } catch (e) { $('#a-error').textContent = e.message; if (!P) $('#t-per').innerHTML = ''; }
   }
   function pintar() {
-    $('#a-avisos').innerHTML = (ultimoAviso ? `<div class="temporal" style="margin:0 0 14px;background:var(--verde-bg);border-color:#a8dcb6">${esc(ultimoAviso)}</div>` : '') + (P.avisos.length ? `<div class="temporal" style="margin:0 0 14px"><b>Por revisar</b>${P.avisos.map((a) => `<div class="fila" style="justify-content:space-between;margin-top:8px"><span>${esc(a.texto)}</span><button type="button" class="suave" data-acc="${a.accion}" data-id="${esc(a.id)}">${{ baja: 'Dar de baja', alta: 'Asignar tienda', usuario: 'Asignar tienda', ligar: 'Ligar empleado' }[a.accion]}</button></div>`).join('')}</div>` : '');
+    $('#a-avisos').innerHTML = (ultimoAviso ? `<div class="temporal" style="margin-bottom:10px;background:var(--verde-bg)">${esc(ultimoAviso)}</div>` : '') + (P.avisos.length ? `<div class="temporal"><b>Por revisar</b>${P.avisos.map((a) => `<div class="fila" style="justify-content:space-between;margin-top:8px"><span>${esc(a.texto)}</span><button type="button" class="suave" data-acc="${a.accion}" data-id="${esc(a.id)}">${{ baja: 'Dar de baja', alta: 'Asignar tienda', usuario: 'Asignar tienda', ligar: 'Ligar empleado' }[a.accion]}</button></div>`).join('')}</div>` : '');
     const q = $('#a-q').value.trim().toLowerCase(), t = $('#a-tienda').value, e = $('#a-estado').value;
     const l = P.personas.filter((p) => (!e || (e === 'Activo' ? p.estado === 'Activo' : p.estado !== 'Activo')) && (!t || p.tiendas.includes(t) || p.tiendas[0] === '*') && (!q || p.nombre.toLowerCase().includes(q)));
     $('#a-n').textContent = l.length + (l.length === 1 ? ' persona' : ' personas');
@@ -21,8 +21,8 @@
       <td>${p.tiendas.map((x) => `<span class="chip${x === '*' ? ' gris' : ''}">${x === '*' ? 'Todas' : esc(corta(x))}</span>`).join('') || '<span class="chip ambar">Sin tienda</span>'}</td>
       <td><span class="chip ${COLOR[p.estado]}">${esc(p.estado)}</span>${p.motivo ? `<br><span class="nota">${esc(p.motivo)}</span>` : ''}</td>
       <td>${p.usuario ? `<span class="chip ${p.usuario.activo ? 'verde' : 'gris'}">${p.usuario.activo ? 'Usuario' : 'Usuario cerrado'}</span>` : ''}${p.rostro ? '<span class="chip verde">Rostro</span>' : p.estado === 'Activo' && p.puesto === 'Vendedor' ? '<span class="chip ambar">Sin rostro</span>' : ''}</td>
-      <td>${esc(p.ultimo || '—')}</td><td style="white-space:nowrap;text-align:right">${p.estado === 'Activo' ? `<button type="button" class="suave" data-acc="${p.puesto === 'Vendedor' ? 'mover' : 'usuario'}" data-id="${esc(p.id)}">${p.puesto === 'Administrador' ? 'Ver usuario' : 'Cambiar tienda'}</button> <button type="button" class="suave" data-acc="baja" data-id="${esc(p.id)}">Dar de baja</button>` : p.estado === 'Baja' ? `<button type="button" class="suave" data-acc="alta" data-id="${esc(p.id)}">Reactivar</button>` : '<span class="nota">Lo reactiva RH</span>'}</td></tr>`).join('') || '<tr><td colspan="6" class="nota">Nadie con estos filtros.</td></tr>');
-    $('#t-mov').innerHTML = P.historial.length ? '<tr><th>Fecha</th><th>Persona</th><th>Movimiento</th><th>Tienda</th><th>Motivo</th><th>Registró</th></tr>' + P.historial.slice(0, 100).map((h) => `<tr><td style="white-space:nowrap">${esc(h.fecha)}</td><td><b>${esc(h.nombre)}</b></td><td><span class="chip ${TIPO[h.tipo]}">${esc(h.tipo)}</span></td><td>${h.antes ? esc(corta(h.antes)) + ' → ' : ''}${esc(corta(h.tienda) || '—')}</td><td>${esc(h.motivo || '—')}</td><td>${esc(h.por)}</td></tr>`).join('') : '<tr><td class="nota">Todavía no hay movimientos.</td></tr>';
+      <td>${p.ultimo ? fh(p.ultimo) : '—'}</td><td style="white-space:nowrap;text-align:right">${p.estado === 'Activo' ? `<button type="button" class="suave" data-acc="${p.puesto === 'Vendedor' ? 'mover' : 'usuario'}" data-id="${esc(p.id)}">${p.puesto === 'Administrador' ? 'Ver usuario' : 'Cambiar tienda'}</button> <button type="button" class="suave" data-acc="baja" data-id="${esc(p.id)}">Dar de baja</button>` : p.estado === 'Baja' ? `<button type="button" class="suave" data-acc="alta" data-id="${esc(p.id)}">Reactivar</button>` : '<span class="nota">Lo reactiva RH</span>'}</td></tr>`).join('') || '<tr><td colspan="6" class="nota">Nadie con estos filtros.</td></tr>');
+    $('#t-mov').innerHTML = P.historial.length ? '<tr><th>Fecha</th><th>Persona</th><th>Movimiento</th><th>Tienda</th><th>Motivo</th><th>Registró</th></tr>' + P.historial.slice(0, 100).map((h) => `<tr><td style="white-space:nowrap">${fh(h.fecha)}</td><td><b>${esc(h.nombre)}</b></td><td><span class="chip ${TIPO[h.tipo]}">${esc(h.tipo)}</span></td><td>${h.antes ? esc(corta(h.antes)) + ' → ' : ''}${esc(corta(h.tienda) || '—')}</td><td>${esc(h.motivo || '—')}</td><td>${esc(h.por)}</td></tr>`).join('') : '<tr><td class="nota">Todavía no hay movimientos.</td></tr>';
   }
   ['#a-q', '#a-tienda', '#a-estado'].forEach((s) => $(s).addEventListener('input', () => P && pintar()));
   $('#p-personal').addEventListener('click', (ev) => {
